@@ -128,7 +128,8 @@ jobs:
           set -euo pipefail
           # COOLIFY_WEBHOOK уже содержит ?uuid=<ресурс>, поэтому добавляем через &
           # force=true — перекачать образ, даже если метка latest не изменилась
-          curl --fail-with-body --silent --show-error \
+          # С обновления Coolify (декабрь 2026) адрес принимает только POST
+          curl --fail-with-body --silent --show-error --request POST \
             --header "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" \
             "${{ secrets.COOLIFY_WEBHOOK }}&force=true"
 
