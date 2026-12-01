@@ -1,108 +1,89 @@
-# Beads Workflow
+# Рабочий процесс Beads
 
-## Beads = single source of truth. Nothing lives only in your head.
+## Beads = единый источник истины. Ничто не должно жить только у тебя в голове.
 
-Context gets compacted. Sessions restart. Beads persist.
+Контекст сжимается. Сессии перезапускаются. Задачи в beads остаются.
 
-### When to create a bead — ALWAYS if:
-- User asks to implement, fix, refactor, or change anything
-- You discover a bug, tech debt, or improvement during work
-- A task needs follow-up that won't happen right now
-- You start investigating something non-trivial
+Это правило про порядок работы, а не учебник по bd: команды — в
+`bd <команда> --help`.
 
-### After planning — size check then create beads:
-When a plan is finalized and user confirms, BEFORE implementation:
+### Когда заводить задачу
 
-**Step 1: Size check (one sentence decision):**
-- >3 files OR >1 domain (DB + API, backend + frontend) → epic with children
-- Description has "and then", "after that", multiple steps → multiple beads
-- >50 lines estimated → consider splitting
-- Otherwise → single bead
+Задача заводится на то, ради чего пользователь позвал, и на то, что не
+поместится в текущую работу. У задачи есть цена: описать, взять в работу,
+завести рабочую копию, открыть PR, дождаться слияния, закрыть. Для правки
+в три строки это дороже самой правки.
 
-Rule of thumb: 1 bead = 1 PR = 1 reviewable diff.
+Наткнулся на что-то попутно — исхода два, третьего нет.
 
-**Step 2: Create beads:**
-- Single task: `bd create "Task" -d "..."`
-- Epic: `bd create "Feature" -d "..." --type epic`, then children with `--parent` and `--deps`
-- Full list of `--type` values (task, bug, feature, epic, spike, story, milestone, ...): `bd create --help`
-- Verify: `bd list` — the plan now lives in beads, not just in context
+**Чини сразу, в текущей ветке**, если сходится всё:
 
-**Step 3: Only then start work** with `bd ready` → dispatch
+- до 10 строк
+- в файле, который ты и так правишь по текущей задаче
+- рецензенту хватит одной строки в сообщении коммита, чтобы понять правку
 
-### When NOT to create a bead:
-- Quick fix approved by user (<10 lines, feature branch)
-- Pure research/discussion with no code changes planned
+Правка не по теме текущей работы — отдельным коммитом, чтобы её было видно
+отдельно от основной.
 
-### Status discipline:
-- Created → `open` (default)
-- Starting work → `bd update {ID} --status in_progress`
-- Submitted for review → `bd comments add {ID} "AWAITING REVIEW"` then leave bead at `in_progress` until user merges
-- Merged/done → `bd close {ID}`
-- **Epic status:** When starting work on the first child → `bd update {EPIC_ID} --status in_progress`. Epic stays `in_progress` until all children are done.
-- **Never leave a bead in `in_progress` across sessions without reason**
+**Заводи задачу**, если верно хоть одно:
 
-### Discovered during work:
-When you find tech debt, bugs, or improvements while working on something else:
+- меняется поведение, видимое снаружи, — это решение, а не починка
+- схема базы, миграция, зависимость, внешний интерфейс
+- нужны отдельные тесты
+- чтобы понять причину, надо бросить текущую работу
+
 ```bash
-bd create "Fix: [what]" -d "Discovered while working on {CURRENT_BEAD}: [details]"
+bd create "Fix: [что]" -d "[детали]" --deps discovered-from:{ТЕКУЩАЯ_ЗАДАЧА}
 ```
-Don't try to fix it now (unless trivial). Create the bead so it's not forgotten.
 
-## Task Start
+Находку с задачей, на которой её нашли, связывает `discovered-from`, а не
+слова в описании — по связи можно искать.
 
-1. Parse BEAD_ID from dispatch prompt
-2. Create worktree (MUST use bd, not raw git — see Banned):
-   ```bash
-   bd worktree create .worktrees/bd-{BEAD_ID} --branch bd-{BEAD_ID}
-   cd .worktrees/bd-{BEAD_ID}
-   ```
-   This creates `.beads/redirect` pointing to the main `.beads/` — all bd commands use the single dolt server from the main repo. Raw `git worktree add` would create a shadow `.beads/` copy with its own dolt server, causing process leaks and data loss.
-3. Install dependencies — a fresh worktree has no `node_modules`:
-   ```bash
-   pnpm install --frozen-lockfile
-   ```
-   Do NOT copy `.env` from the main repo. Unit tests supply their own stub values via `vitest.setup.ts` for whatever the `.env` would have provided, so `pnpm test` works in a bare worktree. Integration tests need a real database and are run separately, on request.
-4. Mark in progress: `bd update {BEAD_ID} --status in_progress`
-5. If this is a child of an epic — check epic status. If epic is still `open`, mark it too: `bd update {EPIC_ID} --status in_progress`
-6. Read bead context: `bd show {BEAD_ID}` and `bd comments {BEAD_ID}`
+Молча не оставляй ничего: либо правка есть в коммите, либо есть задача.
 
-## During Implementation
+**Стоп-сигнал:** собрался завести третью попутную задачу за одну работу —
+остановись. Скорее всего, две из трёх надо было просто сделать.
 
-- Work ONLY in your worktree: `.worktrees/bd-{BEAD_ID}/`
-- Commit frequently with descriptive messages
-- Log progress: `bd comments add {BEAD_ID} "Completed X, working on Y"`
+**Не задача:** быстрая правка, одобренная пользователем (<10 строк, в своей
+ветке от main — `git checkout -b quick-fix-...`, никогда на main), и
+исследование или обсуждение без правок кода.
 
-## Task Completion
+### После планирования — оценка размера, потом задачи
 
-Execute ALL steps in order:
+План готов и подтверждён, ДО реализации:
 
-1. **Self-verify against requirements:**
-   - Run `bd show {BEAD_ID}` — re-read the description
-   - Check every item/requirement from the description
-   - If anything is missing — implement it now, don't skip
-2. `git add -A && git commit -m "..."`
-3. `git push origin bd-{BEAD_ID}`
-4. Leave completion comment: `bd comments add {BEAD_ID} "Completed: [summary]"`
-5. Signal review: `bd comments add {BEAD_ID} "AWAITING REVIEW"` — leave the bead at `in_progress`; the user closes it after merging the PR.
-6. Return completion report (checklist is MANDATORY — hook will block without it):
-   ```
-   BEAD {BEAD_ID} COMPLETE
-   Worktree: .worktrees/bd-{BEAD_ID}
-   Checklist:
-   - [x] requirement 1 from description
-   - [x] requirement 2 from description
-   Files: [names only]
-   Tests: pass
-   Summary: [1 sentence]
-   ```
+- >3 файлов ИЛИ >1 области (база + API, бэкенд + фронтенд) → epic с детьми
+  (`--type epic`, дети через `--parent` и `--deps`)
+- «а потом», «после этого», несколько шагов в описании → несколько задач
+- >50 строк по оценке → подумай о разбиении
+- Иначе → одна задача
 
-CLI: `bd prime` for overview, `bd <cmd> --help` for details
+Ориентир: 1 задача = 1 PR = 1 обозримый набор правок = 1 агент. Задача, где
+есть новая страница, общий код, слияние версий и вид на телефоне, — эпик из 3–4
+задач, никогда не один агент на всё.
+Дальше `bd list` — убедиться, что план теперь живёт в beads, а не только в
+контексте, и `bd ready` → раздача.
 
-## Banned
+### Дисциплина статусов
 
-- Working directly on main branch
-- Implementing without BEAD_ID
-- Merging your own branch (user merges via PR)
-- Editing files outside your worktree
-- Running `docker compose up` from inside a worktree — volume paths in `docker-compose.yml` are relative, so the containers bind to `.worktrees/bd-<id>/.volumes/...`. When the worktree is removed after the merge, postgres and redis stop starting and local integration tests break. Run compose from the main repo root. Details: `docs/deployment/local-development.md`
-- Raw `git worktree add` / `git worktree remove` — MUST use `bd worktree create` / `bd worktree remove`. Raw git worktree creates shadow `.beads/` copies, spawns orphan dolt-server processes, blocks file deletion, and loses bead data. See: docs on `.beads/redirect` mechanism.
+`open` → `in_progress` при начале работы → комментарий `AWAITING REVIEW` при
+сдаче, **статус остаётся `in_progress`** → пользователь закрывает после слияния PR.
+
+Epic переходит в `in_progress` вместе с первым ребёнком и остаётся там, пока не
+готовы все. Не оставляй задачу в `in_progress` между сессиями без причины.
+
+## Часть исполнителя
+
+Начало работы, ход работы и отчёт агента, который пишет код, — в
+`.claude/executor.md`. Хук передаёт этот файл агенту на старте, поэтому
+в контексте ведущего его нет.
+
+## Запреты
+
+- Работать прямо на ветке main
+- Сливать ветку задачи самому (слияние через PR делает пользователь)
+- Сырой `git worktree add` — только `bd worktree create`
+- Удалять рабочую копию после слияния, пока оболочка сессии стоит в ней, или на
+  Windows, не сняв её связки (junction) через `cmd /c rmdir <связка>` — иначе
+  снесёт библиотеки основной копии. `bd worktree remove` на Windows не работает:
+  `git worktree remove --force` + `git worktree prune`.

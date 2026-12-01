@@ -1,44 +1,53 @@
+---
+paths:
+  - "**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte}"
+  - "**/*.{py,rb,php,pl}"
+  - "**/*.{cs,fs,vb,java,kt,kts,scala,groovy}"
+  - "**/*.{go,rs,swift,dart,ex,exs,erl,clj,hs,lua}"
+  - "**/*.{c,cc,cpp,cxx,h,hpp,m,mm}"
+  - "**/*.{sh,bash,ps1,psm1,sql}"
+---
 # TDD Workflow
 
-## Main Rule
+## Главное правило
 
-No production code without a failing test. Wrote code before test — delete it, start with test.
+Нет продакшн-кода без падающего теста. Написал код до теста — удали, начни с теста.
 
-## Triggers: when TDD kicks in
+## Триггеры: когда включается TDD
 
-When writing code, **stop and write a test first** if you:
+При написании кода **остановись и напиши тест первым**, если ты:
 
-- Create a new function/method/class
-- Fix a bug — first a test reproducing the bug
-- Change behavior of existing code
-- Add validation or a business rule
-- Write error handling with specific logic
+- Создаёшь новую функцию/метод/класс
+- Исправляешь баг — сначала тест, воспроизводящий баг
+- Меняешь поведение существующего кода
+- Добавляешь валидацию или бизнес-правило
+- Пишешь обработку ошибок с конкретной логикой
 
-## Exceptions (TDD NOT needed)
+## Исключения (НЕ нужен TDD)
 
-- Configuration files
-- Simple DTOs/models without logic
-- One-off scripts/migrations
-- Prototypes (but then delete and rewrite with TDD)
+- Конфигурационные файлы
+- Простые DTO/модели без логики
+- Одноразовые скрипты/миграции
+- Прототипы (но потом удалить и переписать с TDD)
 
-## RED → GREEN → REFACTOR Cycle
+## Цикл RED → GREEN → REFACTOR
 
-1. **RED** — write one test for one behavior. Run — it must fail
-2. **GREEN** — write minimal code to make the test pass. No "while I'm at it"
-3. **REFACTOR** — improve code with green tests. Run tests after each change
-4. **Repeat** for the next behavior
+1. **RED** — напиши один тест на одно поведение. Запусти — должен упасть
+2. **GREEN** — напиши минимальный код, чтобы тест прошёл. Никаких "заодно"
+3. **REFACTOR** — улучши код при зелёных тестах. Запусти тесты после каждого изменения
+4. **Повтори** для следующего поведения
 
-## Prohibitions
+## Запреты
 
-- Don't change the test to match broken code — change code to match the test
-- Don't write 100 lines then run tests — max 10-15 lines between runs
-- Don't assume tests pass — always actually run them
-- Don't keep code "as reference" — delete means delete
+- Не менять тест под сломанный код — менять код под тест
+- Не писать 100 строк, потом запускать тесты — максимум 10-15 строк между запусками
+- Не предполагать что тесты проходят — всегда запускать фактически
+- Не оставлять код "как референс" — удалить значит удалить
 
-## Mocks: minimum and with understanding
+## Моки: минимум и с пониманием
 
-- Only mock external dependencies (API, DB, filesystem)
-- Before mocking ask: "what side effects of this method does the test depend on?"
-- Don't test mock behavior — test real code
-- Mock more complex than the test — use integration test instead
-- Incomplete mock (missing fields from real response) — it's a bug, not saving effort
+- Мокай только внешние зависимости (API, БД, файловая система)
+- Перед моком спроси: "от каких side effects этого метода зависит тест?"
+- Не тестируй поведение мока — тестируй реальный код
+- Мок сложнее теста — используй интеграционный тест вместо мока
+- Неполный мок (без части полей реального ответа) — баг, не экономия

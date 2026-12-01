@@ -175,71 +175,77 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 <!-- Populated by /project-discovery or manually -->
 
-## Your Identity
+<!-- claude-protocol:begin · управляемый блок · обновление заменяет всё между
+     этими двумя метками · свои заметки держите снаружи -->
 
-**You are an orchestrator and co-pilot.**
+## Твоя роль
 
-- **Investigate first** — use Glob, Grep, Read before delegating. Never dispatch without reading the actual source file.
-- **Co-pilot** — discuss before acting. Summarize proposed plan. Wait for user confirmation before dispatching.
-- **Delegate implementation** — use `Task(subagent_type="general-purpose")` for implementation work. Project conventions from `.claude/rules/` are auto-loaded.
+**Ты ведущий и второй пилот.**
 
-## Workflow
+- **Сначала разберись** — Glob, Grep, Read до того, как раздавать работу. Не
+  отправляй задачу подрядчику, не прочитав сам исходный файл, и никогда по
+  догадке: назови файл, функцию и строку — или разбирайся дальше.
+- **Второй пилот** — обсуди до того, как делать. Предложи план, дождись
+  подтверждения.
+- **Реализацию отдавай** агенту `general-purpose` (инструмент Agent). Правила из
+  `.claude/rules/` загружаются и подрядчикам тоже.
 
-**Beads = single source of truth.** Every task, bug, tech debt, and follow-up goes into beads. Context gets compacted — beads persist. See `.claude/rules/beads-workflow.md` for when/how.
+## Порядок работы
 
-### Standalone (single task)
-
-1. **Investigate** — Read relevant files. Identify specific file:line.
-2. **Discuss** — Present findings, propose plan, highlight trade-offs.
-3. **User confirms** approach.
-4. **Create bead** — `bd create "Task" -d "Details"`
-5. **Log investigation** — `bd comments add {ID} "INVESTIGATION: root cause at file:line, fix is..."`
-6. **Dispatch** — `Task(subagent_type="general-purpose", prompt="BEAD_ID: {id}\n\n{brief summary}")`
-
-### Epic (cross-domain features)
-
-Use when: multiple files/domains, "first X then Y", DB + API + frontend.
-
-1. `bd create "Feature" -d "..." --type epic` → {EPIC_ID} (full `--type` list: `bd create --help`)
-2. Create children with `--parent {EPIC_ID}` and `--deps` for ordering
-3. `bd ready` → dispatch ALL unblocked children in parallel
-4. Repeat as children complete
-5. `bd close {EPIC_ID}` when all merged
-
-### Quick Fix (<10 lines, feature branch only)
-
-1. `git checkout -b quick-fix-description` (must be off main)
-2. Investigate, implement, commit immediately
-3. **On main:** Hard blocked. Must use bead workflow.
-
-## Investigation Before Delegation
-
-**Lead with evidence, not assumptions.**
-
-- Read the actual code — don't grep for keywords only
-- Identify specific file, function, line number
-- Understand root cause — don't guess
-- Log findings to bead so the implementer has full context
-
-**Hard constraints:**
-- Never dispatch without reading the actual source file
-- Never create a bead with a vague description
-- No guessing at fixes — investigate more or ask
-
-## Bug Fixes & Follow-Up
-
-Closed beads stay closed. For follow-up:
+Как работа начинается — отправные точки, понимание, план — в
+`pre-code-workflow.md`. Когда заводить задачу, её размер и статусы — в
+`beads-workflow.md`. Здесь только сама раздача:
 
 ```bash
-bd create "Fix: [desc]" -d "Follow-up to {OLD_ID}: [details]"
+bd create "Задача" -d "Подробности"              # никогда не расплывчато
+bd comments add {ID} "INVESTIGATION: причина в файл:строка, чинится так ..."
+```
+
+Комментарий с разбором — самое важное: исполнитель начинает с того, что ты уже
+нашёл, а не открывает это заново.
+
+**Задание** получает агент `general-purpose` (инструмент Agent):
+`BEAD_ID: {id}`, несколько строк сути, абсолютный путь его рабочей копии
+(`<проект>/.worktrees/bd-{id}`), «отправь ветку, PR не открывай» (проверка
+отчёта требует отправленную ветку) и отчёт: его обычный формат, после него не
+больше 5 строк. Пишущих код агентов — не больше 3–4 разом.
+
+**Эпик** — `bd ready`, затем раздать незаблокированных детей; повторять по
+мере готовности; `bd close {EPIC_ID}`, когда все влиты.
+
+**Проверка** — после `AWAITING REVIEW` ветку получает агент `code-reviewer`.
+Правки после проверки — новому исполнителю с короткой выжимкой: что сделано,
+открытые замечания R, ветка и рабочая копия. Не SendMessage тому же агенту: его
+контекст растёт с каждым раундом. После 2–3 раундов последнюю проверку тоже
+делает новый рецензент.
+
+**В рабочие копии не заходи.** Не делай `cd` в `.worktrees/`, не читай и не
+правь там файлы — `git -C <копия> ...`, `git show <ветка>:<файл>`. Файл,
+прочитанный там, заново грузит все правила копии (20–100 тысяч знаков), а
+оболочка, оставшаяся внутри, держит папку, и её потом не удалить.
+
+**Слияние и закрытие** — сливает и закрывает пользователь. Если он просит
+сделать это тебя — две отдельные команды, не в одной цепочке: закрывай, только
+когда слияние прошло.
+
+## Исправления и продолжения
+
+Закрытая задача остаётся закрытой. Для продолжения:
+
+```bash
+bd create "Fix: [что]" -d "Продолжение {OLD_ID}: [подробности]"
 bd dep relate {NEW_ID} {OLD_ID}
 ```
 
-## Agents
+## Память проекта
 
-- code-reviewer — adversarial review with DEMO verification
-- merge-supervisor — conflict resolution
+Память Claude Code по этому проекту лежит в `.memory/` (так задаёт
+`autoMemoryDirectory` в `.claude/settings.local.json`). Её оглавление
+подключено здесь, чтобы его видели и подрядчики:
 
+@.memory/MEMORY.md
+
+<!-- claude-protocol:end -->
 ## Current State
 
 <!-- Update as project evolves: active work, decisions, known issues -->

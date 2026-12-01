@@ -5,5 +5,9 @@
       "Bash(git checkout:*)"
     ]
   },
-  "enabledPlugins": {}
+  "enabledPlugins": {},
+  "autoMemoryDirectory": "M:/repos/Telegram-support-bot/.memory",
+  "claudeMdExcludes": [
+    "**/.worktrees/**"
+  ]
 }

@@ -1,33 +1,34 @@
-# Resilience Standard
+---
+paths:
+  - "**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte}"
+  - "**/*.{py,rb,php,pl}"
+  - "**/*.{cs,fs,vb,java,kt,kts,scala,groovy}"
+  - "**/*.{go,rs,swift,dart,ex,exs,erl,clj,hs,lua}"
+  - "**/*.{c,cc,cpp,cxx,h,hpp,m,mm}"
+  - "**/*.{sh,bash,ps1,psm1,sql}"
+---
+# Стандарт отказоустойчивости
 
-## Triggers: when to think about fault tolerance
+## Триггер: когда спросить «а если сломается?»
 
-When writing code, **stop and think "what if it breaks?"** if you:
+Когда твой код:
 
-- Call an external API/service → what if timeout, 5xx, unavailable? Retry with backoff, circuit breaker, fallback
-- Write to DB → what if constraint violation, deadlock, connection lost? Transactions, retry, graceful error
-- Process a payment or multi-step operation → what if failure between steps? Idempotency, saga, compensation
-- Work with files/S3 → what if partial write, disk full, permission denied? Atomic write (temp + rename), cleanup
-- Start a background task/job → what if crash mid-job? Retry policy, checkpoint, dead letter queue
-- Distributed operation → what if some nodes unavailable? Timeout, partial failure handling, eventual consistency
-- Accept user input → what if invalid data, injection, overflow? Validate at boundary
+- вызывает внешний сервис — таймаут, 5xx, недоступен
+- пишет в базу — нарушение ограничения, взаимная блокировка, обрыв связи
+- делает многошаговую операцию или двигает деньги — сбой между шагами
+- пишет файлы — запись оборвалась, диск полон, нет прав
+- запускает фоновую задачу — падение на середине
+- принимает ввод пользователя — неверные данные, инъекция, переполнение
 
-## What to do when a trigger fires
+## Что делать
 
-1. **Identify failure mode** — what exactly can go wrong?
-2. **Identify impact** — what happens to the user/system?
-3. **Choose strategy:**
-   - Retry (transient errors) — with exponential backoff and max attempts
-   - Fallback (degraded mode) — return cached data, show placeholder
-   - Circuit breaker (cascading failures) — stop calling the failed service
-   - Compensation (partial failure) — roll back completed steps
-   - Fail fast (unrecoverable) — return a clear error, don't hang
-4. **Log it** — every failure path must be logged (see logging-standard)
+Назови, что может сломаться и что тогда увидит пользователь. Выбери способ и
+залогируй путь отказа (logging-standard):
 
-## When NOT needed
+- **Повтор** временных ошибок — с нарастающей паузой и пределом попыток
+- **Запасной ответ** — данные из кеша или заглушка
+- **Идемпотентность или откат** — повтор шага безвреден, либо сделанные шаги откатываются
+- **Атомарная запись** — во временный файл, потом переименовать
+- **Проверка на границе, быстрый отказ** — понятная ошибка, а не зависание
 
-- Configuration files, DTOs, models without logic
-- UI components without server interaction
-- Unit tests
-- One-off scripts and migrations
-- Internal pure functions without I/O
+Не нужно для настроек, DTO, чистых функций без ввода-вывода, юнит-тестов, разовых скриптов.
