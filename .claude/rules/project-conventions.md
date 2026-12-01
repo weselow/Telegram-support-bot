@@ -25,7 +25,7 @@
 
 ### Инфраструктура
 - docker-compose: только локальная разработка — `app` + postgres + redis; образ `ghcr.io/weselow/telegram-support-bot`
-- Production — Coolify: приложение, PostgreSQL и Redis отдельными ресурсами, HTTPS и домен на встроенном прокси. Подробности в `docs/deployment.md`
+- Production — Coolify: приложение, PostgreSQL и Redis отдельными ресурсами, HTTPS и домен на встроенном прокси. Подробности в `docs/deployment/README.md`
 - GitHub Actions: `test.yml` (линт+typecheck, юнит-тесты с покрытием, интеграционные тесты на postgres:5433/redis:6380), `deploy.yml` (сборка образа → webhook Coolify), `claude*.yml`
 
 ## Architecture
