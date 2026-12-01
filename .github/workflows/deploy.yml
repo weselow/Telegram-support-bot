@@ -11,7 +11,7 @@
 #   4. Дождаться, пока /health на боевом домене снова отвечает
 #
 # Переменные окружения приложения (BOT_TOKEN, DATABASE_URL и прочие) живут
-# в Coolify, а не здесь — см. docs/deployment.md
+# в Coolify, а не здесь — см. docs/deployment/README.md
 #
 # Требуемые secrets:
 #   - COOLIFY_WEBHOOK (адрес webhook развёртывания, содержит uuid ресурса)

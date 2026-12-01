@@ -4,7 +4,7 @@
 #
 # Production живёт в Coolify: там приложение, PostgreSQL и Redis заведены
 # отдельными ресурсами, HTTPS и домен обслуживает встроенный прокси Coolify.
-# Этот файл на прод не выкладывается — см. docs/deployment.md
+# Этот файл на прод не выкладывается — см. docs/deployment/README.md
 #
 # ЗАПУСК:
 #
