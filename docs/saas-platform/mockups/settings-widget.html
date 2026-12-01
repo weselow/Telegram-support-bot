@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки: виджет — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+/* Только этот экран: образцы цвета и рисунок виджета на странице-заглушке */
+.seg { flex-wrap: wrap; }
+.swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid var(--surface-card); box-shadow: 0 0 0 1px var(--color-stone-divider); cursor: pointer; }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-royal-signal); }
+.swatches .input { width: 110px; }
+.ava-line { display: flex; align-items: center; gap: 12px; }
+.ava-stub { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--color-fog-surface); border: 1px dashed var(--color-stone-divider); color: var(--color-ash-helper); font-weight: 600; }
+.pv { position: relative; height: 440px; padding: 16px; overflow: hidden; border: 1px solid var(--color-stone-divider); border-radius: var(--radius-xl); background: var(--color-fog-surface); }
+.pv-stub i { display: block; height: 10px; margin-bottom: 10px; border-radius: 5px; background: var(--color-stone-divider); }
+.pv-fab { position: absolute; right: 14px; bottom: 14px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--pv); box-shadow: var(--shadow-sm); }
+.pv-fab::after { content: ''; width: 20px; height: 14px; border-radius: 5px; background: #fff; }
+.pv-win { position: absolute; right: 14px; bottom: 74px; width: min(260px, calc(100% - 28px)); overflow: hidden; background: var(--surface-card); border: 1px solid var(--color-stone-divider); border-radius: 16px; box-shadow: var(--shadow-xl-2); }
+.pv.left .pv-fab, .pv.left .pv-win { right: auto; left: 14px; }
+.pv-head { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--pv); color: #fff; }
+.pv-ava { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.25); font-size: 13px; font-weight: 600; }
+.pv-name { display: block; font-weight: 500; }
+.pv-sub { display: block; font-size: 12px; opacity: .8; }
+.pv-body { display: grid; align-content: start; gap: 8px; min-height: 150px; padding: 12px; }
+.pv-msg { justify-self: start; max-width: 90%; padding: 8px 12px; border-radius: 14px; background: var(--color-fog-surface); font-size: 13px; line-height: 1.45; }
+.pv-input { display: flex; justify-content: space-between; gap: 8px; margin: 0 12px 12px; padding: 8px 12px; border: 1px solid var(--color-stone-divider); border-radius: 9999px; font-size: 13px; color: var(--color-ash-helper); }
+</style>
+</head>
+<body data-state="default">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="default">Всё как у бота</button>
+  <button data-state="custom">Своё оформление</button>
+  <button data-state="saved">Сохранено</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html">Сводка</a>
+      <a href="tickets.html">Обращения<span class="count">3</span></a>
+      <a href="leads.html">Лиды<span class="count">12</span></a>
+      <a href="logs.html">Журнал</a>
+      <a href="settings-site.html" aria-current="page">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div class="page-head">
+      <div><h1>Настройки</h1><p class="muted">Мебель Дом · mebel-dom.example</p></div>
+    </div>
+    <nav class="tabs" aria-label="Разделы настроек"><a href="settings-site.html">Сайт</a><a href="settings-telegram.html">Telegram</a><a href="settings-widget.html" aria-current="page">Виджет</a><a href="settings-timing.html">Сроки</a><a href="settings-texts.html">Тексты</a></nav>
+<div class="notice ok" data-show="saved" role="status">
+      <span class="dot ok"></span>
+      <div><h3>Сохранено</h3><p>Посетители увидят новый вид чата, когда откроют или обновят страницу сайта. Код на сайте менять не нужно.</p></div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card" aria-labelledby="look-h">
+        <div class="card-head"><h2 id="look-h">Как выглядит чат на сайте</h2></div>
+        <div class="form">
+          <label class="switch" data-show="default"><input type="checkbox" checked><i></i><span><span style="font-weight:500;color:var(--color-midnight-ink)">Брать имя и картинку у бота</span><br><span class="caption">Сейчас посетитель видит то же, что и в Telegram: «Поддержка Мебель Дом».</span></span></label>
+          <label class="switch" data-show="custom saved"><input type="checkbox"><i></i><span><span style="font-weight:500;color:var(--color-midnight-ink)">Брать имя и картинку у бота</span><br><span class="caption">Выключено: на сайте — свои имя и картинка, в Telegram у бота всё по-прежнему.</span></span></label>
+
+          <div class="field" data-show="default">
+            <label for="op-name-d">Имя оператора</label>
+            <input class="input" id="op-name-d" value="Поддержка Мебель Дом" disabled>
+            <span class="hint">Взято у бота. Чтобы написать своё, выключите флажок выше.</span>
+          </div>
+          <div class="field" data-show="custom saved">
+            <label for="op-name-c">Имя оператора</label>
+            <input class="input" id="op-name-c" value="Анна, Мебель Дом">
+            <span class="hint">Посетитель видит его в шапке чата. До 40 знаков.</span>
+          </div>
+
+          <div class="field">
+            <label>Картинка оператора</label>
+            <div class="ava-line" data-show="default"><span class="ava-stub">П</span><button class="btn small" disabled>Загрузить</button><span class="caption">Взята у бота.</span></div>
+            <div class="ava-line" data-show="custom saved"><span class="ava-stub">А</span><button class="btn small">Загрузить</button><span class="caption">Квадратная, не тяжелее 1 МБ. Без картинки покажем первую букву имени.</span></div>
+          </div>
+
+          <div class="field">
+            <label for="color-d">Цвет шапки и кнопки</label>
+            <div class="swatches" data-show="default"><button type="button" class="swatch" style="background:#1e3a8a" aria-pressed="true" aria-label="тёмно-синий, #1e3a8a"></button><button type="button" class="swatch" style="background:#1456f0" aria-pressed="false" aria-label="синий, #1456f0"></button><button type="button" class="swatch" style="background:#0f766e" aria-pressed="false" aria-label="зелёный, #0f766e"></button><button type="button" class="swatch" style="background:#b45309" aria-pressed="false" aria-label="янтарный, #b45309"></button><button type="button" class="swatch" style="background:#9d174d" aria-pressed="false" aria-label="малиновый, #9d174d"></button><button type="button" class="swatch" style="background:#374151" aria-pressed="false" aria-label="графитовый, #374151"></button><input class="input mono" id="color-d" value="#1e3a8a" aria-label="Код цвета"></div>
+            <div class="swatches" data-show="custom saved"><button type="button" class="swatch" style="background:#1e3a8a" aria-pressed="false" aria-label="тёмно-синий, #1e3a8a"></button><button type="button" class="swatch" style="background:#1456f0" aria-pressed="false" aria-label="синий, #1456f0"></button><button type="button" class="swatch" style="background:#0f766e" aria-pressed="true" aria-label="зелёный, #0f766e"></button><button type="button" class="swatch" style="background:#b45309" aria-pressed="false" aria-label="янтарный, #b45309"></button><button type="button" class="swatch" style="background:#9d174d" aria-pressed="false" aria-label="малиновый, #9d174d"></button><button type="button" class="swatch" style="background:#374151" aria-pressed="false" aria-label="графитовый, #374151"></button><input class="input mono" value="#0f766e" aria-label="Код цвета"></div>
+            <span class="hint">Выберите образец или впишите код цвета вашего сайта.</span>
+          </div>
+
+          <div class="field">
+            <label>Где стоит кнопка чата</label>
+            <div data-show="default"><div class="seg" role="group" aria-label="Положение кнопки"><button aria-pressed="true">Справа внизу</button><button aria-pressed="false">Слева внизу</button></div></div>
+            <div data-show="custom saved"><div class="seg" role="group" aria-label="Положение кнопки"><button aria-pressed="false">Справа внизу</button><button aria-pressed="true">Слева внизу</button></div></div>
+          </div>
+
+          <div class="field">
+            <label>Как открывается чат</label>
+            <div><div class="seg" role="group" aria-label="Вид окна"><button aria-pressed="false">Всплывающее окно</button><button aria-pressed="false">Боковая панель</button><button aria-pressed="true">Сам выберет</button></div></div>
+            <span class="hint">«Сам выберет» — по ширине экрана: на большом экране всплывающее окно, на телефоне чат на весь экран.</span>
+          </div>
+
+          <div class="field" data-show="default">
+            <label for="hello-d">Приветствие</label>
+            <textarea class="input" id="hello-d">Здравствуйте! Напишите ваш вопрос — ответим прямо здесь.</textarea>
+            <span class="hint">Первое сообщение в чате, пока посетитель ещё ничего не написал.</span>
+          </div>
+          <div class="field" data-show="custom saved">
+            <label for="hello-c">Приветствие</label>
+            <textarea class="input" id="hello-c">Здравствуйте! Я Анна. Подскажу по наличию, доставке и сборке.</textarea>
+            <span class="hint">Первое сообщение в чате, пока посетитель ещё ничего не написал.</span>
+          </div>
+
+          <label class="switch"><input type="checkbox" checked><i></i><span>Звук нового сообщения<br><span class="caption">Короткий сигнал, когда сотрудник ответил.</span></span></label>
+          <label class="switch"><input type="checkbox"><i></i><span>Уведомления в браузере<br><span class="caption">Посетитель увидит ответ, даже если ушёл на другую вкладку. Браузер сначала спросит у него разрешение.</span></span></label>
+          <label class="switch"><input type="checkbox"><i></i><span>Открывать чат сам при заходе на страницу<br><span class="caption">Окно раскроется без нажатия на кнопку. На телефоне закрывает страницу целиком — включайте с осторожностью.</span></span></label>
+
+          <div class="form-foot">
+            <button class="btn primary">Сохранить</button>
+            <button class="btn quiet">Отменить</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="pv-h">
+        <div class="card-head"><h2 id="pv-h">Как это увидит посетитель</h2></div>
+        <div class="pv" style="--pv:#1e3a8a" data-show="default" role="img" aria-label="Образец: страница сайта с открытым окном чата, кнопка справа внизу">
+          <div class="pv-stub"><i style="width:40%"></i><i style="width:85%"></i><i style="width:70%"></i><i style="width:78%"></i><i style="width:55%"></i></div>
+          <div class="pv-win">
+            <div class="pv-head"><span class="pv-ava">П</span><span><span class="pv-name">Поддержка Мебель Дом</span><span class="pv-sub">на связи</span></span></div>
+            <div class="pv-body"><div class="pv-msg">Здравствуйте! Напишите ваш вопрос — ответим прямо здесь.</div></div>
+            <div class="pv-input"><span>Напишите сообщение…</span><span>Отправить</span></div>
+          </div>
+          <span class="pv-fab"></span>
+        </div>
+        <div class="pv left" style="--pv:#0f766e" data-show="custom saved" role="img" aria-label="Образец: страница сайта с открытым окном чата, кнопка слева внизу">
+          <div class="pv-stub"><i style="width:40%"></i><i style="width:85%"></i><i style="width:70%"></i><i style="width:78%"></i><i style="width:55%"></i></div>
+          <div class="pv-win">
+            <div class="pv-head"><span class="pv-ava">А</span><span><span class="pv-name">Анна, Мебель Дом</span><span class="pv-sub">на связи</span></span></div>
+            <div class="pv-body"><div class="pv-msg">Здравствуйте! Я Анна. Подскажу по наличию, доставке и сборке.</div></div>
+            <div class="pv-input"><span>Напишите сообщение…</span><span>Отправить</span></div>
+          </div>
+          <span class="pv-fab"></span>
+        </div>
+        <p class="caption" style="margin-top:10px">Образец меняется сразу, как вы правите поля слева. На сайте новый вид появится после «Сохранить».</p>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

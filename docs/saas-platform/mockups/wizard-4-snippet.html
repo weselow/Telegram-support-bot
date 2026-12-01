@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шаг 4. Код на сайт — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-state="wait">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="wait">Ждём виджет</button>
+  <button data-state="done">Виджет на сайте</button>
+  <button data-state="err-domain">Чужой адрес</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="wizard">
+  <aside>
+    <div class="brand" style="padding-left:0"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <p class="muted">Подключение сайта<br><strong style="color:var(--color-midnight-ink);font-weight:500">mebel-dom.example</strong></p>
+    <ol class="steps">
+      <li class="done"><div><strong>Сайт</strong>mebel-dom.example</div></li>
+      <li class="done"><div><strong>Бот</strong>@mebel_dom_support_bot</div></li>
+      <li class="done"><div><strong>Группа</strong>Поддержка Мебель Дом</div></li>
+      <li class="now" data-show="wait"><div><strong>Код на сайт</strong>ждём виджет на сайте</div></li>
+      <li class="done" data-show="done"><div><strong>Код на сайт</strong>виджет на сайте</div></li>
+      <li class="now bad" data-show="err-domain"><div><strong>Код на сайт</strong>нужно решить с адресом</div></li>
+      <li><div><strong>Первое сообщение</strong></div></li>
+    </ol>
+    <p class="caption">Можно закрыть страницу и вернуться позже — сделанные шаги сохранятся.</p>
+  </aside>
+
+  <main class="stack">
+    <div><p class="caption">Шаг 4 из 5</p><h1>Одна строка кода на сайт</h1>
+    <p class="muted" style="margin-top:6px">Эта строка добавляет на сайт кнопку чата — виджет. Если сайтом занимается разработчик, просто перешлите ему инструкцию.</p></div>
+
+    <section class="card">
+      <ol class="todo">
+        <li><div><p><strong style="font-weight:500">Скопируйте строку.</strong></p>
+          <pre class="code-block" style="margin-top:6px">&lt;script src="https://chat.example/chat-widget/widget.js" data-key="pk_7f3a…" async&gt;&lt;/script&gt;</pre>
+          <div class="row" style="margin-top:8px"><button class="btn primary small">Скопировать</button><button class="btn quiet small">Отправить инструкцию разработчику</button></div>
+          <p class="caption" style="margin-top:6px">«Отправить инструкцию» копирует готовый текст со строкой и пояснениями — вставьте его в письмо или сообщение.</p></div></li>
+        <li><div><p><strong style="font-weight:500">Вставьте её на все страницы сайта</strong> — перед закрывающим <code class="mono">&lt;/body&gt;</code>.</p><p class="muted">Обычно это общий «подвал» сайта: вставили один раз — строка появилась на всех страницах.</p></div></li>
+        <li><div><p><strong style="font-weight:500">Откройте любую страницу сайта.</strong></p><p class="muted">В правом нижнем углу появится кнопка чата, а мы увидим, что виджет вышел на связь.</p></div></li>
+      </ol>
+    </section>
+
+    <div class="notice info" data-show="wait" role="status">
+      <span class="pulse"></span>
+      <div><h3>Ждём, когда виджет появится на сайте</h3><p>Проверяем сами: как только кто-то откроет страницу сайта со вставленной строкой, этот шаг отметится. Страницу обновлять не нужно.</p></div>
+    </div>
+
+    <div class="notice ok" data-show="done" role="status">
+      <span class="dot ok"></span>
+      <div><h3>Виджет вышел на связь с mebel-dom.example</h3>
+      <p>Кнопка чата показывается на сайте, версия виджета 0.1.24. Осталось проверить, что сообщение доходит до группы.</p></div>
+    </div>
+
+    <div class="notice bad" data-show="err-domain" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Виджет открыли с адреса, которого нет в списке: mebel-dom-shop.example</h3>
+      <p>В проекте разрешены только mebel-dom.example и www.mebel-dom.example. На других адресах чат не показывается — так вашу строку кода не поставят на чужой сайт.</p>
+      <p><strong style="font-weight:500">Что сделать:</strong> если это ваш сайт — добавьте адрес, и чат заработает и на нём. Если адрес вам незнаком — ничего не добавляйте, чат там так и не появится.</p>
+      <div class="row"><button class="btn primary small">Добавить этот домен</button><button class="btn small">Это не мой сайт</button></div></div>
+    </div>
+
+    <section class="card" aria-labelledby="wp-h">
+      <div class="card-head"><h2 id="wp-h">Если сайт на WordPress</h2></div>
+      <div class="stack">
+        <p>Вставьте строку через раздел темы «Подвал» («Внешний вид» → «Настроить») или поставьте дополнение для вставки кода и добавьте строку в поле «Перед &lt;/body&gt;».</p>
+        <div class="notice">
+          <span class="dot wait"></span>
+          <div><h3>Дополнения, которые склеивают скрипты в один файл, ломают виджет</h3>
+          <p>Такие дополнения ускоряют сайт, но после склейки виджет теряет свою строку с ключом и не запускается: кнопка чата не появится.</p>
+          <p><strong style="font-weight:500">Что сделать:</strong> в настройках такого дополнения найдите список исключений и добавьте туда <code class="mono">widget.js</code>.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wizard-foot">
+      <a class="btn quiet" href="wizard-3-group.html">← Назад, к группе</a>
+      <button class="btn" disabled data-show="wait err-domain">Дальше</button>
+      <a class="btn primary" href="wizard-5-first-message.html" data-show="done">Дальше: первое сообщение →</a>
+    </div>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

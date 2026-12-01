@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макеты админки</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<main class="main stack" style="margin:0 auto">
+  <div><h1>Макеты админки</h1>
+  <p class="muted" style="margin-top:6px">Оформление — набор Relate (<span class="mono">docs/saas-platform/design/relate</span>). Тёмная полоса вверху каждого макета — не часть интерфейса: её кнопки переключают состояния экрана (пусто, ожидание, готово, ошибка).</p></div>
+  <section class="card"><div class="card-head"><h2>Вход и доступ</h2></div>
+    <table class="table"><tbody>
+      <tr><td style="width:34%"><a href="login.html">Вход через Telegram</a></td><td class="muted">кнопка, ожидание подтверждения, ссылка устарела</td><td class="hide-narrow caption mono" style="text-align:right">login.html</td></tr>
+      <tr><td style="width:34%"><a href="no-access.html">Нет приглашения</a></td><td class="muted">оставить заявку, заявка отправлена, доступ закрыт</td><td class="hide-narrow caption mono" style="text-align:right">no-access.html</td></tr>
+      <tr><td style="width:34%"><a href="projects.html">Список проектов</a></td><td class="muted">пусто, несколько, достигнут предел</td><td class="hide-narrow caption mono" style="text-align:right">projects.html</td></tr>
+      <tr><td style="width:34%"><a href="service-settings.html">Настройки сервиса</a></td><td class="muted">подстановки и тексты по умолчанию, только для владельца сервиса</td><td class="hide-narrow caption mono" style="text-align:right">service-settings.html</td></tr>
+      <tr><td style="width:34%"><a href="invites.html">Заявки и приглашённые</a></td><td class="muted">только для владельца сервиса</td><td class="hide-narrow caption mono" style="text-align:right">invites.html</td></tr>
+    </tbody></table></section>
+  <section class="card"><div class="card-head"><h2>Мастер подключения</h2></div>
+    <table class="table"><tbody>
+      <tr><td style="width:34%"><a href="wizard-1-site.html">Шаг 1. Сайт</a></td><td class="muted">название и домены</td><td class="hide-narrow caption mono" style="text-align:right">wizard-1-site.html</td></tr>
+      <tr><td style="width:34%"><a href="wizard-2-bot.html">Шаг 2. Бот</a></td><td class="muted">токен от @BotFather и его проверка</td><td class="hide-narrow caption mono" style="text-align:right">wizard-2-bot.html</td></tr>
+      <tr><td style="width:34%"><a href="wizard-3-group.html">Шаг 3. Группа</a></td><td class="muted">код привязки и шесть ошибок</td><td class="hide-narrow caption mono" style="text-align:right">wizard-3-group.html</td></tr>
+      <tr><td style="width:34%"><a href="wizard-4-snippet.html">Шаг 4. Код на сайт</a></td><td class="muted">строка вставки, сигнал от виджета</td><td class="hide-narrow caption mono" style="text-align:right">wizard-4-snippet.html</td></tr>
+      <tr><td style="width:34%"><a href="wizard-5-first-message.html">Шаг 5. Первое сообщение</a></td><td class="muted">проверка всей цепочки</td><td class="hide-narrow caption mono" style="text-align:right">wizard-5-first-message.html</td></tr>
+    </tbody></table></section>
+  <section class="card"><div class="card-head"><h2>Кабинет проекта</h2></div>
+    <table class="table"><tbody>
+      <tr><td style="width:34%"><a href="dashboard.html">Сводка</a></td><td class="muted">связи, ключевые числа, последние обращения и события</td><td class="hide-narrow caption mono" style="text-align:right">dashboard.html</td></tr>
+      <tr><td style="width:34%"><a href="tickets.html">Обращения</a></td><td class="muted">история и отметка доставки в группу</td><td class="hide-narrow caption mono" style="text-align:right">tickets.html</td></tr>
+      <tr><td style="width:34%"><a href="ticket.html">Переписка</a></td><td class="muted">одно обращение целиком</td><td class="hide-narrow caption mono" style="text-align:right">ticket.html</td></tr>
+      <tr><td style="width:34%"><a href="leads.html">Лиды</a></td><td class="muted">посетители с телефоном или Telegram</td><td class="hide-narrow caption mono" style="text-align:right">leads.html</td></tr>
+      <tr><td style="width:34%"><a href="logs.html">Журнал</a></td><td class="muted">ошибки подключения и события проекта</td><td class="hide-narrow caption mono" style="text-align:right">logs.html</td></tr>
+    </tbody></table></section>
+  <section class="card"><div class="card-head"><h2>Настройки проекта</h2></div>
+    <table class="table"><tbody>
+      <tr><td style="width:34%"><a href="settings-site.html">Сайт</a></td><td class="muted">домены, код для вставки, удаление проекта</td><td class="hide-narrow caption mono" style="text-align:right">settings-site.html</td></tr>
+      <tr><td style="width:34%"><a href="settings-telegram.html">Telegram</a></td><td class="muted">бот и группа, замена и перепривязка</td><td class="hide-narrow caption mono" style="text-align:right">settings-telegram.html</td></tr>
+      <tr><td style="width:34%"><a href="settings-widget.html">Виджет</a></td><td class="muted">вид чата с образцом</td><td class="hide-narrow caption mono" style="text-align:right">settings-widget.html</td></tr>
+      <tr><td style="width:34%"><a href="settings-timing.html">Сроки</a></td><td class="muted">напоминания, автозакрытие, часовой пояс</td><td class="hide-narrow caption mono" style="text-align:right">settings-timing.html</td></tr>
+      <tr><td style="width:34%"><a href="settings-texts.html">Тексты</a></td><td class="muted">что бот пишет посетителю</td><td class="hide-narrow caption mono" style="text-align:right">settings-texts.html</td></tr>
+    </tbody></table></section>
+</main>
+</body>
+</html>

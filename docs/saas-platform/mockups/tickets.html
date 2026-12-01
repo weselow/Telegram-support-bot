@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Обращения — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+.cut { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scroll-x { overflow-x: auto; }
+</style>
+</head>
+<body data-state="list">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="list">Список</button>
+  <button data-state="undelivered">Есть недоставленные</button>
+  <button data-state="filtered-empty">Ничего не нашлось</button>
+  <button data-state="empty">Обращений ещё не было</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html">Сводка</a>
+      <a href="tickets.html" aria-current="page">Обращения<span class="count">3</span></a>
+      <a href="leads.html">Лиды<span class="count">12</span></a>
+      <a href="logs.html">Журнал<span class="count alert" data-show="undelivered">1</span></a>
+      <a href="settings-site.html">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div class="page-head">
+      <div><h1>Обращения</h1><p class="muted">Все разговоры с посетителями и отметка, дошло ли каждое обращение до группы в Telegram. Свежие сверху.</p></div>
+    </div>
+
+    <div class="notice bad" data-show="undelivered" role="alert">
+      <span class="dot bad"></span>
+      <div>
+        <h3>3 сообщения посетителей не дошли до группы</h3>
+        <p>Сегодня в 14:02 у бота @mebel_dom_support_bot забрали права администратора в группе «Поддержка Мебель Дом». Сотрудники не видят новые сообщения, а посетители ждут ответа. Сами сообщения сохранены и уйдут в группу, как только связь восстановится.</p>
+        <p><strong style="font-weight:500">Что сделать:</strong> откройте группу в Telegram → «Администраторы» → добавьте бота и включите ему право «Управление темами». Потом нажмите «Проверить снова».</p>
+        <div class="row"><button class="btn primary small">Проверить снова</button><a class="btn quiet small" href="logs.html">Открыть журнал</a></div>
+      </div>
+    </div>
+
+    <section class="card" aria-label="Список обращений" data-show="list undelivered filtered-empty">
+    <div class="toolbar" data-show="list undelivered">
+      <input class="input" type="search" aria-label="Поиск по обращениям" placeholder="Имя, телефон или слова из сообщения">
+      <button class="chip" type="button" aria-pressed="true">Все</button><button class="chip" type="button" aria-pressed="false">Новые</button><button class="chip" type="button" aria-pressed="false">В работе</button><button class="chip" type="button" aria-pressed="false">Ждём клиента</button><button class="chip" type="button" aria-pressed="false">Закрытые</button>
+      <button class="chip" type="button" aria-pressed="false">Только недоставленные</button>
+      <select class="input push" aria-label="Период" style="flex:none"><option>За 7 дней</option><option>За 30 дней</option><option>За всё время</option></select>
+    </div>
+    <div class="toolbar" data-show="filtered-empty">
+      <input class="input" type="search" aria-label="Поиск по обращениям" placeholder="Имя, телефон или слова из сообщения" value="угловой стол">
+      <button class="chip" type="button" aria-pressed="false">Все</button><button class="chip" type="button" aria-pressed="false">Новые</button><button class="chip" type="button" aria-pressed="false">В работе</button><button class="chip" type="button" aria-pressed="false">Ждём клиента</button><button class="chip" type="button" aria-pressed="true">Закрытые</button>
+      <button class="chip" type="button" aria-pressed="false">Только недоставленные</button>
+      <select class="input push" aria-label="Период" style="flex:none"><option>За 7 дней</option><option>За 30 дней</option><option>За всё время</option></select>
+    </div>
+
+      <div class="scroll-x" data-show="list undelivered">
+      <table class="table">
+        <thead><tr><th>Посетитель</th><th>Первое сообщение</th><th class="hide-narrow">Страница сайта</th><th>Состояние</th><th>Доставка в группу</th><th class="hide-narrow">Сообщений</th><th class="hide-narrow">Когда</th></tr></thead>
+        <tbody>
+          <tr class="row-link" data-show="list"><td><a href="ticket.html">Посетитель сайта</a></td><td><div class="cut">Подскажите, диван «Осло» есть в сером?</div></td><td class="hide-narrow muted">/catalog/divany/oslo</td><td><span class="tag"><span class="dot info"></span>Новое</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">1</td><td class="hide-narrow muted num">14:07</td></tr>
+          <tr class="row-link" data-show="list"><td><a href="ticket.html">Игорь</a><div class="caption num">+7 917 000-00-17</div></td><td><div class="cut">Хочу заказать кухню по своим размерам, кто может посчитать?</div></td><td class="hide-narrow muted">/kuhni/na-zakaz</td><td><span class="tag"><span class="dot info"></span>Новое</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">2</td><td class="hide-narrow muted num">14:05</td></tr>
+          <tr class="row-link" data-show="list"><td><a href="ticket.html">@dasha_design</a></td><td><div class="cut">Добрый день! Есть ли скидка дизайнерам интерьера?</div></td><td class="hide-narrow muted">написала боту в Telegram</td><td><span class="tag"><span class="dot info"></span>Новое</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">1</td><td class="hide-narrow muted num">14:03</td></tr>
+          <tr class="row-link" data-show="undelivered"><td><a href="ticket.html#undelivered">Посетитель сайта</a></td><td><div class="cut">Подскажите, диван «Осло» есть в сером?</div></td><td class="hide-narrow muted">/catalog/divany/oslo</td><td><span class="tag"><span class="dot info"></span>Новое</span></td><td><span class="tag"><span class="dot bad"></span>Не доставлено</span></td><td class="hide-narrow muted num">1</td><td class="hide-narrow muted num">14:07</td></tr>
+          <tr class="row-link" data-show="undelivered"><td><a href="ticket.html#undelivered">Игорь</a><div class="caption num">+7 917 000-00-17</div></td><td><div class="cut">Хочу заказать кухню по своим размерам, кто может посчитать?</div></td><td class="hide-narrow muted">/kuhni/na-zakaz</td><td><span class="tag"><span class="dot info"></span>Новое</span></td><td><span class="tag"><span class="dot bad"></span>Не доставлено</span></td><td class="hide-narrow muted num">2</td><td class="hide-narrow muted num">14:05</td></tr>
+          <tr class="row-link" data-show="undelivered"><td><a href="ticket.html#undelivered">@dasha_design</a></td><td><div class="cut">Добрый день! Есть ли скидка дизайнерам интерьера?</div></td><td class="hide-narrow muted">написала боту в Telegram</td><td><span class="tag"><span class="dot info"></span>Новое</span></td><td><span class="tag"><span class="dot bad"></span>Не доставлено</span></td><td class="hide-narrow muted num">1</td><td class="hide-narrow muted num">14:03</td></tr>
+          <tr class="row-link"><td><a href="ticket.html">Анна</a><div class="caption num">+7 917 000-00-42</div></td><td><div class="cut">Здравствуйте, когда привезут заказ 1184?</div></td><td class="hide-narrow muted">/order/status</td><td><span class="tag"><span class="dot wait"></span>В работе</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">6</td><td class="hide-narrow muted num">13:41</td></tr>
+          <tr class="row-link"><td><a href="ticket.html">@sergey_k</a></td><td><div class="cut">Можно ли оплатить по счёту для юрлица?</div></td><td class="hide-narrow muted">/oplata</td><td><span class="tag"><span class="dot"></span>Ждём клиента</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">4</td><td class="hide-narrow muted num">12:15</td></tr>
+          <tr class="row-link"><td><a href="ticket.html#closed">Посетитель сайта</a></td><td><div class="cut">Доставляете ли вы в Балаково и сколько это стоит?</div></td><td class="hide-narrow muted">/dostavka</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">3</td><td class="hide-narrow muted num">11:20</td></tr>
+          <tr class="row-link"><td><a href="ticket.html#closed">Посетитель сайта</a></td><td><div class="cut">Какая высота у шкафа «Берген»?</div></td><td class="hide-narrow muted">/catalog/shkafy/bergen</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">3</td><td class="hide-narrow muted num">вчера, 19:02</td></tr>
+          <tr class="row-link"><td><a href="ticket.html#closed">Марина · @marina_home</a></td><td><div class="cut">Есть ли сборка в Энгельсе?</div></td><td class="hide-narrow muted">/dostavka</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">5</td><td class="hide-narrow muted num">вчера, 17:48</td></tr>
+          <tr class="row-link"><td><a href="ticket.html#closed">Олег</a><div class="caption num">+7 917 000-00-08</div></td><td><div class="cut">Нужен стол в переговорную на 10 человек, что посоветуете?</div></td><td class="hide-narrow muted">/catalog/stoly</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">7</td><td class="hide-narrow muted num">вчера, 15:30</td></tr>
+          <tr class="row-link"><td><a href="ticket.html#closed">Посетитель сайта</a></td><td><div class="cut">Можно вернуть стул, если не подойдёт по цвету?</div></td><td class="hide-narrow muted">/vozvrat</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">4</td><td class="hide-narrow muted num">вчера, 12:04</td></tr>
+          <tr class="row-link"><td><a href="ticket.html#closed">Елена · @elena_v</a><div class="caption num">+7 917 000-00-31</div></td><td><div class="cut">Пришла тумба с царапиной на крышке, что делать?</div></td><td class="hide-narrow muted">/order/status</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">9</td><td class="hide-narrow muted num">29 ноября, 18:22</td></tr>
+          <tr class="row-link"><td><a href="ticket.html#closed">Посетитель сайта</a></td><td><div class="cut">Работаете ли вы в воскресенье?</div></td><td class="hide-narrow muted">/kontakty</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">2</td><td class="hide-narrow muted num">29 ноября, 10:11</td></tr>
+          <tr class="row-link"><td><a href="ticket.html#closed">@timur_r</a></td><td><div class="cut">Сколько стоит подъём на 9 этаж без лифта?</div></td><td class="hide-narrow muted">написал боту в Telegram</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">4</td><td class="hide-narrow muted num">28 ноября, 16:45</td></tr>
+          <tr class="row-link"><td><a href="ticket.html#closed">Павел</a><div class="caption num">+7 917 000-00-25</div></td><td><div class="cut">Есть ли рассрочка на диваны?</div></td><td class="hide-narrow muted">/oplata</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">3</td><td class="hide-narrow muted num">28 ноября, 13:09</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="caption" data-show="list undelivered" style="margin-top:12px">В макете показаны 14 строк из 20. Доставка в группу: <span class="tag"><span class="dot ok"></span>Доставлено</span> — сотрудники видят сообщение; <span class="tag"><span class="dot wait"></span>Доставляется</span> — отправляем прямо сейчас; <span class="tag"><span class="dot bad"></span>Не доставлено</span> — сообщение сохранено, но в группу не попало.</p>
+      <div class="pager" data-show="list undelivered">
+        <span class="muted num">1–20 из 73</span>
+        <div class="row"><button class="btn small" disabled>← Назад</button><button class="btn small">Дальше →</button></div>
+      </div>
+
+      <div class="empty" data-show="filtered-empty">
+        <h2>По такому отбору ничего не нашлось</h2>
+        <p>Закрытых обращений со словами «угловой стол» за 7 дней нет. Попробуйте другие слова, другой период или уберите отбор по состоянию.</p>
+        <a class="btn primary" href="tickets.html">Сбросить отбор</a>
+      </div>
+    </section>
+
+    <section class="card" data-show="empty">
+      <div class="empty">
+        <h2>Обращений ещё не было</h2>
+        <p>Как только посетитель напишет в чат на сайте или вашему боту в Telegram, разговор появится здесь.</p>
+        <p>Хотите проверить сами? Откройте mebel-dom.example, нажмите на кнопку чата и напишите пару слов. Сообщение должно прийти в группу «Поддержка Мебель Дом» за пару секунд и появиться в этом списке.</p>
+        <a class="btn primary" href="wizard-5-first-message.html">Как отправить пробное сообщение</a>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

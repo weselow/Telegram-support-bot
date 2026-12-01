@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Обращение: Анна — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+.attach { display: grid; place-items: center; width: 220px; max-width: 100%; height: 140px; margin-bottom: 6px; border-radius: 10px; background: var(--color-stone-divider); font-size: 12px; color: var(--color-slate-caption); }
+.voice { display: inline-block; padding: 4px 12px; border-radius: var(--radius-pills); border: 1px solid var(--color-stone-divider); background: var(--surface-card); font-size: 13px; font-weight: 500; color: var(--color-slate-caption); }
+.bubble.inner { justify-self: end; background: var(--surface-card); border: 1px dashed var(--color-amber-pending); }
+.bubble .who { font-size: 12px; font-weight: 500; color: var(--color-slate-caption); margin-bottom: 2px; }
+.chat-foot { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--color-stone-divider); }
+</style>
+</head>
+<body data-state="ok">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="ok">Всё доставлено</button>
+  <button data-state="undelivered">Сообщение не доставлено</button>
+  <button data-state="closed">Обращение закрыто</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html">Сводка</a>
+      <a href="tickets.html" aria-current="page">Обращения<span class="count">3</span></a>
+      <a href="leads.html">Лиды<span class="count">12</span></a>
+      <a href="logs.html">Журнал<span class="count alert" data-show="undelivered">1</span></a>
+      <a href="settings-site.html">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div>
+      <p style="margin-bottom:8px"><a href="tickets.html">← Все обращения</a></p>
+      <div class="page-head" style="margin-bottom:0">
+        <h1>Анна · <span class="num">+7 917 000-00-42</span></h1>
+        <div class="row">
+          <span class="tag" data-show="ok undelivered"><span class="dot wait"></span>В работе</span>
+          <span class="tag" data-show="closed"><span class="dot ok"></span>Закрыто</span>
+          <span class="tag" data-show="ok closed"><span class="dot ok"></span>Всё доставлено в группу</span>
+          <span class="tag" data-show="undelivered"><span class="dot bad"></span>1 сообщение не доставлено</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card" aria-labelledby="chat-h">
+        <div class="card-head"><h2 id="chat-h">Переписка</h2><span class="caption">время по Саратову (UTC+4)</span></div>
+        <div class="chat">
+          <div class="chat-day" data-show="ok undelivered">Сегодня, 1 декабря</div>
+          <div class="chat-day" data-show="closed">24 ноября</div>
+
+          <div class="bubble note">Обращение открыто · <span class="num">13:41</span></div>
+
+          <div class="bubble">
+            <p>Здравствуйте, когда привезут заказ 1184?</p>
+            <div class="bubble-meta"><span class="num">13:41</span><span class="row" style="gap:6px"><span class="dot ok"></span>в группе</span></div>
+          </div>
+
+          <div class="bubble note">Бот попросил телефон — посетитель оставил +7 917 000-00-42 · <span class="num">13:42</span></div>
+
+          <div class="bubble">
+            <div class="attach" role="img" aria-label="Вложение: картинка">Картинка · chek-1184.jpg</div>
+            <p>Вот чек, на всякий случай</p>
+            <div class="bubble-meta"><span class="num">13:42</span><span class="row" style="gap:6px"><span class="dot ok"></span>в группе</span></div>
+          </div>
+
+          <div class="bubble note">Напоминание сотрудникам через 10 минут: на обращение ещё не ответили · <span class="num">13:51</span></div>
+
+          <div class="bubble inner">
+            <div class="who">Ольга · заметка для своих — посетитель не видел</div>
+            <p>// Склад говорит, машина выехала из Энгельса, будет после 16:00</p>
+            <div class="bubble-meta"><span class="num">13:52</span><span>осталась только в группе</span></div>
+          </div>
+
+          <div class="bubble staff">
+            <div class="who">Ольга · сотрудник</div>
+            <p>Анна, здравствуйте! Заказ 1184 привезут сегодня с 16:00 до 18:00, водитель позвонит за час.</p>
+            <div class="bubble-meta"><span class="num">13:53</span><span class="row" style="gap:6px"><span class="dot ok"></span>у посетителя</span></div>
+          </div>
+
+          <div class="bubble note">Состояние: В работе · <span class="num">13:53</span></div>
+
+          <div class="bubble">
+            <span class="voice">Голосовое, 0:14</span>
+            <div class="bubble-meta"><span class="num">13:55</span><span class="row" style="gap:6px"><span class="dot ok"></span>в группе</span></div>
+          </div>
+
+          <div class="bubble staff">
+            <div class="who">Ольга · сотрудник</div>
+            <p>Да, поднимем на этаж — это входит в доставку.</p>
+            <div class="bubble-meta"><span class="num">13:57</span><span class="row" style="gap:6px"><span class="dot ok"></span>у посетителя</span></div>
+          </div>
+
+          <div class="bubble">
+            <p>Спасибо! А старый диван заберёте?</p>
+            <div class="bubble-meta" data-show="ok closed"><span class="num">14:07</span><span class="row" style="gap:6px"><span class="dot ok"></span>в группе</span></div>
+            <div class="bubble-meta" data-show="undelivered"><span class="num">14:07</span><span class="row" style="gap:6px;color:#b3261e"><span class="dot bad"></span>не доставлено в группу</span></div>
+          </div>
+
+          <div class="notice bad" data-show="undelivered" role="alert">
+            <span class="dot bad"></span>
+            <div>
+              <h3>Это сообщение не дошло до группы</h3>
+              <p>В 14:02 у бота @mebel_dom_support_bot забрали права администратора в группе «Поддержка Мебель Дом». Сотрудники не видят вопрос, а Анна ждёт ответа. Сообщение сохранено и не потеряется.</p>
+              <p><strong style="font-weight:500">Что сделать:</strong> верните боту права в группе («Администраторы» → добавить бота → включить «Управление темами»), потом отправьте сообщение ещё раз.</p>
+              <div class="row"><button class="btn primary small">Отправить в группу снова</button><a class="btn quiet small" href="logs.html">Открыть журнал</a></div>
+            </div>
+          </div>
+
+          <div class="bubble staff" data-show="closed">
+            <div class="who">Ольга · сотрудник</div>
+            <p>Старую мебель мы не вывозим, но подскажем службу, которая это делает. Прислать её телефон?</p>
+            <div class="bubble-meta"><span class="num">14:10</span><span class="row" style="gap:6px"><span class="dot ok"></span>у посетителя</span></div>
+          </div>
+          <div class="bubble note" data-show="closed">Состояние: Ждём клиента · <span class="num">14:10</span></div>
+          <div class="chat-day" data-show="closed">Сегодня, 1 декабря</div>
+          <div class="bubble note" data-show="closed">Обращение закрыто автоматически: посетитель не отвечал 7 дней · <span class="num">14:10</span></div>
+        </div>
+        <p class="caption chat-foot">Отсюда ответить нельзя. Отвечают сотрудники в теме группы в Telegram — <a href="#">открыть тему</a>.</p>
+      </section>
+
+      <section class="card" aria-labelledby="props-h">
+        <div class="card-head"><h2 id="props-h">О посетителе</h2></div>
+        <dl class="props">
+          <dt>Откуда пришёл</dt><dd>mebel-dom.example/order/status</dd>
+          <dt>Город</dt><dd>Саратов</dd>
+          <dt>Канал</dt><dd>Чат на сайте</dd>
+          <dt>Телефон</dt><dd><a class="num" href="tel:+79170000042">+7 917 000-00-42</a></dd>
+          <dt>Telegram</dt><dd class="muted">не указан</dd>
+          <dt>Первое обращение</dt><dd data-show="ok undelivered">сегодня, 13:41</dd><dd data-show="closed">24 ноября, 13:41</dd>
+          <dt>Всего сообщений</dt><dd data-show="ok undelivered">6 и 1 заметка для своих</dd><dd data-show="closed">7 и 1 заметка для своих</dd>
+          <dt>До первого ответа</dt><dd>12 минут</dd>
+          <dt>Тема в группе</dt><dd>«Анна · +7 917 000-00-42»<br><a href="#">Открыть в Telegram</a></dd>
+        </dl>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

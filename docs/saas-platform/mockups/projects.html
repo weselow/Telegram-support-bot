@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Все проекты — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+/* Простая шапка экранов аккаунта (вне проекта) и колонка содержимого */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 32px; border-bottom: 1px solid var(--color-stone-divider); }
+.top .brand { padding: 0; }
+.page { max-width: 1200px; margin: 0 auto; padding: 24px 32px 40px; }
+@media (max-width: 860px) { .top { padding: 12px 16px; } .page { padding: 16px; } }
+</style>
+</head>
+<body data-state="some">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="some">Есть проекты</button>
+  <button data-state="empty">Проектов нет</button>
+  <button data-state="limit">Проектов 5 из 5</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<header class="top">
+  <a class="brand" href="projects.html"><span class="brand-mark">ч</span>Чат поддержки</a>
+  <div class="row" style="gap:16px">
+    <a href="projects.html" aria-current="page">Проекты</a>
+    <a href="invites.html">Приглашения</a>
+    <a href="service-settings.html">Настройки сервиса</a>
+    <span class="row"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></span>
+  </div>
+</header>
+<main class="page stack">
+  <div class="page-head" style="margin-bottom:4px">
+    <div><h1>Проекты</h1>
+      <p class="muted" data-show="empty">Проект — это один сайт с чатом, свой бот и своя группа в Telegram.</p>
+      <p class="muted" data-show="some">3 из 5 проектов</p>
+      <p class="muted" data-show="limit">5 из 5 проектов</p></div>
+    <a class="btn primary" href="wizard-1-site.html" data-show="some">Добавить сайт</a>
+    <button class="btn" disabled data-show="limit">Добавить сайт</button>
+  </div>
+
+  <div class="notice info" data-show="limit" role="status">
+    <span class="dot info"></span>
+    <div><h3>Больше сайтов добавить нельзя: занято 5 мест из 5</h3>
+    <p>Столько проектов разрешено одному аккаунту. Те, что уже подключены, работают как раньше.</p>
+    <p><strong style="font-weight:500">Что сделать:</strong> напишите служебному боту @chat_support_service_bot, сколько сайтов вам нужно, — владелец сервиса увеличит число. Или удалите проект, который больше не нужен.</p></div>
+  </div>
+
+  <section class="card" data-show="empty">
+    <div class="empty">
+      <h2>Подключите первый сайт</h2>
+      <p>Пять шагов, около 10 минут: сайт, бот, группа в Telegram, строка кода на сайт и первое сообщение для проверки.</p>
+      <a class="btn primary large" href="wizard-1-site.html">Добавить сайт</a>
+    </div>
+  </section>
+
+  <div class="projects" data-show="some limit">
+    <a class="card project-card" href="dashboard.html">
+      <div><h2>Мебель Дом</h2><span class="caption">mebel-dom.example</span></div>
+      <div class="row"><span class="dot ok"></span><span>Всё подключено</span></div>
+      <p class="muted">3 открытых обращения</p>
+    </a>
+    <div class="card project-card">
+      <div><h2>Кухни на заказ</h2><span class="caption">kuhni.example</span></div>
+      <div class="row"><span class="dot wait"></span><span>Подключение не закончено</span></div>
+      <p class="muted">Шаг 3 из 5: осталось привязать группу</p>
+      <div><a class="btn primary small" href="wizard-3-group.html">Продолжить</a></div>
+    </div>
+    <a class="card project-card" href="dashboard.html#broken" style="border-color:#f6b8b1">
+      <div><h2>Матрасы</h2><span class="caption">matrasy.example</span></div>
+      <div class="row"><span class="dot bad"></span><span>Связь сломана</span></div>
+      <p class="muted">Бот больше не администратор в группе — обращения не доходят с 14:02</p>
+    </a>
+    <a class="card project-card" href="dashboard.html" data-show="limit">
+      <div><h2>Диваны оптом</h2><span class="caption">divany-opt.example</span></div>
+      <div class="row"><span class="dot ok"></span><span>Всё подключено</span></div>
+      <p class="muted">Открытых обращений нет</p>
+    </a>
+    <a class="card project-card" href="dashboard.html#empty" data-show="limit">
+      <div><h2>Детская мебель</h2><span class="caption">detskaya.example</span></div>
+      <div class="row"><span class="dot ok"></span><span>Всё подключено</span></div>
+      <p class="muted">Обращений ещё не было</p>
+    </a>
+  </div>
+</main>
+<script src="mockup.js"></script>
+</body>
+</html>

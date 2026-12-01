@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шаг 3. Группа — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-state="wait">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="wait">Ждём код</button>
+  <button data-state="done">Привязана</button>
+  <button data-state="err-basic">Обычная группа</button>
+  <button data-state="err-topics">Темы выключены</button>
+  <button data-state="err-admin">Бот не администратор</button>
+  <button data-state="err-right">Нет права на темы</button>
+  <button data-state="err-owner">Код прислал не владелец</button>
+  <button data-state="err-taken">Группа занята</button>
+  <button data-state="expired">Код устарел</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="wizard">
+  <aside>
+    <div class="brand" style="padding-left:0"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <p class="muted">Подключение сайта<br><strong style="color:var(--color-midnight-ink);font-weight:500">mebel-dom.example</strong></p>
+    <ol class="steps">
+      <li class="done"><div><strong>Сайт</strong>mebel-dom.example</div></li>
+      <li class="done"><div><strong>Бот</strong>@mebel_dom_support_bot</div></li>
+      <li class="now" data-show="wait expired"><div><strong>Группа</strong>ждём код из группы</div></li>
+      <li class="done" data-show="done"><div><strong>Группа</strong>Поддержка Мебель Дом</div></li>
+      <li class="now bad" data-show="err-basic err-topics err-admin err-right err-owner err-taken"><div><strong>Группа</strong>нужно поправить</div></li>
+      <li><div><strong>Код на сайт</strong></div></li>
+      <li><div><strong>Первое сообщение</strong></div></li>
+    </ol>
+    <p class="caption">Можно закрыть страницу и вернуться позже — сделанные шаги сохранятся.</p>
+  </aside>
+
+  <main class="stack">
+    <div><p class="caption">Шаг 3 из 5</p><h1>Группа, куда будут приходить обращения</h1>
+    <p class="muted" style="margin-top:6px">Каждый посетитель сайта получит в этой группе свою тему. Сотрудники отвечают прямо в теме — ответ уходит посетителю в чат.</p></div>
+
+    <section class="card" data-show="wait expired err-basic err-topics err-admin err-right err-owner err-taken">
+      <ol class="todo">
+        <li><div><p><strong style="font-weight:500">Создайте группу в Telegram</strong> или возьмите готовую.</p><p class="muted">Назовите так, чтобы сотрудники поняли, что это: например, «Поддержка Мебель Дом».</p></div></li>
+        <li><div><p><strong style="font-weight:500">Включите в группе темы.</strong></p><p class="muted">Настройки группы → «Темы» → включить.</p></div></li>
+        <li><div><p><strong style="font-weight:500">Добавьте бота администратором.</strong></p><p class="muted">«Администраторы» → «Добавить администратора» → @mebel_dom_support_bot. Оставьте включённым право «Управление темами».</p></div></li>
+        <li><div><p><strong style="font-weight:500">Отправьте в группу эту команду</strong> — сами, со своего аккаунта:</p>
+          <div class="code-line" data-show="wait err-basic err-topics err-admin err-right err-owner err-taken"><code>/connect 7K4-2QX</code><button class="btn small">Скопировать</button></div>
+          <div class="code-line" data-show="expired"><code class="muted" style="text-decoration:line-through">/connect 7K4-2QX</code><button class="btn primary small">Получить новый код</button></div>
+          <p class="caption" data-show="wait err-basic err-topics err-admin err-right err-owner err-taken">Код действует ещё 14 минут. Номер группы искать не нужно — мы узнаем его сами.</p>
+          <p class="caption" data-show="expired">Код действовал 15 минут и устарел. Получите новый и отправьте его в группу.</p>
+        </div></li>
+      </ol>
+    </section>
+
+    <div class="notice info" data-show="wait" role="status">
+      <span class="pulse"></span>
+      <div><h3>Ждём команду с кодом</h3><p>Как только она появится в группе, мы проверим группу и права бота. Страницу обновлять не нужно.</p></div>
+    </div>
+
+    <div class="notice bad" data-show="err-basic" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Это обычная группа, а боту нужна группа с темами</h3><p>Код получен из группы «Поддержка Мебель Дом», но в ней нельзя включить темы, пока она не станет супергруппой.</p><p><strong style="font-weight:500">Что сделать:</strong> откройте настройки группы → «Темы» → включите. Telegram сам превратит группу в супергруппу. Потом отправьте код ещё раз.</p>
+      <div class="row"><button class="btn primary small">Проверить снова</button></div></div>
+    </div>
+    <div class="notice bad" data-show="err-topics" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>В группе выключены темы</h3><p>Бот заводит отдельную тему на каждого посетителя — без тем все разговоры смешаются в одну ленту.</p><p><strong style="font-weight:500">Что сделать:</strong> откройте настройки группы → «Темы» → включите. Код отправлять заново не нужно — нажмите «Проверить снова».</p>
+      <div class="row"><button class="btn primary small">Проверить снова</button></div></div>
+    </div>
+    <div class="notice bad" data-show="err-admin" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Бот в группе, но он не администратор</h3><p>Обычный участник не может создавать темы и видеть ответы сотрудников.</p><p><strong style="font-weight:500">Что сделать:</strong> в группе откройте «Администраторы» → «Добавить администратора» → выберите @mebel_dom_support_bot. Потом нажмите «Проверить снова».</p>
+      <div class="row"><button class="btn primary small">Проверить снова</button></div></div>
+    </div>
+    <div class="notice bad" data-show="err-right" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Боту не дали право «Управление темами»</h3><p>Бот — администратор, но без этого права не сможет завести тему для нового посетителя.</p><p><strong style="font-weight:500">Что сделать:</strong> в группе откройте «Администраторы» → @mebel_dom_support_bot → включите «Управление темами». Потом нажмите «Проверить снова».</p>
+      <div class="row"><button class="btn primary small">Проверить снова</button></div></div>
+    </div>
+    <div class="notice bad" data-show="err-owner" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Код отправил другой человек</h3><p>Код из группы «Поддержка Мебель Дом» прислал @anna_manager, а привязать группу может только тот, кто вошёл в админку, — вы (@viktor). Так чужой человек не подключит вашу группу к своему проекту.</p><p><strong style="font-weight:500">Что сделать:</strong> отправьте команду с кодом в группу сами, со своего аккаунта Telegram.</p>
+      <div class="row"><button class="btn primary small">Проверить снова</button></div></div>
+    </div>
+    <div class="notice bad" data-show="err-taken" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Эта группа уже привязана к другому проекту</h3><p>Одна группа принимает обращения только с одного проекта, иначе разговоры с разных сайтов перемешаются.</p><p><strong style="font-weight:500">Что сделать:</strong> создайте для этого сайта новую группу или отвяжите эту в настройках того проекта.</p>
+      <div class="row"><button class="btn primary small">Проверить снова</button></div></div>
+    </div>
+
+    <div class="notice ok" data-show="done" role="status">
+      <span class="dot ok"></span>
+      <div><h3>Группа «Поддержка Мебель Дом» привязана</h3>
+      <p>Проверили: это группа с темами, бот @mebel_dom_support_bot — администратор и может управлять темами, код прислали вы. Бот написал об этом в группу.</p></div>
+    </div>
+
+    <div class="wizard-foot">
+      <a class="btn quiet" href="wizard-2-bot.html">← Назад, к боту</a>
+      <button class="btn" disabled data-show="wait expired err-basic err-topics err-admin err-right err-owner err-taken">Дальше</button>
+      <a class="btn primary" href="wizard-4-snippet.html" data-show="done">Дальше: код на сайт →</a>
+    </div>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

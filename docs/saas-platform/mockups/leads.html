@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лиды — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+.cut { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scroll-x { overflow-x: auto; }
+</style>
+</head>
+<body data-state="list">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="list">Список</button>
+  <button data-state="filtered-empty">Ничего не нашлось</button>
+  <button data-state="empty">Лидов пока нет</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html">Сводка</a>
+      <a href="tickets.html">Обращения<span class="count">3</span></a>
+      <a href="leads.html" aria-current="page">Лиды<span class="count">12</span></a>
+      <a href="logs.html">Журнал</a>
+      <a href="settings-site.html">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div class="page-head">
+      <div><h1>Лиды</h1><p class="muted">Посетители, которые оставили телефон или Telegram, — им можно позвонить или написать. Кто писал в чат на сайте и не оставил контактов, сюда не попадает.</p></div>
+    </div>
+
+    <section class="card" aria-label="Список лидов" data-show="list filtered-empty">
+      <div class="toolbar" data-show="list">
+        <input class="input" type="search" aria-label="Поиск по лидам" placeholder="Имя, телефон или имя в Telegram">
+        <button class="chip" type="button" aria-pressed="true">Все</button><button class="chip" type="button" aria-pressed="false">Новые</button><button class="chip" type="button" aria-pressed="false">Обработанные</button>
+        <button class="btn small push" type="button">Выгрузить в CSV</button>
+      </div>
+      <div class="toolbar" data-show="filtered-empty">
+        <input class="input" type="search" aria-label="Поиск по лидам" placeholder="Имя, телефон или имя в Telegram" value="Николай">
+        <button class="chip" type="button" aria-pressed="false">Все</button><button class="chip" type="button" aria-pressed="true">Новые</button><button class="chip" type="button" aria-pressed="false">Обработанные</button>
+        <button class="btn small push" type="button">Выгрузить в CSV</button>
+      </div>
+
+      <div class="scroll-x" data-show="list">
+      <table class="table">
+        <thead><tr><th>Имя</th><th>Телефон</th><th>Telegram</th><th class="hide-narrow">Страница, с которой пришёл</th><th class="hide-narrow">Первое сообщение</th><th class="hide-narrow">Контакт появился</th><th>Обработан</th><th><span class="hide-narrow">Переписка</span></th></tr></thead>
+        <tbody>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot info" title="Новый лид"></span><span>Игорь</span></span><div class="caption">новый</div></td><td><a class="num" href="tel:+79170000017" style="white-space:nowrap">+7 917 000-00-17</a></td><td><span class="muted">—</span></td><td class="hide-narrow muted">/kuhni/na-zakaz</td><td class="hide-narrow"><div class="cut">Хочу заказать кухню по своим размерам, кто может посчитать?</div></td><td class="hide-narrow muted num">сегодня, 14:05</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Игорь"><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot info" title="Новый лид"></span><span>Даша</span></span><div class="caption">новый</div></td><td><span class="muted">—</span></td><td><a href="#">@dasha_design</a></td><td class="hide-narrow muted">из Telegram</td><td class="hide-narrow"><div class="cut">Добрый день! Есть ли скидка дизайнерам интерьера?</div></td><td class="hide-narrow muted num">сегодня, 14:03</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Даша"><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot info" title="Новый лид"></span><span>Анна</span></span><div class="caption">новый</div></td><td><a class="num" href="tel:+79170000042" style="white-space:nowrap">+7 917 000-00-42</a></td><td><span class="muted">—</span></td><td class="hide-narrow muted">/order/status</td><td class="hide-narrow"><div class="cut">Здравствуйте, когда привезут заказ 1184?</div></td><td class="hide-narrow muted num">сегодня, 13:42</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Анна"><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot info" title="Новый лид"></span><span>Сергей</span></span><div class="caption">новый</div></td><td><span class="muted">—</span></td><td><a href="#">@sergey_k</a></td><td class="hide-narrow muted">/oplata</td><td class="hide-narrow"><div class="cut">Можно ли оплатить по счёту для юрлица?</div></td><td class="hide-narrow muted num">сегодня, 12:15</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Сергей"><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span>Марина</span></span></td><td><span class="muted">—</span></td><td><a href="#">@marina_home</a></td><td class="hide-narrow muted">/dostavka</td><td class="hide-narrow"><div class="cut">Есть ли сборка в Энгельсе?</div></td><td class="hide-narrow muted num">вчера, 17:48</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Марина" checked><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot info" title="Новый лид"></span><span>Олег</span></span><div class="caption">новый</div></td><td><a class="num" href="tel:+79170000008" style="white-space:nowrap">+7 917 000-00-08</a></td><td><span class="muted">—</span></td><td class="hide-narrow muted">/catalog/stoly</td><td class="hide-narrow"><div class="cut">Нужен стол в переговорную на 10 человек, что посоветуете?</div></td><td class="hide-narrow muted num">вчера, 15:31</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Олег"><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span>Елена</span></span></td><td><a class="num" href="tel:+79170000031" style="white-space:nowrap">+7 917 000-00-31</a></td><td><a href="#">@elena_v</a></td><td class="hide-narrow muted">/order/status</td><td class="hide-narrow"><div class="cut">Пришла тумба с царапиной на крышке, что делать?</div></td><td class="hide-narrow muted num">29 ноября, 18:22</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Елена" checked><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span>Тимур</span></span></td><td><span class="muted">—</span></td><td><a href="#">@timur_r</a></td><td class="hide-narrow muted">из Telegram</td><td class="hide-narrow"><div class="cut">Сколько стоит подъём на 9 этаж без лифта?</div></td><td class="hide-narrow muted num">28 ноября, 16:45</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Тимур" checked><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span>Павел</span></span></td><td><a class="num" href="tel:+79170000025" style="white-space:nowrap">+7 917 000-00-25</a></td><td><span class="muted">—</span></td><td class="hide-narrow muted">/oplata</td><td class="hide-narrow"><div class="cut">Есть ли рассрочка на диваны?</div></td><td class="hide-narrow muted num">28 ноября, 13:10</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Павел" checked><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="muted">Без имени</span></span></td><td><a class="num" href="tel:+79170000053" style="white-space:nowrap">+7 917 000-00-53</a></td><td><span class="muted">—</span></td><td class="hide-narrow muted">/catalog/krovati</td><td class="hide-narrow"><div class="cut">Перезвоните, пожалуйста, по кровати «Фьорд»</div></td><td class="hide-narrow muted num">27 ноября, 20:14</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Без имени" checked><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span>Наталья</span></span></td><td><a class="num" href="tel:+79170000064" style="white-space:nowrap">+7 917 000-00-64</a></td><td><a href="#">@natalia_dom</a></td><td class="hide-narrow muted">/akcii</td><td class="hide-narrow"><div class="cut">Акция на шкафы-купе ещё действует?</div></td><td class="hide-narrow muted num">27 ноября, 11:02</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Наталья" checked><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+          <tr class="row-link"><td><span class="row" style="gap:8px;flex-wrap:nowrap"><span>Роман</span></span></td><td><span class="muted">—</span></td><td><a href="#">@roman_b</a></td><td class="hide-narrow muted">из Telegram</td><td class="hide-narrow"><div class="cut">Делаете ли мебель для кафе?</div></td><td class="hide-narrow muted num">26 ноября, 09:40</td><td><label class="switch"><input type="checkbox" aria-label="Обработан: Роман" checked><i></i></label></td><td><a href="ticket.html">Переписка</a></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="caption" data-show="list" style="margin-top:12px"><span class="dot info"></span> Синяя точка — новый лид: с ним ещё никто не связался. Свяжетесь — включите «Обработан».</p>
+      <div class="pager" data-show="list">
+        <span class="muted num">1–12 из 38</span>
+        <div class="row"><button class="btn small" disabled>← Назад</button><button class="btn small">Дальше →</button></div>
+      </div>
+
+      <div class="empty" data-show="filtered-empty">
+        <h2>По такому отбору ничего не нашлось</h2>
+        <p>Новых лидов по запросу «Николай» нет. Попробуйте другое имя или номер, либо посмотрите среди обработанных.</p>
+        <a class="btn primary" href="leads.html">Сбросить отбор</a>
+      </div>
+    </section>
+
+    <section class="card" data-show="empty">
+      <div class="empty">
+        <h2>Лидов пока нет</h2>
+        <p>Лид — это посетитель, с которым можно связаться: он оставил телефон или написал из Telegram.</p>
+        <p>Откуда они берутся: в начале разговора на сайте бот просит телефон — кто оставил, появляется здесь. А кто написал вашему боту в Telegram, попадает сюда сразу: его имя в Telegram уже известно.</p>
+        <a class="btn primary" href="settings-texts.html">Посмотреть, как бот просит телефон</a>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

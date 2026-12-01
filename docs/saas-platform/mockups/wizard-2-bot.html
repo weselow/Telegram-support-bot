@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шаг 2. Бот — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-state="empty">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="empty">Пусто</button>
+  <button data-state="checking">Проверяем</button>
+  <button data-state="done">Бот подключён</button>
+  <button data-state="err-format">Не похоже на токен</button>
+  <button data-state="err-rejected">Telegram не принял</button>
+  <button data-state="err-taken">Бот занят</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="wizard">
+  <aside>
+    <div class="brand" style="padding-left:0"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <p class="muted">Подключение сайта<br><strong style="color:var(--color-midnight-ink);font-weight:500">mebel-dom.example</strong></p>
+    <ol class="steps">
+      <li class="done"><div><strong>Сайт</strong>mebel-dom.example</div></li>
+      <li class="now" data-show="empty"><div><strong>Бот</strong>нужен токен бота</div></li>
+      <li class="now" data-show="checking"><div><strong>Бот</strong>проверяем токен</div></li>
+      <li class="done" data-show="done"><div><strong>Бот</strong>@mebel_dom_support_bot</div></li>
+      <li class="now bad" data-show="err-format err-rejected err-taken"><div><strong>Бот</strong>нужно поправить</div></li>
+      <li><div><strong>Группа</strong></div></li>
+      <li><div><strong>Код на сайт</strong></div></li>
+      <li><div><strong>Первое сообщение</strong></div></li>
+    </ol>
+    <p class="caption">Можно закрыть страницу и вернуться позже — сделанные шаги сохранятся.</p>
+  </aside>
+
+  <main class="stack">
+    <div><p class="caption">Шаг 2 из 5</p><h1>Бот, который будет передавать сообщения</h1>
+    <p class="muted" style="margin-top:6px">У каждого проекта свой бот в Telegram. Он приносит сообщения с сайта в вашу группу и относит ответы обратно. Создать его можно за пару минут — бесплатно.</p></div>
+
+    <section class="card" data-show="empty checking err-format err-rejected err-taken">
+      <ol class="todo">
+        <li><div><p><strong style="font-weight:500">Откройте в Telegram бота @BotFather.</strong></p><p class="muted">Это служебный бот самого Telegram: через него создают всех ботов. Найдите его поиском по имени — у настоящего рядом синяя галочка.</p></div></li>
+        <li><div><p><strong style="font-weight:500">Отправьте ему команду</strong> <code class="mono">/newbot</code></p></div></li>
+        <li><div><p><strong style="font-weight:500">Придумайте имя и адрес бота.</strong></p><p class="muted">Имя — любое, например «Поддержка Мебель Дом». Адрес — латинскими буквами и обязательно кончается на bot: mebel_dom_support_bot.</p></div></li>
+        <li><div><p><strong style="font-weight:500">Скопируйте токен и вставьте сюда.</strong></p><p class="muted">Токен — длинная строка вида 123456789:AAH…, @BotFather пришлёт её в ответном сообщении.</p>
+          <div class="field" style="margin-top:10px"><label>Токен бота</label>
+            <div class="row" style="flex-wrap:nowrap">
+              <input class="input mono" aria-label="Токен бота" placeholder="123456789:AAH…" data-show="empty">
+              <input class="input mono" aria-label="Токен бота" value="123456789:AAHk3•••••••••••••••••••••" readonly data-show="checking">
+              <input class="input mono bad" aria-label="Токен бота" value="mebel_dom_support_bot" aria-invalid="true" data-show="err-format">
+              <input class="input mono bad" aria-label="Токен бота" value="123456789:AAHk3•••••••••••" aria-invalid="true" data-show="err-rejected">
+              <input class="input mono bad" aria-label="Токен бота" value="987654321:AAFq7•••••••••••••••••••••" aria-invalid="true" data-show="err-taken">
+              <button class="btn primary" data-show="empty err-format err-rejected err-taken">Проверить</button>
+              <button class="btn" disabled data-show="checking">Проверить</button>
+            </div>
+            <span class="hint">Токен храним зашифрованным и никому не показываем. Он нужен, чтобы бот работал от вашего имени.</span>
+          </div>
+        </div></li>
+      </ol>
+    </section>
+
+    <div class="notice info" data-show="checking" role="status">
+      <span class="pulse"></span>
+      <div><h3>Проверяем токен в Telegram</h3><p>Спрашиваем у Telegram, что это за бот. Обычно это занимает пару секунд.</p></div>
+    </div>
+
+    <div class="notice bad" data-show="err-format" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Это не похоже на токен</h3><p>Токен выглядит так: цифры, двоеточие и длинный набор букв и цифр — 123456789:AAH… Похоже, вы вставили адрес бота. Без токена мы не сможем подключить бота.</p>
+      <p><strong style="font-weight:500">Что сделать:</strong> откройте переписку с @BotFather, найдите сообщение со словами «Use this token» и скопируйте строку под ними целиком.</p></div>
+    </div>
+    <div class="notice bad" data-show="err-rejected" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Telegram не принял этот токен</h3><p>Возможно, токен скопирован не целиком или его отозвали — старый токен перестаёт работать, как только у @BotFather запросили новый. С таким токеном бот не сможет ни получать, ни отправлять сообщения.</p>
+      <p><strong style="font-weight:500">Что сделать:</strong> в @BotFather отправьте <code class="mono">/mybots</code> → выберите бота → «API Token», скопируйте строку целиком и вставьте заново.</p></div>
+    </div>
+    <div class="notice bad" data-show="err-taken" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Этот бот уже подключён к другому проекту</h3><p>Бот @kuhni_support_bot работает в проекте «Кухни на заказ». Один бот обслуживает только один сайт, иначе разговоры с разных сайтов перемешаются.</p>
+      <p><strong style="font-weight:500">Что сделать:</strong> заведите для этого сайта нового бота — отправьте @BotFather команду <code class="mono">/newbot</code> и вставьте сюда его токен.</p></div>
+    </div>
+
+    <div class="notice ok" data-show="done" role="status">
+      <span class="dot ok"></span>
+      <div><h3>Бот @mebel_dom_support_bot найден и подключён</h3>
+      <p>Имя бота — «Поддержка Мебель Дом». Токен сохранён в зашифрованном виде.</p></div>
+    </div>
+
+    <div class="notice" data-show="empty checking err-format err-rejected err-taken done">
+      <span class="dot info"></span>
+      <div><h3>Имя и картинку бота увидят посетители</h3><p>Они показываются в чате на сайте. Поменять их можно позже у @BotFather: команды <code class="mono">/setname</code> и <code class="mono">/setuserpic</code>.</p></div>
+    </div>
+
+    <div class="wizard-foot">
+      <a class="btn quiet" href="wizard-1-site.html">← Назад, к сайту</a>
+      <button class="btn" disabled data-show="empty checking err-format err-rejected err-taken">Дальше</button>
+      <a class="btn primary" href="wizard-3-group.html" data-show="done">Дальше: группа →</a>
+    </div>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки: Telegram — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+.props dd .dot { margin-right: 6px; }
+</style>
+</head>
+<body data-state="ok">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="ok">Всё в порядке</button>
+  <button data-state="token-revoked">Токен не принимается</button>
+  <button data-state="group-lost">Группа потеряна</button>
+  <button data-state="no-rights">Бот не администратор</button>
+  <button data-state="replace-token">Замена токена</button>
+  <button data-state="relink">Привязка другой группы</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html">Сводка</a>
+      <a href="tickets.html">Обращения<span class="count">3</span></a>
+      <a href="leads.html">Лиды<span class="count">12</span></a>
+      <a href="logs.html">Журнал<span class="count alert" data-show="token-revoked group-lost no-rights">1</span></a>
+      <a href="settings-site.html" aria-current="page">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div class="page-head">
+      <div><h1>Настройки</h1><p class="muted">Мебель Дом · mebel-dom.example</p></div>
+    </div>
+    <nav class="tabs" aria-label="Разделы настроек"><a href="settings-site.html">Сайт</a><a href="settings-telegram.html" aria-current="page">Telegram</a><a href="settings-widget.html">Виджет</a><a href="settings-timing.html">Сроки</a><a href="settings-texts.html">Тексты</a></nav>
+<section class="card" aria-labelledby="bot-h">
+      <div class="card-head"><h2 id="bot-h">Бот</h2></div>
+      <div class="stack">
+        <div class="notice bad" data-show="token-revoked" role="alert">
+          <span class="dot bad"></span>
+          <div><h3>Telegram не принимает токен бота — обращения не доходят до группы</h3>
+          <p>Сегодня в 14:02 Telegram перестал узнавать бота @mebel_dom_support_bot. Так бывает, когда у @BotFather выпустили новый токен или отозвали старый. Сообщения посетителей мы сохраняем — они уйдут в группу, как только бот заработает.</p>
+          <p><strong style="font-weight:500">Что сделать:</strong> в Telegram откройте @BotFather → /mybots → @mebel_dom_support_bot → «API Token», скопируйте токен и вставьте его в поле ниже.</p></div>
+        </div>
+
+        <dl class="props">
+          <dt>Имя</dt><dd>Поддержка Мебель Дом</dd>
+          <dt>Адрес</dt><dd>@mebel_dom_support_bot</dd>
+          <dt>Состояние</dt>
+          <dd data-show="ok group-lost no-rights replace-token relink"><span class="dot ok"></span>работает, токен действует</dd>
+          <dd data-show="token-revoked"><span class="dot bad"></span>Telegram не принимает токен с 14:02</dd>
+          <dt>Подключён</dt><dd>24 ноября, 16:20</dd>
+        </dl>
+
+        <div data-show="ok group-lost no-rights relink"><button class="btn">Заменить токен…</button></div>
+
+        <div class="form" data-show="replace-token token-revoked">
+          <div class="field">
+            <label for="token">Новый токен бота</label>
+            <input class="input mono" id="token" placeholder="1234567890:AAF…" autocomplete="off">
+            <span class="hint">Токен — длинная строка из цифр и букв, её выдаёт @BotFather. Подойдёт только токен этого же бота, @mebel_dom_support_bot. Мы проверим его и только потом заменим старый.</span>
+          </div>
+          <div class="row">
+            <button class="btn primary">Проверить</button>
+            <button class="btn quiet" data-show="replace-token">Отменить</button>
+          </div>
+        </div>
+
+        <p class="caption">Имя, описание и картинку бота меняют в Telegram у @BotFather: /mybots → @mebel_dom_support_bot → «Edit Bot». Здесь они обновятся сами.</p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="group-h">
+      <div class="card-head"><h2 id="group-h">Группа</h2></div>
+      <div class="stack">
+        <div class="notice bad" data-show="group-lost" role="alert">
+          <span class="dot bad"></span>
+          <div><h3>Бот больше не видит группу — обращения некуда доставлять</h3>
+          <p>Сегодня в 14:02 бота исключили из группы «Поддержка Мебель Дом» или саму группу удалили. Сообщения посетителей мы сохраняем — они уйдут в группу, как только связь восстановится.</p>
+          <p><strong style="font-weight:500">Что сделать:</strong> если группа на месте — добавьте в неё @mebel_dom_support_bot администратором с правом «Управление темами» и нажмите «Проверить связь». Если группы больше нет — привяжите другую.</p>
+          <div class="row"><button class="btn primary small">Проверить связь</button><a class="btn quiet small" href="#relink">Привязать другую группу…</a></div></div>
+        </div>
+        <div class="notice bad" data-show="no-rights" role="alert">
+          <span class="dot bad"></span>
+          <div><h3>Бот больше не администратор в группе — обращения не доходят</h3>
+          <p>Сегодня в 14:02 у бота @mebel_dom_support_bot забрали права в группе «Поддержка Мебель Дом». Обычный участник не может заводить темы для новых посетителей. Не доставлено 3 сообщения — они сохранены и уйдут в группу, как только права вернутся.</p>
+          <p><strong style="font-weight:500">Что сделать:</strong> откройте группу в Telegram → «Администраторы» → добавьте бота и включите ему право «Управление темами». Потом нажмите «Проверить связь».</p>
+          <div class="row"><button class="btn primary small">Проверить связь</button><a class="btn quiet small" href="logs.html">Открыть журнал</a></div></div>
+        </div>
+
+        <dl class="props">
+          <dt>Название</dt><dd>Поддержка Мебель Дом</dd>
+          <dt>Состояние</dt>
+          <dd data-show="ok replace-token relink"><span class="dot ok"></span>на связи, проверено 2 мин назад</dd>
+          <dd data-show="token-revoked"><span class="dot wait"></span>не можем проверить, пока не работает бот</dd>
+          <dd data-show="group-lost"><span class="dot bad"></span>бот не видит группу с 14:02</dd>
+          <dd data-show="no-rights"><span class="dot bad"></span>у бота нет прав с 14:02</dd>
+          <dt>Права бота</dt>
+          <dd data-show="ok replace-token relink token-revoked"><span class="dot ok"></span>администратор, управление темами включено</dd>
+          <dd data-show="group-lost"><span class="dot"></span>неизвестно — бот не в группе</dd>
+          <dd data-show="no-rights"><span class="dot bad"></span>обычный участник, тем заводить не может</dd>
+          <dt>Привязана</dt><dd>24 ноября, 16:32 · привязал Виктор (@viktor)</dd>
+        </dl>
+
+        <div class="row" data-show="ok token-revoked replace-token">
+          <button class="btn">Проверить связь</button>
+          <button class="btn">Привязать другую группу…</button>
+        </div>
+
+        <div class="stack" data-show="relink">
+          <h3>Как привязать другую группу</h3>
+          <ol class="todo">
+            <li><div><p><strong style="font-weight:500">Подготовьте новую группу.</strong></p><p class="muted">В ней должны быть включены темы: настройки группы → «Темы» → включить.</p></div></li>
+            <li><div><p><strong style="font-weight:500">Добавьте бота администратором.</strong></p><p class="muted">«Администраторы» → «Добавить администратора» → @mebel_dom_support_bot. Оставьте включённым право «Управление темами».</p></div></li>
+            <li><div><p><strong style="font-weight:500">Отправьте в новую группу эту команду</strong> — сами, со своего аккаунта:</p>
+              <div class="code-line"><code>/connect 9RM-4TZ</code><button class="btn small">Скопировать</button></div>
+              <p class="caption">Код действует ещё 14 минут. Номер группы искать не нужно — мы узнаем его сами.</p>
+            </div></li>
+          </ol>
+          <div class="notice">
+            <span class="dot wait"></span>
+            <div><h3>Что изменится после привязки</h3><p>Новые обращения пойдут в новую группу. Темы, которые уже есть в группе «Поддержка Мебель Дом», останутся там — в новую они не переедут. Если посетитель из старой темы напишет снова, для него появится тема в новой группе.</p></div>
+          </div>
+          <div class="notice info" role="status">
+            <span class="pulse"></span>
+            <div><h3>Ждём команду с кодом</h3><p>Как только она появится в новой группе, мы проверим группу и права бота. До этого всё работает по-прежнему. Страницу обновлять не нужно.</p></div>
+          </div>
+          <div><button class="btn quiet">Отменить — оставить прежнюю группу</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>
