@@ -1,57 +1,53 @@
-# IMPLEMENTATION STANDARD
+---
+paths:
+  - "**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte}"
+  - "**/*.{py,rb,php,pl}"
+  - "**/*.{cs,fs,vb,java,kt,kts,scala,groovy}"
+  - "**/*.{go,rs,swift,dart,ex,exs,erl,clj,hs,lua}"
+  - "**/*.{c,cc,cpp,cxx,h,hpp,m,mm}"
+  - "**/*.{sh,bash,ps1,psm1,sql}"
+---
+# СТАНДАРТ ИМПЛЕМЕНТАЦИИ
 
-## Core Development Principles (HIGHEST PRIORITY)
+Действует, когда ты уже пишешь код. Как работа *начинается* — понимание,
+готовое или заново, план — в `pre-code-workflow.md`.
 
-**CRITICAL:** These principles take highest priority over detailed practices.
-
-### Key fundamentals:
-
-1. **Write elegant code that solves the task**
-2. **Do not add backward compatibility unless explicitly requested**
-3. **After each code block:** lint → compile → test → run
-4. **Code must be:** clean, readable, DRY, prefer editing over adding
-5. **Avoid:** unnecessary rollbacks, excessive versioning, over-testing
-6. **Quality over speed** — better to spend time and write well
-7. **When uncertain — ask** while stating your recommendations
-
-## Process with User
-
-1. **Discussion** — explore options, clarifying questions
-2. **Specification** — formulate, break into tasks, get confirmation
-3. **Implementation** — ask **"Shall we proceed?"**, wait for confirmation
-
-## Code Metrics
+## Метрики кода
 
 - Cyclomatic Complexity < 10
-- Function length < 30 lines
-- Class length < 200 lines
-- Parameters < 5 (use object for >5)
-- Nesting < 4 levels
+- Function length < 30 строк
+- Class length < 200 строк
+- Parameters < 5 (объект для >5)
+- Nesting < 4 уровней
 
-## Rule of 3 Alternatives (for architectural decisions)
+## Правило 3-х альтернатив (для архитектурных решений)
 
-1. Come up with 3 solutions
-2. Pick the simplest that works
-3. Avoid the first thing that comes to mind
+1. Придумай 3 решения
+2. Выбери простейшее работающее
+3. Избегай первого что пришло в голову
 
-## Verification Cycle
+## Цикл проверки
 
-After each code block: lint → compile → test → run
+После каждого блока кода: линтинг → компиляция → тесты → запуск. Не в конце
+задачи, а после каждого блока — тогда падение указывает на то, что ты написал
+последним.
 
-## Self-review (after completing a task)
+## Перед сдачей работы
 
-Launch a subagent to review written code. Checklist:
+Проверку назначает тот, кто ведёт работу, а не исполнитель. Перед сдачей
+пройди по своему изменению сам:
 
-- Are there unhandled errors being silently swallowed?
-- Are there SQL injection, XSS, or other vulnerabilities at input boundaries?
-- Are metrics met (function <30, class <200, nesting <4)?
-- Is there duplication worth extracting?
-- Is logging added per logging-standard triggers?
-- Are tests written per tdd-workflow triggers?
-- Does code match project conventions (project CLAUDE.md)?
+- Нет ли ошибки, проглоченной молча?
+- Проверен ли ввод там, где он входит (инъекции, XSS)?
+- Соблюдены ли метрики выше, нет ли дублирования, которое стоит вынести?
+- Есть ли логи и тесты там, где их требуют их правила?
+- Следует ли код соглашениям проекта?
 
-If >3 files or >50 lines changed — run `/simplify` for cleanup and refactoring.
+Изменено больше 3 файлов или 50 строк — сделай ещё один проход только на упрощение.
 
-## Quality Over Speed
+## Запреты
 
-Better to spend time and write well than rush and redo later.
+- Обратная совместимость, о которой никто не просил
+- Оставлять код «как референс» — удалить значит удалить
+- Спешить: лучше потратить время и написать качественно, чем потом переделывать
+- Гадать при неуверенности — спроси, и вместе с вопросом дай свою рекомендацию

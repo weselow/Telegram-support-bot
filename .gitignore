@@ -60,3 +60,11 @@ prisma/*.db-journal
 # Beads orchestration
 .worktrees/
 .claude/.upgrades/
+
+# Beads orchestration
+/issues.jsonl
+.claude/settings.local.json
+
+# Project memory
+/.memory/
+.beads.gate.lock

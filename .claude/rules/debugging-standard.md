@@ -1,25 +1,25 @@
-# Debugging Standard
+# Стандарт отладки
 
-## Core rule
+## Главное правило
 
-Don't fight an error by repeating the same action. If your fix didn't work — don't try the same thing again. Step back, new plan.
+Не борись с ошибкой повторением одного и того же действия. Если попытка исправить не сработала — не пробуй ещё раз то же самое. Шаг назад, новый план.
 
-## Trigger: when this rule fires
+## Триггер: когда правило срабатывает
 
-**The same error returns after a deliberate attempt to fix it.** Not "it failed twice in a row" (that happens with flaky tests, network, race conditions), but "I applied a fix and the error is still there".
+**Одна и та же ошибка повторилась после осознанной попытки её исправить.** Не «упало дважды подряд» (так бывает с флаки-тестами, сетью, race conditions), а «я применил фикс, ошибка осталась».
 
-## What to do when the trigger fires
+## Что делать, когда триггер сработал
 
-1. **Beads memory:** `bd memories <keywords from the error>` — maybe already solved in another project
-2. **Project:** read the source at the failure point; re-read the docs of the library/API in use
-3. **Web (only if the above didn't help):** search the error wording + context (language, framework, version)
-4. **3+ alternatives:** formulate at least three alternative fixes (see also Rule of 3 Alternatives in `implementation-standard.md`)
-5. **Pick:** the simplest working option, not the first one that came to mind
-6. **After the fix:** `bd remember "<specific description of root cause and fix so next time it's findable via memory>"`
+1. **Память:** поищи в памяти проекта (`.memory/`) и общей памяти по ключевым словам из ошибки — может, уже решали здесь или в другом проекте
+2. **Проект:** прочитай исходник места, где падает; перечитай документацию используемой библиотеки/API
+3. **Веб (только если предыдущее не дало ответа):** искать формулировку ошибки + контекст (язык, фреймворк, версия)
+4. **Варианты:** не меньше трёх способов исправить; выбрать простейший работающий, а не первый пришедший в голову
+5. **После исправления:** запиши в память урок — конкретную причину и исправление, чтобы в следующий раз найти
 
-## Banned
+**Красная проверка, не связанная с твоей правкой** (тест, которого ты не касался): один повтор и сверка с веткой до твоей правки; красная и там — запиши отдельной находкой и не ищи причину в своей правке.
 
-- Repeating the same action hoping for a different result
-- Swallowing the error with `try/catch` without understanding the cause (see `logging-standard.md`)
-- Going to the web before reading project code and `bd memories`
-- Writing vague `bd remember` notes like "fixed the bug" — be specific
+## Запреты
+
+- Повторять то же действие в надежде на другой результат
+- Глотать ошибку `try/catch`'ем без понимания причины (см. `logging-standard.md`)
+- Уходить в веб до того, как прочитаны код проекта и память
