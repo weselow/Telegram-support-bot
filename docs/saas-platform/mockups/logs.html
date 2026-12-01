@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Журнал — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+.log-time { flex: none; width: 44px; color: var(--color-ash-helper); }
+.log-day + .log-day { margin-top: 20px; }
+.log-day h3 { margin-bottom: 10px; }
+.list details { margin-top: 6px; }
+.list summary { cursor: pointer; color: var(--color-royal-signal); font-size: 13px; }
+.list details p { margin-top: 6px; max-width: 640px; }
+</style>
+</head>
+<body data-state="mixed">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="mixed">Есть всё</button>
+  <button data-state="errors">Только ошибки</button>
+  <button data-state="clean">Ошибок не было</button>
+  <button data-state="empty">Записей ещё нет</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html">Сводка</a>
+      <a href="tickets.html">Обращения<span class="count">3</span></a>
+      <a href="leads.html">Лиды<span class="count">12</span></a>
+      <a href="logs.html" aria-current="page">Журнал<span class="count alert" data-show="mixed errors">1</span></a>
+      <a href="settings-site.html">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div class="page-head">
+      <div><h1>Журнал</h1><p class="muted">Что происходило с вашим ботом, группой и чатом на сайте. Здесь видно, если что-то сломалось, — и что с этим делать. Время по Саратову (UTC+4).</p></div>
+    </div>
+
+    <div class="notice ok" data-show="clean" role="status">
+      <span class="dot ok"></span>
+      <div><h3>За 30 дней ошибок не было</h3><p>Бот на связи, группа привязана, все сообщения посетителей дошли до сотрудников. Ниже — обычные события проекта.</p></div>
+    </div>
+
+    <section class="card" aria-label="Записи журнала" data-show="mixed errors clean">
+      <div class="toolbar" data-show="mixed clean">
+        <button class="chip" type="button" aria-pressed="true">Все</button><button class="chip" type="button" aria-pressed="false">Ошибки</button><button class="chip" type="button" aria-pressed="false">Предупреждения</button><button class="chip" type="button" aria-pressed="false">События</button>
+        <select class="input" aria-label="Вид записи" style="flex:none"><option>Все виды</option><option>Бот</option><option>Группа</option><option>Виджет</option><option>Доставка</option><option>Настройки</option></select>
+        <span class="caption push">Храним 30 дней</span>
+        <select class="input" aria-label="Период" style="flex:none"><option>За 30 дней</option><option>За 7 дней</option><option>Сегодня</option></select>
+      </div>
+      <div class="toolbar" data-show="errors">
+        <button class="chip" type="button" aria-pressed="false">Все</button><button class="chip" type="button" aria-pressed="true">Ошибки</button><button class="chip" type="button" aria-pressed="false">Предупреждения</button><button class="chip" type="button" aria-pressed="false">События</button>
+        <select class="input" aria-label="Вид записи" style="flex:none"><option>Все виды</option><option>Бот</option><option>Группа</option><option>Виджет</option><option>Доставка</option><option>Настройки</option></select>
+        <span class="caption push">Храним 30 дней</span>
+        <select class="input" aria-label="Период" style="flex:none"><option>За 30 дней</option><option>За 7 дней</option><option>Сегодня</option></select>
+      </div>
+
+      <p class="caption" data-show="errors" style="margin-bottom:16px">Найдено 4 ошибки за 30 дней.</p>
+      <div class="log-day" data-show="mixed errors">
+        <h3>Сегодня, 1 декабря</h3>
+        <ul class="list">
+          <li data-show="mixed"><span class="log-time num">14:07</span><span class="dot bad"></span><div><div>Сообщение посетителя не доставлено в группу: у бота нет прав</div><div class="caption">Ошибка · Доставка · 3 раза · <a href="ticket.html#undelivered">открыть обращение</a></div><details><summary>Почему это важно и что сделать</summary><p><strong style="font-weight:500">Почему это важно:</strong> сотрудники не видят вопрос посетителя и не могут ответить. Сообщения сохранены и не потеряются.</p><p><strong style="font-weight:500">Что сделать:</strong> верните боту права в группе (запись ниже, 14:02). После этого сообщения уйдут сами, а отправить их вручную можно на странице обращения.</p></details></div></li>
+          <li data-show="errors"><span class="log-time num">14:07</span><span class="dot bad"></span><div><div>Сообщение посетителя не доставлено в группу: у бота нет прав</div><div class="caption">Ошибка · Доставка · 3 раза · <a href="ticket.html#undelivered">открыть обращение</a></div><details><summary>Почему это важно и что сделать</summary><p><strong style="font-weight:500">Почему это важно:</strong> сотрудники не видят вопрос посетителя и не могут ответить. Сообщения сохранены и не потеряются.</p><p><strong style="font-weight:500">Что сделать:</strong> верните боту права в группе (запись ниже, 14:02). После этого сообщения уйдут сами, а отправить их вручную можно на странице обращения.</p></details></div></li>
+          <li data-show="mixed"><span class="log-time num">14:02</span><span class="dot bad"></span><div><div>Бот перестал быть администратором группы «Поддержка Мебель Дом»</div><div class="caption">Ошибка · Группа</div><details><summary>Почему это важно и что сделать</summary><p><strong style="font-weight:500">Почему это важно:</strong> бот не может завести тему для нового посетителя и переслать сообщение. Сотрудники не видят обращений, посетители ждут ответа. Сообщения сохраняются и уйдут в группу, когда связь восстановится.</p><p><strong style="font-weight:500">Что сделать:</strong> откройте группу в Telegram → «Администраторы» → добавьте @mebel_dom_support_bot и включите ему право «Управление темами». Потом проверьте связь на экране <a href="settings-telegram.html">«Настройки → Telegram»</a>.</p></details></div></li>
+          <li data-show="errors"><span class="log-time num">14:02</span><span class="dot bad"></span><div><div>Бот перестал быть администратором группы «Поддержка Мебель Дом»</div><div class="caption">Ошибка · Группа</div><details open><summary>Почему это важно и что сделать</summary><p><strong style="font-weight:500">Почему это важно:</strong> бот не может завести тему для нового посетителя и переслать сообщение. Сотрудники не видят обращений, посетители ждут ответа. Сообщения сохраняются и уйдут в группу, когда связь восстановится.</p><p><strong style="font-weight:500">Что сделать:</strong> откройте группу в Telegram → «Администраторы» → добавьте @mebel_dom_support_bot и включите ему право «Управление темами». Потом проверьте связь на экране <a href="settings-telegram.html">«Настройки → Telegram»</a>.</p></details></div></li>
+          <li data-show="mixed"><span class="log-time num">11:20</span><span class="dot wait"></span><div><div>Telegram временно ограничил частоту отправки — 4 сообщения ушли в группу с задержкой 40 секунд</div><div class="caption">Предупреждение · Доставка · делать ничего не нужно</div></div></li>
+        </ul>
+      </div>
+      <div class="log-day" data-show="mixed errors">
+        <h3>Вчера, 30 ноября</h3>
+        <ul class="list">
+          <li data-show="mixed"><span class="log-time num">18:40</span><span class="dot wait"></span><div><div>Чат открыли с домена, которого нет в списке: old.mebel-dom.example. На этом домене чат не показывается</div><div class="caption">Предупреждение · Виджет · <a href="settings-site.html">добавить домен</a></div></div></li>
+          <li data-show="mixed"><span class="log-time num">16:20</span><span class="dot info"></span><div><div>Новый токен бота принят, @mebel_dom_support_bot снова на связи</div><div class="caption">Событие · Бот · изменил Виктор</div></div></li>
+          <li data-show="mixed errors"><span class="log-time num">16:05</span><span class="dot bad"></span><div><div>Telegram не принял токен бота: токен отозван</div><div class="caption">Ошибка · Бот</div><details><summary>Почему это важно и что сделать</summary><p><strong style="font-weight:500">Почему это важно:</strong> без действующего токена бот не получает и не отправляет сообщения — чат на сайте молчит.</p><p><strong style="font-weight:500">Что сделать:</strong> откройте @BotFather в Telegram, получите новый токен для @mebel_dom_support_bot и вставьте его на экране <a href="settings-telegram.html">«Настройки → Telegram»</a>.</p></details></div></li>
+        </ul>
+      </div>
+      <div class="log-day" data-show="mixed clean">
+        <h3>28 ноября</h3>
+        <ul class="list">
+          <li><span class="log-time num">11:15</span><span class="dot info"></span><div><div>Изменены сроки напоминаний: первое — через 10 минут вместо 15</div><div class="caption">Событие · Настройки · изменил Виктор · <a href="settings-timing.html">открыть сроки</a></div></div></li>
+          <li><span class="log-time num">10:02</span><span class="dot info"></span><div><div>Добавлен домен www.mebel-dom.example</div><div class="caption">Событие · Настройки · изменил Виктор</div></div></li>
+        </ul>
+      </div>
+      <div class="log-day" data-show="mixed errors">
+        <h3>26 ноября</h3>
+        <ul class="list">
+          <li data-show="mixed"><span class="log-time num">09:48</span><span class="dot info"></span><div><div>Бот снова в группе «Поддержка Мебель Дом», связь восстановлена</div><div class="caption">Событие · Группа</div></div></li>
+          <li data-show="mixed errors"><span class="log-time num">09:30</span><span class="dot bad"></span><div><div>Бот не находит группу «Поддержка Мебель Дом»: её удалили или бота из неё исключили</div><div class="caption">Ошибка · Группа</div><details><summary>Почему это важно и что сделать</summary><p><strong style="font-weight:500">Почему это важно:</strong> обращениям некуда приходить: сотрудники их не видят, пока бот не вернётся в группу.</p><p><strong style="font-weight:500">Что сделать:</strong> если группа на месте — добавьте в неё @mebel_dom_support_bot администратором. Если группу удалили — привяжите новую на экране <a href="settings-telegram.html">«Настройки → Telegram»</a>.</p></details></div></li>
+        </ul>
+      </div>
+      <div class="log-day" data-show="mixed clean">
+        <h3>24 ноября</h3>
+        <ul class="list">
+          <li><span class="log-time num">16:40</span><span class="dot info"></span><div><div>Получено первое сообщение с сайта — оно дошло до группы</div><div class="caption">Событие · Доставка · <a href="ticket.html#closed">открыть обращение</a></div></div></li>
+          <li><span class="log-time num">16:32</span><span class="dot info"></span><div><div>Группа «Поддержка Мебель Дом» привязана к проекту</div><div class="caption">Событие · Группа</div></div></li>
+          <li><span class="log-time num">16:20</span><span class="dot info"></span><div><div>Бот @mebel_dom_support_bot подключён</div><div class="caption">Событие · Бот</div></div></li>
+        </ul>
+      </div>
+
+      <div class="pager">
+        <span class="muted num" data-show="mixed">1–13 из 13</span><span class="muted num" data-show="errors">1–4 из 4</span><span class="muted num" data-show="clean">1–5 из 5</span>
+        <div class="row"><button class="btn small" disabled>← Назад</button><button class="btn small" disabled>Дальше →</button></div>
+      </div>
+    </section>
+
+    <section class="card" data-show="empty">
+      <div class="empty">
+        <h2>В журнале пока пусто</h2>
+        <p>Сюда попадает всё важное о проекте: подключили бота, привязали группу, изменили настройки, пришло первое сообщение.</p>
+        <p>Если что-то сломается — например, бот потеряет права в группе, — запись появится здесь вместе с подсказкой, что сделать.</p>
+        <a class="btn primary" href="dashboard.html">На сводку</a>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

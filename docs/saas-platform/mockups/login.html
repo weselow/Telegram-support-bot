@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вход — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-state="start">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="start">Начало</button>
+  <button data-state="wait">Ждём подтверждения</button>
+  <button data-state="expired">Ссылка устарела</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="auth">
+  <main class="auth-card">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+
+    <div class="stack" data-show="start">
+      <h1>Вход в кабинет</h1>
+      <p class="muted">Посетители пишут в чат на вашем сайте, а вы отвечаете им из Telegram. В кабинете чат подключается и настраивается.</p>
+      <div><a class="btn primary large" href="login.html#wait">Войти через Telegram</a></div>
+      <p class="caption">Пароль не нужен — вход подтверждается в Telegram.</p>
+    </div>
+
+    <div class="stack" data-show="wait">
+      <h1>Подтвердите вход в Telegram</h1>
+      <p class="muted">Мы открыли служебного бота @chat_support_service_bot. Нажмите в нём «Старт» — и кабинет откроется на этой странице.</p>
+      <div class="notice info" role="status" style="text-align:left">
+        <span class="pulse"></span>
+        <div><h3>Ждём подтверждения</h3><p>Страницу обновлять не нужно — она откроет кабинет сама.</p></div>
+      </div>
+      <p><a href="#wait">Открыть бота ещё раз</a></p>
+      <p class="caption">Ссылка для входа действует 5 минут.</p>
+    </div>
+
+    <div class="stack" data-show="expired">
+      <h1>Вход не подтверждён</h1>
+      <div class="notice bad" role="alert" style="text-align:left">
+        <span class="dot bad"></span>
+        <div><h3>Ссылка для входа устарела</h3>
+        <p>Она действовала 5 минут, и за это время в боте не нажали «Старт». Срок короткий, чтобы по старой ссылке не вошёл посторонний.</p>
+        <p><strong style="font-weight:500">Что сделать:</strong> получите новую ссылку и нажмите «Старт» в боте @chat_support_service_bot.</p></div>
+      </div>
+      <div><a class="btn primary large" href="login.html#wait">Получить новую</a></div>
+    </div>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

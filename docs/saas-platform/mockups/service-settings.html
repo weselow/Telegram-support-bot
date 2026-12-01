@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки сервиса — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+/* Простая шапка экранов аккаунта (вне проекта) и колонка содержимого */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 32px; border-bottom: 1px solid var(--color-stone-divider); }
+.top .brand { padding: 0; }
+.page { max-width: 1200px; margin: 0 auto; padding: 24px 32px 40px; }
+@media (max-width: 860px) { .top { padding: 12px 16px; } .page { padding: 16px; } }
+/* Раскрывающиеся группы и строка над полем — как на вкладке «Тексты» проекта */
+details.card > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; cursor: pointer; font-size: 16px; font-weight: 600; color: var(--color-midnight-ink); list-style: none; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::after { content: '⌄'; margin-left: auto; font-weight: 400; color: var(--color-ash-helper); }
+details.card[open] > summary::after { content: '⌃'; }
+details.card > summary:focus-visible { outline: 2px solid var(--color-azure-focus); outline-offset: 4px; border-radius: 4px; }
+details.card > .form { margin-top: 18px; }
+.field-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.table .input { max-width: 320px; }
+</style>
+</head>
+<body data-state="view">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="view">Просмотр</button>
+  <button data-state="saved">Сохранено</button>
+  <button data-state="err-var">Неизвестная подстановка</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<header class="top">
+  <a class="brand" href="projects.html"><span class="brand-mark">ч</span>Чат поддержки</a>
+  <div class="row" style="gap:16px">
+    <a href="projects.html">Проекты</a>
+    <a href="invites.html">Приглашения</a>
+    <a href="service-settings.html" aria-current="page">Настройки сервиса</a>
+    <span class="row"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></span>
+  </div>
+</header>
+<main class="page stack">
+  <div class="page-head" style="margin-bottom:4px">
+    <div><h1>Настройки сервиса</h1><p class="muted">Общие для всех проектов. Этот экран видите только вы — владелец сервиса.</p></div>
+  </div>
+
+  <div class="notice ok" data-show="saved" role="status">
+    <span class="dot ok"></span>
+    <div><h3>Сохранено</h3><p>Новые тексты уже действуют в 12 проектах из 14. В двух проектах владельцы написали свои тексты — там ничего не изменилось.</p></div>
+  </div>
+
+  <section class="card" aria-labelledby="vars-h">
+    <div class="card-head"><h2 id="vars-h">Подстановки</h2></div>
+    <p class="muted" style="margin-bottom:14px">Слова в фигурных скобках бот заменяет сам. Список один на весь сервис: владельцы проектов видят его на вкладке «Тексты» и пользуются им, но менять не могут.</p>
+    <table class="table">
+      <thead><tr><th>Подстановка</th><th>Что подставится</th><th>Откуда берётся</th><th class="hide-narrow">Пример</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">{name}</td><td>Имя посетителя</td><td class="muted">из Telegram или из чата на сайте</td><td class="hide-narrow muted">Анна</td></tr>
+        <tr><td class="mono">{site}</td><td>Название проекта</td><td class="muted">из настроек проекта</td><td class="hide-narrow muted">Мебель Дом</td></tr>
+        <tr><td class="mono">{phone}</td><td>Телефон, который оставил посетитель</td><td class="muted">из обращения</td><td class="hide-narrow muted">+7 917 000-00-42</td></tr>
+        <tr><td class="mono">{days}</td><td>Срок автозакрытия в днях</td><td class="muted">из настроек проекта, вкладка «Сроки»</td><td class="hide-narrow muted">7</td></tr>
+        <tr><td class="mono">{service}</td><td><label for="v-service">Название сервиса</label></td><td><input class="input" id="v-service" value="Чат поддержки"></td><td class="hide-narrow muted">задаёте вы</td></tr>
+        <tr><td class="mono">{help}</td><td><label for="v-help">Куда писать о неполадках сервиса</label></td><td><input class="input" id="v-help" value="@chat_support_service_bot"></td><td class="hide-narrow muted">задаёте вы</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="notice info">
+    <span class="dot info"></span>
+    <div><h3>Тексты по умолчанию</h3>
+    <p>Их получает каждый новый проект. Владелец проекта может переписать любой текст у себя — тогда ваш вариант на его проект не влияет.</p>
+    <p>Правка здесь сразу меняет текст во всех проектах, где его не трогали.</p></div>
+  </div>
+
+  <details class="card" open>
+    <summary>Приветствие</summary>
+    <div class="form">
+        <div class="field">
+          <div class="field-top"><label for="s1">На сайте</label><span class="caption">свой текст у 2 проектов из 14</span></div>
+          <span class="hint">Посетитель видит это, когда впервые открывает чат на сайте.</span>
+          <textarea class="input" id="s1">Здравствуйте! Напишите ваш вопрос — ответим прямо здесь.</textarea>
+        </div>
+        <div class="field" data-show="view saved">
+          <div class="field-top"><label for="s2">В Telegram</label><span class="caption">свой текст у 1 проекта из 14</span></div>
+          <span class="hint">Посетитель видит это, когда переходит с сайта в Telegram и нажимает «Начать».</span>
+          <textarea class="input" id="s2">Здравствуйте, {name}! Это поддержка «{site}». Напишите ваш вопрос — ответим здесь.</textarea>
+        </div>
+        <div class="field" data-show="err-var">
+          <div class="field-top"><label for="s2e">В Telegram</label><span class="caption">свой текст у 1 проекта из 14</span></div>
+          <span class="hint">Посетитель видит это, когда переходит с сайта в Telegram и нажимает «Начать».</span>
+          <textarea class="input bad" id="s2e" aria-invalid="true" aria-describedby="s2e-err">Здравствуйте, {imya}! Это поддержка «{site}». Напишите ваш вопрос — ответим здесь.</textarea>
+          <div class="error" id="s2e-err" role="alert">
+            <p>В тексте есть подстановка {imya}, которой нет в списке.</p>
+            <p>Бот не знает, чем её заменить, и посетитель увидит скобки как есть.</p>
+            <p>Что сделать: замените её на одну из списка выше — например, {name} — или уберите.</p>
+          </div>
+        </div>
+    </div>
+  </details>
+  <details class="card"><summary>Просьба оставить телефон</summary>
+    <div class="form">
+        <div class="field">
+          <div class="field-top"><label for="s3">Вопрос о телефоне</label><span class="caption">свой текст у 3 проектов из 14</span></div>
+          <span class="hint">Бот спрашивает это после первого сообщения посетителя.</span>
+          <textarea class="input" id="s3">Интернет иногда сбоит. Если вопрос важный — оставьте телефон, так мы точно сможем ответить.</textarea>
+        </div>
+        <div class="field">
+          <div class="field-top"><label for="s4">Телефон сохранён</label><span class="caption">везде по умолчанию</span></div>
+          <span class="hint">Посетитель оставил телефон.</span>
+          <textarea class="input" id="s4">Спасибо! Записали номер {phone}.</textarea>
+        </div>
+    </div>
+  </details>
+  <details class="card"><summary>Обращение принято и закрыто</summary>
+    <div class="form">
+        <div class="field">
+          <div class="field-top"><label for="s5">Обращение создано</label><span class="caption">везде по умолчанию</span></div>
+          <span class="hint">Посетитель отправил первое сообщение.</span>
+          <textarea class="input" id="s5">Получили. Сейчас посмотрим и ответим.</textarea>
+        </div>
+        <div class="field">
+          <div class="field-top"><label for="s6">Закрыто автоматически</label><span class="caption">везде по умолчанию</span></div>
+          <span class="hint">Посетитель молчал дольше срока автозакрытия.</span>
+          <textarea class="input" id="s6">Мы не получили ответа за {days} дней и закрыли обращение. Напишите снова — откроем его заново.</textarea>
+        </div>
+    </div>
+  </details>
+  <details class="card"><summary>Если что-то пошло не так</summary>
+    <div class="form">
+        <div class="field">
+          <div class="field-top"><label for="s7">Сообщение не удалось доставить</label><span class="caption">везде по умолчанию</span></div>
+          <span class="hint">Сообщение посетителя не дошло до сотрудников.</span>
+          <textarea class="input" id="s7">Не получилось отправить сообщение. Попробуйте ещё раз через минуту.</textarea>
+        </div>
+    </div>
+  </details>
+
+  <div class="form-foot" style="border-top:0;padding-top:0">
+    <button class="btn primary" data-show="view saved">Сохранить</button>
+    <button class="btn" disabled data-show="err-var">Сохранить</button>
+    <a class="btn quiet" href="service-settings.html">Отменить</a>
+    <span class="caption">Тексты для сотрудников — напоминания в группе и ответы на кнопки — пока общие и отсюда не меняются.</span>
+  </div>
+</main>
+<script src="mockup.js"></script>
+</body>
+</html>

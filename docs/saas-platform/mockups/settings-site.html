@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки: сайт — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+.domains li { align-items: center; }
+.domains li > div { flex: 1; min-width: 0; }
+.domains .dot { margin-top: 0; }
+.add-line { display: flex; gap: 8px; }
+.add-line .input { flex: 1; min-width: 0; }
+.btn.danger { color: #b3261e; }
+</style>
+</head>
+<body data-state="view">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="view">Просмотр</button>
+  <button data-state="saved">Сохранено</button>
+  <button data-state="err-domain">Адрес не похож на сайт</button>
+  <button data-state="delete-confirm">Подтверждение удаления</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html">Сводка</a>
+      <a href="tickets.html">Обращения<span class="count">3</span></a>
+      <a href="leads.html">Лиды<span class="count">12</span></a>
+      <a href="logs.html">Журнал</a>
+      <a href="settings-site.html" aria-current="page">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div class="page-head">
+      <div><h1>Настройки</h1><p class="muted">Мебель Дом · mebel-dom.example</p></div>
+    </div>
+    <nav class="tabs" aria-label="Разделы настроек"><a href="settings-site.html" aria-current="page">Сайт</a><a href="settings-telegram.html">Telegram</a><a href="settings-widget.html">Виджет</a><a href="settings-timing.html">Сроки</a><a href="settings-texts.html">Тексты</a></nav>
+<div class="notice ok" data-show="saved" role="status">
+      <span class="dot ok"></span>
+      <div><h3>Сохранено</h3><p>Домен shop.mebel-dom.example добавлен. Чат заработает на нём в течение минуты после того, как вы вставите туда код.</p></div>
+    </div>
+
+    <section class="card" aria-labelledby="site-h">
+      <div class="card-head"><h2 id="site-h">Проект и сайт</h2></div>
+      <div class="form">
+        <div class="field">
+          <label for="pname">Название проекта</label>
+          <input class="input" id="pname" value="Мебель Дом">
+          <span class="hint">Видите только вы и ваши сотрудники — в кабинете и в списке проектов.</span>
+        </div>
+
+        <div class="field">
+          <label for="newdomain">Домены, на которых работает чат</label>
+          <ul class="list domains">
+            <li><span class="dot ok"></span><div><div>mebel-dom.example</div><div class="caption">виджет на связи, был 2 мин назад</div></div><button class="btn small">Убрать</button></li>
+            <li><span class="dot wait"></span><div><div>www.mebel-dom.example</div><div class="caption">виджет здесь ещё не открывали</div></div><button class="btn small">Убрать</button></li>
+            <li data-show="saved"><span class="dot wait"></span><div><div>shop.mebel-dom.example</div><div class="caption">виджет здесь ещё не открывали</div></div><button class="btn small">Убрать</button></li>
+          </ul>
+          <div class="add-line" data-show="view saved delete-confirm">
+            <input class="input" id="newdomain" placeholder="например, shop.mebel-dom.example">
+            <button class="btn">Добавить домен</button>
+          </div>
+          <div class="add-line" data-show="err-domain">
+            <input class="input bad" value="https://мебель дом/каталог" aria-invalid="true" aria-describedby="domain-err" aria-label="Новый домен">
+            <button class="btn">Добавить домен</button>
+          </div>
+          <div class="error" id="domain-err" data-show="err-domain" role="alert">
+            <p>«https://мебель дом/каталог» не похоже на адрес сайта: в нём пробел и путь к странице.</p>
+            <p>Чат открывается только на доменах из этого списка — с неточным адресом он на сайте не появится.</p>
+            <p>Что сделать: введите только домен, без «https://» и без страниц. Например: shop.mebel-dom.example.</p>
+          </div>
+          <span class="hint">Поддомены разрешаются сами: mebel-dom.example открывает и shop.mebel-dom.example. Другой сайт добавьте отдельной строкой. Адрес русскими буквами (например, мебель-дом.example) вводите как есть — мы сами приведём его к нужному виду.</span>
+        </div>
+
+        <div class="form-foot">
+          <button class="btn primary">Сохранить</button>
+          <button class="btn quiet">Отменить</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="code-h">
+      <div class="card-head"><h2 id="code-h">Код для вставки на сайт</h2><span class="tag"><span class="dot ok"></span>На сайте версия 0.1.24</span></div>
+      <div class="stack">
+        <p class="muted">Эта строка показывает чат на сайте. Она одна для всех доменов из списка выше. Вставьте её на каждую страницу перед закрывающим тегом &lt;/body&gt; — или передайте тому, кто ведёт ваш сайт.</p>
+        <pre class="code-block">&lt;script src="https://chat.example/chat-widget/widget.js" data-key="pk_7f3a…" async&gt;&lt;/script&gt;</pre>
+        <div class="row"><button class="btn primary small">Скопировать</button><span class="caption">Виджет обновляется сам — менять код после обновлений не нужно.</span></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="del-h">
+      <div class="card-head"><h2 id="del-h">Удалить проект</h2></div>
+      <div class="stack" style="max-width:560px">
+        <p>Вместе с проектом удалятся: вся переписка с посетителями, список лидов, журнал и настройки на всех вкладках. Чат на сайте перестанет открываться.</p>
+        <p class="muted">Останется у вас: бот @mebel_dom_support_bot и группа «Поддержка Мебель Дом» в Telegram со всеми темами — их мы не трогаем. Код с сайта нужно будет убрать самим.</p>
+        <div data-show="view saved err-domain"><button class="btn danger">Удалить проект…</button></div>
+
+        <div class="notice bad" data-show="delete-confirm" role="alertdialog" aria-labelledby="del-q">
+          <span class="dot bad"></span>
+          <div class="stack" style="flex:1;min-width:0">
+            <div><h3 id="del-q">Удалить проект «Мебель Дом»?</h3>
+            <p>Переписку, 12 лидов и настройки вернуть будет нельзя — запасной копии у нас не останется.</p>
+            <p><strong style="font-weight:500">Что сделать:</strong> если уверены, введите название проекта и нажмите «Удалить навсегда». Если нужны лиды — сначала <a href="leads.html">сохраните их в файл</a>.</p></div>
+            <div class="field">
+              <label for="del-name">Название проекта — «Мебель Дом»</label>
+              <input class="input" id="del-name" placeholder="Мебель Дом">
+            </div>
+            <div class="row" style="margin-top:0"><button class="btn danger" disabled>Удалить навсегда</button><button class="btn">Не удалять</button><span class="caption">Кнопка включится, когда название совпадёт.</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

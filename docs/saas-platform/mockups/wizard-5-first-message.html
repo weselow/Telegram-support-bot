@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шаг 5. Первое сообщение — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-state="wait">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="wait">Ждём сообщение</button>
+  <button data-state="done">Сообщение дошло</button>
+  <button data-state="err-delivery">Не дошло до группы</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="wizard">
+  <aside>
+    <div class="brand" style="padding-left:0"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <p class="muted">Подключение сайта<br><strong style="color:var(--color-midnight-ink);font-weight:500">mebel-dom.example</strong></p>
+    <ol class="steps">
+      <li class="done"><div><strong>Сайт</strong>mebel-dom.example</div></li>
+      <li class="done"><div><strong>Бот</strong>@mebel_dom_support_bot</div></li>
+      <li class="done"><div><strong>Группа</strong>Поддержка Мебель Дом</div></li>
+      <li class="done"><div><strong>Код на сайт</strong>виджет на сайте</div></li>
+      <li class="now" data-show="wait"><div><strong>Первое сообщение</strong>ждём сообщение с сайта</div></li>
+      <li class="done" data-show="done"><div><strong>Первое сообщение</strong>дошло до группы</div></li>
+      <li class="now bad" data-show="err-delivery"><div><strong>Первое сообщение</strong>не дошло до группы</div></li>
+    </ol>
+    <p class="caption">Можно закрыть страницу и вернуться позже — сделанные шаги сохранятся.</p>
+  </aside>
+
+  <main class="stack">
+    <div data-show="wait err-delivery"><p class="caption">Шаг 5 из 5</p><h1>Проверим: напишите себе с сайта</h1>
+    <p class="muted" style="margin-top:6px">Последний шаг. Пройдите путь посетителя сами — так вы увидите, как обращение выглядит в группе.</p></div>
+
+    <section class="card" data-show="wait err-delivery">
+      <ol class="todo">
+        <li><div><p><strong style="font-weight:500">Откройте свой сайт</strong> — <a href="#">mebel-dom.example</a>.</p></div></li>
+        <li><div><p><strong style="font-weight:500">Нажмите кнопку чата</strong> в правом нижнем углу.</p></div></li>
+        <li><div><p><strong style="font-weight:500">Напишите что-нибудь</strong> — например, «Проверка».</p><p class="muted">Сообщение должно прийти в группу «Поддержка Мебель Дом» за пару секунд.</p></div></li>
+      </ol>
+    </section>
+
+    <div class="notice info" data-show="wait" role="status">
+      <span class="pulse"></span>
+      <div><h3>Ждём первое сообщение</h3><p>Как только оно придёт с сайта и дойдёт до группы, подключение закончится. Страницу обновлять не нужно.</p></div>
+    </div>
+
+    <div class="notice bad" data-show="err-delivery" role="alert">
+      <span class="dot bad"></span>
+      <div><h3>Сообщение с сайта получено, но в группу не дошло</h3>
+      <p>У бота @mebel_dom_support_bot нет права создавать темы в группе «Поддержка Мебель Дом» — похоже, его отключили после привязки. Без этого права сотрудники не увидят ни одного обращения. Ваше сообщение сохранено и уйдёт в группу, как только право вернут.</p>
+      <p><strong style="font-weight:500">Что сделать:</strong> в группе откройте «Администраторы» → @mebel_dom_support_bot → включите «Управление темами». Потом нажмите «Проверить снова».</p>
+      <div class="row"><button class="btn primary small">Проверить снова</button><a class="btn quiet small" href="wizard-3-group.html">Вернуться к шагу 3</a></div></div>
+    </div>
+
+    <section class="card" data-show="done">
+      <div class="empty" style="padding:32px 16px">
+        <p class="caption">Шаг 5 из 5 · подключение закончено</p>
+        <h1>Сообщение дошло — чат работает</h1>
+        <p>В группе «Поддержка Мебель Дом» появилась тема с вашим сообщением. Ответьте в ней — и ответ уйдёт в чат на сайте.</p>
+        <a class="btn primary large" href="dashboard.html">Открыть сводку</a>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="next-h" data-show="done">
+      <div class="card-head"><h2 id="next-h">Что дальше</h2></div>
+      <ul class="list">
+        <li><span class="dot info"></span><div><div><a href="settings-widget.html">Настройте вид виджета</a></div><div class="caption">цвет кнопки, приветствие и место на странице</div></div></li>
+        <li><span class="dot info"></span><div><div><a href="settings-timing.html">Задайте сроки напоминаний</a></div><div class="caption">через сколько минут напомнить сотрудникам о вопросе без ответа</div></div></li>
+        <li><span class="dot info"></span><div><div>Добавьте сотрудников в группу в Telegram</div><div class="caption">все участники группы «Поддержка Мебель Дом» смогут отвечать посетителям — в кабинете их заводить не нужно</div></div></li>
+      </ul>
+    </section>
+
+    <div class="wizard-foot">
+      <a class="btn quiet" href="wizard-4-snippet.html">← Назад, к коду на сайт</a>
+      <button class="btn" disabled data-show="wait err-delivery">Готово</button>
+      <a class="btn primary" href="dashboard.html" data-show="done">Открыть сводку →</a>
+    </div>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

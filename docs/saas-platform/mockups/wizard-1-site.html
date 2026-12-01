@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шаг 1. Сайт — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-state="empty">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="empty">Пусто</button>
+  <button data-state="filled">Заполнено</button>
+  <button data-state="bad">Адрес с ошибкой</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="wizard">
+  <aside>
+    <div class="brand" style="padding-left:0"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <p class="muted" data-show="empty bad">Подключение сайта</p>
+    <p class="muted" data-show="filled">Подключение сайта<br><strong style="color:var(--color-midnight-ink);font-weight:500">mebel-dom.example</strong></p>
+    <ol class="steps">
+      <li class="now" data-show="empty"><div><strong>Сайт</strong>название и адрес</div></li>
+      <li class="now" data-show="filled"><div><strong>Сайт</strong>mebel-dom.example</div></li>
+      <li class="now bad" data-show="bad"><div><strong>Сайт</strong>нужно поправить адрес</div></li>
+      <li><div><strong>Бот</strong></div></li>
+      <li><div><strong>Группа</strong></div></li>
+      <li><div><strong>Код на сайт</strong></div></li>
+      <li><div><strong>Первое сообщение</strong></div></li>
+    </ol>
+    <p class="caption">Можно закрыть страницу и вернуться позже — сделанные шаги сохранятся.</p>
+  </aside>
+
+  <main class="stack">
+    <div><p class="caption">Шаг 1 из 5</p><h1>Сайт, на котором появится чат</h1>
+    <p class="muted" style="margin-top:6px">Чат заработает только на адресах, которые вы укажете здесь. Так никто не поставит ваш чат на чужой сайт.</p></div>
+
+    <section class="card">
+      <div class="form">
+        <div class="field"><label>Название проекта</label>
+          <input class="input" aria-label="Название проекта" placeholder="Например, «Мебель Дом»" data-show="empty">
+          <input class="input" aria-label="Название проекта" value="Мебель Дом" data-show="filled bad">
+          <span class="hint">Видите только вы — в списке своих проектов. Посетители сайта его не увидят.</span></div>
+
+        <div class="field"><label>Адрес сайта</label>
+          <input class="input" aria-label="Адрес сайта" placeholder="mebel-dom.example" data-show="empty">
+          <input class="input" aria-label="Адрес сайта" value="mebel-dom.example" data-show="filled">
+          <input class="input bad" aria-label="Адрес сайта" value="мебель дом сайт" aria-invalid="true" data-show="bad">
+          <span class="error" data-show="bad" role="alert">Это не похоже на адрес сайта: в нём пробелы и нет точки. По адресу мы узнаём, что чат открыт на вашем сайте, — с неверным адресом он не заработает. Что сделать: скопируйте адрес из адресной строки браузера, например mebel-dom.example.</span>
+          <div class="with-unit" data-show="filled"><input class="input" style="width:100%" aria-label="Ещё один адрес сайта" value="www.mebel-dom.example"><button class="btn quiet small" type="button">Убрать</button></div>
+          <div><button class="btn quiet small" type="button">+ Добавить ещё один домен</button></div>
+          <span class="hint">Ещё один домен нужен, если сайт открывается по нескольким адресам: зеркала, отдельный адрес магазина. Поддомены (shop.mebel-dom.example) разрешаются сами — добавлять их не нужно. Кириллические адреса вводите как есть: мебель-дом.рф.</span></div>
+      </div>
+    </section>
+
+    <div class="wizard-foot">
+      <a class="btn quiet" href="projects.html">← К списку проектов</a>
+      <button class="btn" disabled data-show="empty bad">Дальше</button>
+      <a class="btn primary" href="wizard-2-bot.html" data-show="filled">Дальше: бот →</a>
+    </div>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

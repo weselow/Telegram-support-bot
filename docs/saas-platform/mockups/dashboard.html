@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сводка — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-state="ok">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="ok">Всё в порядке</button>
+  <button data-state="broken">Связь сломана</button>
+  <button data-state="empty">Обращений ещё не было</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html" aria-current="page">Сводка</a>
+      <a href="tickets.html">Обращения<span class="count">3</span></a>
+      <a href="leads.html">Лиды<span class="count">12</span></a>
+      <a href="logs.html">Журнал<span class="count alert" data-show="broken">1</span></a>
+      <a href="settings-site.html">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div class="page-head">
+      <div><h1>Сводка</h1><p class="muted">Мебель Дом · время по Саратову (UTC+4)</p></div>
+      <div class="seg" role="group" aria-label="Период"><button aria-pressed="true">7 дней</button><button aria-pressed="false">30 дней</button></div>
+    </div>
+
+    <div class="notice bad" data-show="broken" role="alert">
+      <span class="dot bad"></span>
+      <div>
+        <h3>Бот больше не администратор в группе — обращения не доходят</h3>
+        <p>Сегодня в 14:02 у бота @mebel_dom_support_bot забрали права в группе «Поддержка Мебель Дом». С этого момента не доставлено 3 сообщения посетителей — они сохранены и уйдут в группу, как только связь восстановится.</p>
+        <p><strong style="font-weight:500">Что сделать:</strong> откройте группу в Telegram → «Администраторы» → добавьте бота и включите ему право «Управление темами».</p>
+        <div class="row"><button class="btn primary small">Проверить снова</button><a class="btn quiet small" href="logs.html">Открыть журнал</a></div>
+      </div>
+    </div>
+
+    <section class="card" aria-labelledby="links-h">
+      <div class="card-head"><h2 id="links-h">Подключение</h2><a href="settings-site.html">Настроить</a></div>
+      <div class="links">
+        <div class="link"><div class="link-top"><span class="dot ok"></span>Сайт</div><div class="link-val">mebel-dom.example</div><div class="caption">и ещё 1 домен</div></div>
+        <div class="link"><div class="link-top"><span class="dot ok"></span>Бот</div><div class="link-val">@mebel_dom_support_bot</div><div class="caption">токен действует</div></div>
+        <div class="link" data-show="ok empty"><div class="link-top"><span class="dot ok"></span>Группа</div><div class="link-val">Поддержка Мебель Дом</div><div class="caption">бот — администратор</div></div>
+        <div class="link bad" data-show="broken"><div class="link-top"><span class="dot bad"></span>Группа</div><div class="link-val">Поддержка Мебель Дом</div><div class="caption" style="color:#b3261e">у бота нет прав</div></div>
+        <div class="link" data-show="ok broken"><div class="link-top"><span class="dot ok"></span>Виджет</div><div class="link-val">на сайте, версия 0.1.24</div><div class="caption">был на связи 2 мин назад</div></div>
+        <div class="link" data-show="empty"><div class="link-top"><span class="dot wait"></span>Виджет</div><div class="link-val">на сайте, версия 0.1.24</div><div class="caption">посетители ещё не писали</div></div>
+      </div>
+    </section>
+
+    <div class="notice info" data-show="empty">
+      <span class="dot info"></span>
+      <div><h3>Всё подключено, ждём первое обращение</h3><p>Здесь появятся числа, как только посетители начнут писать. Хотите проверить сами — откройте свой сайт и напишите в чат: сообщение должно прийти в группу за пару секунд.</p></div>
+    </div>
+
+    <section class="tiles" aria-label="Ключевые числа за 7 дней" data-show="ok broken">
+      <div class="tile"><div class="muted">Обращений</div><div class="tile-val num">73</div><div class="tile-note">на 12 больше, чем за прошлые 7 дней</div></div>
+      <div class="tile"><div class="muted">Новых лидов</div><div class="tile-val num">12</div><div class="tile-note">оставили телефон или Telegram</div></div>
+      <div class="tile"><div class="muted">Открыто сейчас</div><div class="tile-val num">3</div><div class="tile-note">1 ждёт ответа дольше 30 минут</div></div>
+      <div class="tile"><div class="muted">До первого ответа</div><div class="tile-val num">4 <small>мин</small> 20 <small>с</small></div><div class="tile-note">в среднем, в рабочее время</div></div>
+      <div class="tile"><div class="muted">Ответили без напоминания</div><div class="tile-val num">86<small>%</small></div><div class="tile-note">63 из 73 — быстрее 10 минут</div></div>
+      <div class="tile" data-show="ok"><div class="muted">Не доставлено</div><div class="tile-val num">0</div><div class="tile-note">все сообщения дошли до группы</div></div>
+      <div class="tile" data-show="broken" style="border-color:#f6b8b1"><div class="muted">Не доставлено</div><div class="tile-val num">3</div><div class="tile-note"><a href="tickets.html">Показать эти обращения</a></div></div>
+    </section>
+
+    <div class="grid-2" data-show="ok broken">
+      <section class="card" aria-labelledby="chart-h">
+        <div class="card-head"><h2 id="chart-h">Обращения по дням</h2><span class="caption">25 ноября — 1 декабря</span></div>
+        <div class="bars" role="img" aria-label="Обращения по дням: 25 ноя — 9, 26 ноя — 14, 27 ноя — 11, 28 ноя — 17, 29 ноя — 6, 30 ноя — 4, 1 дек — 12">
+          <div class="bar"><span>25 ноя: 9</span><i style="height:50%"></i></div><div class="bar"><span>26 ноя: 14</span><i style="height:78%"></i></div><div class="bar"><span>27 ноя: 11</span><i style="height:61%"></i></div><div class="bar"><span>28 ноя: 17</span><i style="height:94%"></i></div><div class="bar"><span>29 ноя: 6</span><i style="height:33%"></i></div><div class="bar"><span>30 ноя: 4</span><i style="height:22%"></i></div><div class="bar"><span>1 дек: 12</span><i style="height:67%"></i></div>
+        </div>
+        <div class="bars-x"><span>25 ноя</span><span>26 ноя</span><span>27 ноя</span><span>28 ноя</span><span>29 ноя</span><span>30 ноя</span><span>1 дек</span></div>
+        <p class="caption" style="margin-top:10px">Больше всего — в пятницу, 28 ноября: 17 обращений.</p>
+      </section>
+
+      <section class="card" aria-labelledby="events-h">
+        <div class="card-head"><h2 id="events-h">Последние события</h2><a href="logs.html">Весь журнал</a></div>
+        <ul class="list">
+          <li data-show="broken"><span class="dot bad"></span><div><div>Сообщение не доставлено в группу: у бота нет прав</div><div class="caption">сегодня, 14:07 · 3 раза</div></div></li>
+          <li data-show="broken"><span class="dot bad"></span><div><div>Бот перестал быть администратором группы</div><div class="caption">сегодня, 14:02</div></div></li>
+          <li><span class="dot wait"></span><div><div>Виджет открыли с домена, которого нет в списке: old.mebel-dom.example</div><div class="caption">вчера, 18:40 · <a href="settings-site.html">добавить домен</a></div></div></li>
+          <li><span class="dot info"></span><div><div>Изменены сроки напоминаний</div><div class="caption">28 ноября, 11:15</div></div></li>
+          <li data-show="ok"><span class="dot ok"></span><div><div>Группа привязана к проекту</div><div class="caption">24 ноября, 16:32</div></div></li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="last-h" data-show="ok broken">
+      <div class="card-head"><h2 id="last-h">Последние обращения</h2><a href="tickets.html">Все обращения</a></div>
+      <table class="table">
+        <thead><tr><th>Посетитель</th><th>Первое сообщение</th><th class="hide-narrow">Страница</th><th>Состояние</th><th>Доставка в группу</th><th class="hide-narrow">Когда</th></tr></thead>
+        <tbody>
+          <tr data-show="broken"><td><a href="ticket.html">Посетитель сайта</a></td><td>Подскажите, диван «Осло» есть в сером?</td><td class="hide-narrow muted">/catalog/divany/oslo</td><td><span class="tag"><span class="dot info"></span>Новое</span></td><td><span class="tag"><span class="dot bad"></span>Не доставлено</span></td><td class="hide-narrow muted num">14:07</td></tr>
+          <tr><td><a href="ticket.html">Анна · +7 917 ···-··-42</a></td><td>Здравствуйте, когда привезут заказ 1184?</td><td class="hide-narrow muted">/order/status</td><td><span class="tag"><span class="dot wait"></span>В работе</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">13:41</td></tr>
+          <tr><td><a href="ticket.html">@sergey_k</a></td><td>Можно ли оплатить по счёту для юрлица?</td><td class="hide-narrow muted">/oplata</td><td><span class="tag"><span class="dot"></span>Ждём клиента</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">12:15</td></tr>
+          <tr><td><a href="ticket.html">Посетитель сайта</a></td><td>Какая высота у шкафа «Берген»?</td><td class="hide-narrow muted">/catalog/shkafy/bergen</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">вчера, 19:02</td></tr>
+          <tr data-show="ok"><td><a href="ticket.html">Марина · @marina_home</a></td><td>Есть ли сборка в Энгельсе?</td><td class="hide-narrow muted">/dostavka</td><td><span class="tag"><span class="dot ok"></span>Закрыто</span></td><td><span class="tag"><span class="dot ok"></span>Доставлено</span></td><td class="hide-narrow muted num">вчера, 17:48</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

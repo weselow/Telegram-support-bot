@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Приглашения — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+/* Простая шапка экранов аккаунта (вне проекта) и колонка содержимого */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 32px; border-bottom: 1px solid var(--color-stone-divider); }
+.top .brand { padding: 0; }
+.page { max-width: 1200px; margin: 0 auto; padding: 24px 32px 40px; }
+@media (max-width: 860px) { .top { padding: 12px 16px; } .page { padding: 16px; } }
+</style>
+</head>
+<body data-state="list">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="list">Есть заявки</button>
+  <button data-state="empty">Заявок нет</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<header class="top">
+  <a class="brand" href="projects.html"><span class="brand-mark">ч</span>Чат поддержки</a>
+  <div class="row" style="gap:16px">
+    <a href="projects.html">Проекты</a>
+    <a href="invites.html" aria-current="page">Приглашения</a>
+    <a href="service-settings.html">Настройки сервиса</a>
+    <span class="row"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></span>
+  </div>
+</header>
+<main class="page stack">
+  <div class="page-head" style="margin-bottom:4px">
+    <div><h1>Приглашения</h1><p class="muted">Кто может пользоваться сервисом. Этот экран видите только вы — владелец сервиса.</p></div>
+  </div>
+
+  <section class="card" aria-labelledby="inv-h">
+    <div class="card-head"><h2 id="inv-h">Пригласить по имени в Telegram</h2></div>
+    <div class="toolbar" style="margin-bottom:0">
+      <input class="input" aria-label="Имя в Telegram" placeholder="@имя">
+      <button class="btn primary">Пригласить</button>
+    </div>
+    <p class="caption" style="margin-top:8px">Человек сможет войти сразу, заявка ему не понадобится. Сообщение о приглашении пришлёт служебный бот @chat_support_service_bot, если человек уже открывал его.</p>
+  </section>
+
+  <section class="card" aria-labelledby="req-h">
+    <div class="card-head"><h2 id="req-h">Заявки</h2><span class="caption" data-show="list">3 ждут решения</span></div>
+    <table class="table" data-show="list">
+      <thead><tr><th>Кто</th><th>Сайт</th><th class="hide-narrow">Что написал</th><th class="hide-narrow">Когда</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>@olga_kuhni</td><td>kuhni-volga.example</td><td class="hide-narrow">Делаем кухни на заказ, отвечаем клиентам вдвоём</td><td class="hide-narrow muted num">сегодня, 11:20</td><td><div class="row"><button class="btn primary small">Допустить</button><button class="btn small">Отклонить</button></div></td></tr>
+        <tr><td>@dveri_saratov</td><td>dveri.example</td><td class="hide-narrow muted">ничего не написал</td><td class="hide-narrow muted num">вчера, 19:05</td><td><div class="row"><button class="btn primary small">Допустить</button><button class="btn small">Отклонить</button></div></td></tr>
+        <tr><td>@pavel_m</td><td>okna-svet.example</td><td class="hide-narrow">Хочу попробовать на одном сайте, потом подключу ещё два</td><td class="hide-narrow muted num">29 ноября, 14:48</td><td><div class="row"><button class="btn primary small">Допустить</button><button class="btn small">Отклонить</button></div></td></tr>
+      </tbody>
+    </table>
+    <div class="empty" data-show="empty">
+      <h3>Новых заявок нет</h3>
+      <p>Когда кто-то войдёт без приглашения и оставит заявку, она появится здесь, а служебный бот пришлёт вам сообщение.</p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="acc-h">
+    <div class="card-head"><h2 id="acc-h">Аккаунты</h2><span class="caption" data-show="list">4 аккаунта</span><span class="caption" data-show="empty">1 аккаунт</span></div>
+    <table class="table">
+      <thead><tr><th>Кто</th><th>Состояние</th><th class="hide-narrow">Проектов</th><th class="hide-narrow">Последний вход</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>@viktor <span class="caption">— это вы</span></td><td><span class="tag"><span class="dot ok"></span>Допущен</span></td><td class="hide-narrow num">3 из 5</td><td class="hide-narrow muted num">сегодня, 16:10</td><td></td></tr>
+        <tr data-show="list"><td>@anna_manager</td><td><span class="tag"><span class="dot ok"></span>Допущен</span></td><td class="hide-narrow num">1 из 5</td><td class="hide-narrow muted num">вчера, 09:32</td><td><button class="btn small">Закрыть доступ</button></td></tr>
+        <tr data-show="list"><td>@sergey_k</td><td><span class="tag"><span class="dot ok"></span>Допущен</span></td><td class="hide-narrow num">0 из 5</td><td class="hide-narrow muted">ещё не входил</td><td><button class="btn small">Закрыть доступ</button></td></tr>
+        <tr data-show="list"><td>@stroy_market</td><td><span class="tag"><span class="dot bad"></span>Заблокирован</span></td><td class="hide-narrow num">2 из 5</td><td class="hide-narrow muted num">12 ноября, 18:20</td><td><button class="btn small">Вернуть доступ</button></td></tr>
+      </tbody>
+    </table>
+    <p class="caption" style="margin-top:12px" data-show="list">Если закрыть доступ, человек не сможет войти в кабинет. Его проекты не удаляются и продолжают принимать обращения.</p>
+    <p class="caption" style="margin-top:12px" data-show="empty">Пока сервисом пользуетесь только вы. Пригласите человека по имени в Telegram — строка выше.</p>
+  </section>
+</main>
+<script src="mockup.js"></script>
+</body>
+</html>

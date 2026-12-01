@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки: тексты — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+/* Только этот экран: раскрывающиеся группы и строка над полем */
+details.card > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; cursor: pointer; font-size: 16px; font-weight: 600; color: var(--color-midnight-ink); list-style: none; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::after { content: '⌄'; margin-left: auto; font-weight: 400; color: var(--color-ash-helper); }
+details.card[open] > summary::after { content: '⌃'; }
+details.card > summary:focus-visible { outline: 2px solid var(--color-azure-focus); outline-offset: 4px; border-radius: 4px; }
+details.card > .form { margin-top: 18px; }
+.field-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.field-top a { font-size: 12px; }
+</style>
+</head>
+<body data-state="default">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="default">Ничего не менялось</button>
+  <button data-state="changed">2 текста изменены</button>
+  <button data-state="saved">Сохранено</button>
+  <button data-state="err-var">Неизвестная подстановка</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html">Сводка</a>
+      <a href="tickets.html">Обращения<span class="count">3</span></a>
+      <a href="leads.html">Лиды<span class="count">12</span></a>
+      <a href="logs.html">Журнал</a>
+      <a href="settings-site.html" aria-current="page">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div class="page-head">
+      <div><h1>Настройки</h1><p class="muted">Мебель Дом · mebel-dom.example</p></div>
+    </div>
+    <nav class="tabs" aria-label="Разделы настроек"><a href="settings-site.html">Сайт</a><a href="settings-telegram.html">Telegram</a><a href="settings-widget.html">Виджет</a><a href="settings-timing.html">Сроки</a><a href="settings-texts.html" aria-current="page">Тексты</a></nav>
+<div class="notice ok" data-show="saved" role="status">
+      <span class="dot ok"></span>
+      <div><h3>Сохранено</h3><p>Изменено 2 текста. Посетители увидят их со следующего сообщения бота — уже отправленные сообщения не меняются.</p></div>
+    </div>
+
+    <div class="notice info">
+      <span class="dot info"></span>
+      <div><h3>Это тексты, которые бот пишет посетителю</h3>
+      <p>Менять их не обязательно — всё работает и так. Если очистить поле, вернётся текст по умолчанию.</p>
+      <p>Слова в фигурных скобках бот заменит сам: <span class="mono">{name}</span> — имя посетителя, <span class="mono">{site}</span> — название проекта, <span class="mono">{phone}</span> — телефон, который оставил посетитель, <span class="mono">{days}</span> — срок автозакрытия в днях.</p></div>
+    </div>
+
+    <details class="card" open>
+      <summary>Приветствие<span class="tag" data-show="changed saved err-var"><span class="dot info"></span>1 текст изменён</span></summary>
+      <div class="form">
+          <p class="muted">Приветствие в чате на сайте меняется на вкладке <a href="settings-widget.html">«Виджет»</a> — там сразу видно, как оно выглядит.</p>
+
+          <div class="field" data-show="default">
+            <div class="field-top"><label for="tg-d">В Telegram</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это, когда переходит с сайта в Telegram и нажимает «Начать».</span>
+            <textarea class="input" id="tg-d">Здравствуйте, {name}! Это поддержка «{site}». Напишите ваш вопрос — ответим здесь.</textarea>
+          </div>
+          <div class="field" data-show="changed saved">
+            <div class="field-top"><label for="tg-c">В Telegram</label><span class="tag"><span class="dot info"></span>изменён</span><a href="#">Вернуть как было</a></div>
+            <span class="hint">Посетитель видит это, когда переходит с сайта в Telegram и нажимает «Начать».</span>
+            <textarea class="input" id="tg-c">Здравствуйте, {name}! Это «Мебель Дом». Подскажем по наличию, доставке и сборке — напишите вопрос.</textarea>
+          </div>
+          <div class="field" data-show="err-var">
+            <div class="field-top"><label for="tg-e">В Telegram</label><span class="tag"><span class="dot info"></span>изменён</span><a href="#">Вернуть как было</a></div>
+            <span class="hint">Посетитель видит это, когда переходит с сайта в Telegram и нажимает «Начать».</span>
+            <textarea class="input bad" id="tg-e" aria-invalid="true" aria-describedby="tg-err">Здравствуйте, {imya}! Это «Мебель Дом». Подскажем по наличию, доставке и сборке — напишите вопрос.</textarea>
+            <div class="error" id="tg-err" role="alert">
+              <p>В тексте есть подстановка {imya} — такой мы не знаем.</p>
+              <p>Бот не сможет её заменить, и посетитель увидит «Здравствуйте, {imya}!» прямо со скобками.</p>
+              <p>Что сделать: замените её на одну из допустимых — {name}, {site}, {phone}, {days} — или уберите совсем.</p>
+            </div>
+          </div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>Просьба оставить телефон</summary>
+      <div class="form">
+          <div class="field">
+            <div class="field-top"><label for="t2">Вопрос о телефоне</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это после своего первого сообщения, вместе с кнопкой «Поделиться номером».</span>
+            <textarea class="input" id="t2">Оставьте, пожалуйста, номер телефона — перезвоним, если не застанем вас в чате.</textarea>
+          </div>
+          <div class="field">
+            <div class="field-top"><label for="t3">Телефон сохранён</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это сразу после того, как оставил номер.</span>
+            <textarea class="input" id="t3">Спасибо, номер сохранили.</textarea>
+          </div>
+          <div class="field">
+            <div class="field-top"><label for="t4">Можно пропустить</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это, если не оставил номер и продолжил писать.</span>
+            <textarea class="input" id="t4">Номер можно не оставлять — просто продолжайте писать здесь.</textarea>
+          </div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>Обращение принято и закрыто<span class="tag" data-show="changed saved err-var"><span class="dot info"></span>1 текст изменён</span></summary>
+      <div class="form">
+          <div class="field">
+            <div class="field-top"><label for="t5">Обращение создано</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это после первого сообщения — так он понимает, что вопрос дошёл.</span>
+            <textarea class="input" id="t5">Сообщение получили. Ответим в ближайшее время.</textarea>
+          </div>
+
+          <div class="field" data-show="default">
+            <div class="field-top"><label for="cl-d">Обращение закрыто</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это, когда сотрудник закрыл обращение.</span>
+            <textarea class="input" id="cl-d">Вопрос решён, обращение закрыто. Если появится новый — просто напишите.</textarea>
+          </div>
+          <div class="field" data-show="changed saved err-var">
+            <div class="field-top"><label for="cl-c">Обращение закрыто</label><span class="tag"><span class="dot info"></span>изменён</span><a href="#">Вернуть как было</a></div>
+            <span class="hint">Посетитель видит это, когда сотрудник закрыл обращение.</span>
+            <textarea class="input" id="cl-c">Спасибо, что написали в «Мебель Дом»! Обращение закрыто. Будут вопросы — пишите сюда же.</textarea>
+          </div>
+
+          <div class="field">
+            <div class="field-top"><label for="t6">Закрыто автоматически</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это, если долго молчал и обращение закрылось само (срок — на вкладке «Сроки»).</span>
+            <textarea class="input" id="t6">Мы давно не получали от вас ответа и закрыли обращение. Если вопрос остался — напишите, продолжим.</textarea>
+          </div>
+          <div class="field">
+            <div class="field-top"><label for="t7">Открыто заново</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это, когда пишет в уже закрытое обращение.</span>
+            <textarea class="input" id="t7">Снова на связи — продолжаем разговор.</textarea>
+          </div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>Если что-то пошло не так</summary>
+      <div class="form">
+          <div class="field">
+            <div class="field-top"><label for="t8">Не удалось доставить сообщение</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это, если его сообщение не дошло до сотрудников.</span>
+            <textarea class="input" id="t8">Не получилось отправить сообщение. Попробуйте ещё раз через минуту.</textarea>
+          </div>
+          <div class="field">
+            <div class="field-top"><label for="t9">Слишком много сообщений подряд</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это, если отправил много сообщений за короткое время.</span>
+            <textarea class="input" id="t9">Слишком много сообщений подряд. Подождите минуту и напишите снова.</textarea>
+          </div>
+          <div class="field">
+            <div class="field-top"><label for="t10">Такой тип сообщения не поддерживается</label><span class="tag">по умолчанию</span></div>
+            <span class="hint">Посетитель видит это, если прислал то, что бот не умеет передавать, — например, опрос или место на карте.</span>
+            <textarea class="input" id="t10">Такое сообщение мы принять не можем. Напишите текстом или пришлите фото.</textarea>
+          </div>
+      </div>
+    </details>
+
+    <div class="form-foot">
+      <button class="btn primary" data-show="default changed saved">Сохранить</button>
+      <button class="btn" disabled data-show="err-var">Сохранить</button>
+      <button class="btn quiet">Отменить</button>
+      <span class="caption" data-show="err-var">Сохранить нельзя, пока в приветствии для Telegram есть неизвестная подстановка.</span>
+    </div>
+    <p class="caption">Тексты для сотрудников — напоминания в группе и ответы на кнопки — пока не меняются. Сроки напоминаний настраиваются на вкладке <a href="settings-timing.html">«Сроки»</a>.</p>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

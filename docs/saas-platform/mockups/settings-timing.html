@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки: сроки — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+/* Только этот экран: шкала напоминаний */
+.scale { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0; padding: 0; list-style: none; }
+.scale li { position: relative; padding: 18px 8px 0 0; border-top: 2px solid var(--color-stone-divider); font-size: 12px; color: var(--color-ash-helper); }
+.scale li::before { content: ''; position: absolute; top: -6px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--surface-card); border: 2px solid var(--color-royal-signal); }
+.scale li:last-child { border-top-color: transparent; }
+.scale strong { display: block; font-size: 14px; font-weight: 600; color: var(--color-midnight-ink); }
+.with-unit .also { color: var(--color-ash-helper); }
+@media (max-width: 560px) { .scale { grid-template-columns: 1fr 1fr; row-gap: 16px; } .scale li:nth-child(2) { border-top-color: transparent; } }
+</style>
+</head>
+<body data-state="view">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="view">Просмотр</button>
+  <button data-state="saved">Сохранено</button>
+  <button data-state="err-order">Второе раньше первого</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+    <button class="project-pick" type="button"><span><strong>Мебель Дом</strong><span class="caption">mebel-dom.example</span></span><span class="muted">⌄</span></button>
+    <nav class="nav" aria-label="Разделы проекта">
+      <a href="dashboard.html">Сводка</a>
+      <a href="tickets.html">Обращения<span class="count">3</span></a>
+      <a href="leads.html">Лиды<span class="count">12</span></a>
+      <a href="logs.html">Журнал</a>
+      <a href="settings-site.html" aria-current="page">Настройки</a>
+    </nav>
+    <div class="nav-group">Аккаунт</div>
+    <nav class="nav"><a href="projects.html">Все проекты</a></nav>
+    <div class="side-foot"><span class="avatar">ВС</span><span><strong style="font-weight:500">Виктор</strong><br><span class="caption">@viktor · <a href="login.html">Выйти</a></span></span></div>
+  </aside>
+  <main class="main stack">
+    <div class="page-head">
+      <div><h1>Настройки</h1><p class="muted">Мебель Дом · mebel-dom.example</p></div>
+    </div>
+    <nav class="tabs" aria-label="Разделы настроек"><a href="settings-site.html">Сайт</a><a href="settings-telegram.html">Telegram</a><a href="settings-widget.html">Виджет</a><a href="settings-timing.html" aria-current="page">Сроки</a><a href="settings-texts.html">Тексты</a></nav>
+<div class="notice ok" data-show="saved" role="status">
+      <span class="dot ok"></span>
+      <div><h3>Сохранено</h3><p>Новые сроки действуют для обращений, которые придут с этой минуты. Для уже открытых напоминания придут по прежним срокам.</p></div>
+    </div>
+
+    <section class="card" aria-labelledby="rem-h">
+      <div class="card-head"><h2 id="rem-h">Напоминания сотрудникам</h2></div>
+      <div class="form">
+        <p class="muted">Если посетителю никто не ответил, бот напомнит об этом в теме обращения. Время считается от сообщения посетителя.</p>
+
+        <div class="field">
+          <label for="r1">Первое напоминание</label>
+          <div class="with-unit"><input class="input num" id="r1" type="number" min="1" value="10"><span>минут</span></div>
+          <span class="hint">Бот напишет в теме, что посетитель ждёт ответа.</span>
+        </div>
+
+        <div class="field" data-show="view saved">
+          <label for="r2">Второе напоминание</label>
+          <div class="with-unit"><input class="input num" id="r2" type="number" min="1" value="30"><span>минут</span></div>
+          <span class="hint">Повторное напоминание, если ответа всё ещё нет.</span>
+        </div>
+        <div class="field" data-show="err-order">
+          <label for="r2e">Второе напоминание</label>
+          <div class="with-unit"><input class="input num bad" id="r2e" type="number" min="1" value="5" aria-invalid="true" aria-describedby="r2-err"><span>минут</span></div>
+          <div class="error" id="r2-err" role="alert">
+            <p>Второе напоминание (5 минут) стоит раньше первого (10 минут).</p>
+            <p>В таком порядке сотрудники получат повторное напоминание раньше первого и не поймут, сколько посетитель ждёт на самом деле.</p>
+            <p>Что сделать: укажите здесь больше 10 минут или уменьшите срок первого напоминания.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="r3">Сообщение старшему</label>
+          <div class="with-unit"><input class="input num" id="r3" type="number" min="1" value="120"><span>минут</span><span class="also">— это 2 часа</span></div>
+          <span class="hint">Если никто так и не ответил, бот напишет об этом в теме и отдельным личным сообщением старшему.</span>
+        </div>
+
+        <div class="field">
+          <label for="r4">Кто старший</label>
+          <select class="input" id="r4">
+            <option selected>Виктор (@viktor) — вы</option>
+            <option>Ольга (@olga_support)</option>
+            <option disabled>Анна (@anna_manager) — ещё не открыла бота</option>
+          </select>
+          <span class="hint">Этому человеку бот напишет лично. Выбрать можно участника группы, который хотя бы раз открыл бота @mebel_dom_support_bot и нажал «Старт» — иначе Telegram не даст боту написать первым.</span>
+        </div>
+
+        <div data-show="view saved">
+          <p class="caption" style="margin-bottom:14px">Как это выглядит по времени:</p>
+          <ol class="scale" aria-label="Порядок напоминаний">
+            <li><strong>0 мин</strong>посетитель написал</li>
+            <li><strong>10 мин</strong>первое напоминание</li>
+            <li><strong>30 мин</strong>второе напоминание</li>
+            <li><strong>2 ч</strong>сообщение старшему</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="auto-h">
+      <div class="card-head"><h2 id="auto-h">Автозакрытие</h2></div>
+      <div class="form">
+        <div class="field">
+          <label for="ac">Закрывать обращение, если посетитель молчит</label>
+          <div class="with-unit"><input class="input num" id="ac" type="number" min="1" value="7"><span>дней</span></div>
+          <span class="hint">Срок считается от последнего ответа сотрудника. Посетитель получит сообщение о закрытии; если он напишет снова, обращение откроется заново.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="tz-h">
+      <div class="card-head"><h2 id="tz-h">Часовой пояс</h2></div>
+      <div class="form">
+        <div class="field">
+          <label for="tz">Ваш город</label>
+          <select class="input" id="tz">
+            <option>Калининград (UTC+2)</option>
+            <option>Москва (UTC+3)</option>
+            <option>Самара (UTC+4)</option>
+            <option selected>Саратов (UTC+4)</option>
+            <option>Екатеринбург (UTC+5)</option>
+            <option>Омск (UTC+6)</option>
+            <option>Красноярск (UTC+7)</option>
+            <option>Иркутск (UTC+8)</option>
+            <option>Якутск (UTC+9)</option>
+            <option>Владивосток (UTC+10)</option>
+          </select>
+          <span class="hint">Сейчас у вас 15:20, 1 декабря.</span>
+        </div>
+        <div>
+          <p class="muted" style="margin-bottom:8px">По этому времени мы показываем:</p>
+          <ul class="list">
+            <li><span class="dot info"></span><div>время в карточке обращения, которую бот пишет в группе</div></li>
+            <li><span class="dot info"></span><div>записи в <a href="logs.html">журнале</a></div></li>
+            <li><span class="dot info"></span><div>числа и дни в <a href="dashboard.html">сводке</a></div></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="form-foot">
+      <button class="btn primary" data-show="view saved">Сохранить</button>
+      <button class="btn" disabled data-show="err-order">Сохранить</button>
+      <button class="btn quiet">Отменить</button>
+      <span class="caption" data-show="err-order">Сохранить нельзя, пока второе напоминание стоит раньше первого.</span>
+      <button class="btn quiet" style="margin-left:auto">Вернуть значения по умолчанию</button>
+    </div>
+    <p class="caption">По умолчанию: 10, 30 и 120 минут, автозакрытие через 7 дней.</p>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>

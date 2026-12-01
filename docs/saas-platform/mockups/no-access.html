@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Нет доступа — макет админки</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body data-state="ask">
+<div class="mock-bar"><b>Макет · состояние:</b>
+  <button data-state="ask">Нет приглашения</button>
+  <button data-state="sent">Заявка отправлена</button>
+  <button data-state="blocked">Доступ закрыт</button>
+  <a href="index.html">Все макеты</a>
+</div>
+<div class="auth">
+  <main class="auth-card">
+    <div class="brand"><span class="brand-mark">ч</span>Чат поддержки</div>
+
+    <div class="stack" data-show="ask">
+      <h1>Сервис пока открыт по приглашениям</h1>
+      <p class="muted">Вы вошли как @viktor, но приглашения для этого аккаунта ещё нет. Оставьте заявку — владелец сервиса посмотрит её и откроет доступ.</p>
+      <form class="stack" style="text-align:left">
+        <div class="field"><label for="site">Адрес вашего сайта</label>
+          <input class="input" id="site" placeholder="mebel-dom.example">
+          <span class="hint">Сайт, на который хотите поставить чат.</span></div>
+        <div class="field"><label for="about">Пара слов о себе <span class="muted" style="font-weight:400">— необязательно</span></label>
+          <textarea class="input" id="about" placeholder="Например: магазин мебели, отвечаем клиентам втроём"></textarea></div>
+        <a class="btn primary large" href="no-access.html#sent">Оставить заявку</a>
+      </form>
+    </div>
+
+    <div class="stack" data-show="sent">
+      <h1>Заявка отправлена</h1>
+      <div class="notice ok" role="status" style="text-align:left">
+        <span class="dot ok"></span>
+        <div><h3>Владелец сервиса получил вашу заявку</h3>
+        <p>Сайт: mebel-dom.example. Ответ придёт сообщением от служебного бота @chat_support_service_bot — обычно в течение дня.</p>
+        <p>Эту страницу можно закрыть. Когда доступ откроют, просто войдите ещё раз.</p></div>
+      </div>
+    </div>
+
+    <div class="stack" data-show="blocked">
+      <h1>Доступ закрыт</h1>
+      <div class="notice bad" role="alert" style="text-align:left">
+        <span class="dot bad"></span>
+        <div><h3>Владелец сервиса закрыл доступ для @viktor</h3>
+        <p>Войти в кабинет и менять настройки сейчас нельзя. Ваши проекты и переписка не удалены.</p>
+        <p><strong style="font-weight:500">Что сделать:</strong> напишите служебному боту @chat_support_service_bot — сообщение получит владелец сервиса и ответит вам там же.</p></div>
+      </div>
+    </div>
+
+    <p class="caption">Вы вошли как @viktor · <a href="login.html">Выйти</a></p>
+  </main>
+</div>
+<script src="mockup.js"></script>
+</body>
+</html>
