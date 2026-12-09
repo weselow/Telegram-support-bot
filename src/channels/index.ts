@@ -1,14 +1,13 @@
 import type { MessageChannel, User } from '../generated/prisma/client.js';
 import type { VisitorChannel } from './types.js';
+import { telegramVisitor } from './telegram-visitor.js';
 import { webVisitor } from './web-visitor.js';
 
 export type { DeliveryResult, SupportReply, VisitorChannel } from './types.js';
 
-/**
- * Модуль на каждый канал посетителя. Модуля лички Telegram ещё нет, поэтому словарь
- * пока неполный (Partial); с появлением telegramVisitor тип станет полным Record.
- */
-export const visitorChannels: Partial<Record<MessageChannel, VisitorChannel>> = {
+/** Модуль на каждый канал посетителя: личка Telegram и виджет на сайте */
+export const visitorChannels: Record<MessageChannel, VisitorChannel> = {
+  TELEGRAM: telegramVisitor,
   WEB: webVisitor,
 };
 

@@ -1,6 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { getVisitorChannels, visitorChannels } from '../index.js';
 import { webVisitor } from '../web-visitor.js';
+import { telegramVisitor } from '../telegram-visitor.js';
+
+// Модуль лички берёт бота импортом; тестам словаря настоящий бот не нужен
+vi.mock('../../bot/bot.js', () => ({
+  bot: { api: {} },
+}));
 
 describe('channels', () => {
   describe('getVisitorChannels', () => {
@@ -27,6 +33,10 @@ describe('channels', () => {
   describe('visitorChannels', () => {
     it('should map the WEB channel to the widget module', () => {
       expect(visitorChannels.WEB).toBe(webVisitor);
+    });
+
+    it('should map the TELEGRAM channel to the DM module', () => {
+      expect(visitorChannels.TELEGRAM).toBe(telegramVisitor);
     });
   });
 });
