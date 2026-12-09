@@ -69,7 +69,7 @@ describe('web-visitor', () => {
 
       const result = await webVisitor.deliverReply(VISITOR, reply, buildRecord({}));
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ delivered: true });
       expect(sendToUser).toHaveBeenCalledWith('user-1', 'message', {
         id: 'msg-1',
         text: 'Здравствуйте',
@@ -77,6 +77,16 @@ describe('web-visitor', () => {
         channel: 'telegram',
         timestamp: '2026-12-10T08:30:00.000Z',
       });
+    });
+
+    it('should mark the message with the channel stored in the record', async () => {
+      await webVisitor.deliverReply(VISITOR, { text: 'Ответ' }, buildRecord({ channel: 'WEB' }));
+
+      expect(sendToUser).toHaveBeenCalledWith(
+        'user-1',
+        'message',
+        expect.objectContaining({ channel: 'web' })
+      );
     });
 
     it('should take the text from the reply, not the placeholder stored in the record', async () => {
@@ -135,7 +145,7 @@ describe('web-visitor', () => {
     it('should send nothing when the reply has neither text nor attachment', async () => {
       const result = await webVisitor.deliverReply(VISITOR, { text: '' }, buildRecord({}));
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ delivered: false });
       expect(sendToUser).not.toHaveBeenCalled();
     });
 
@@ -144,7 +154,7 @@ describe('web-visitor', () => {
 
       const result = await webVisitor.deliverReply(VISITOR, { text: 'Ответ' }, buildRecord({}));
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ delivered: true });
       expect(warn).not.toHaveBeenCalled();
     });
   });

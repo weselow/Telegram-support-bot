@@ -27,6 +27,13 @@ export interface SupportReply {
 }
 
 /**
+ * Итог доставки ответа. Три исхода: не отправлено (нечего показать); отправлено без своего
+ * номера (виджет; не на связи — тоже сюда, ответ будет в истории); отправлено с номером
+ * (личка — номер сообщения в личке, ядро дописывает его в запись).
+ */
+export type DeliveryResult = { delivered: false } | { delivered: true; messageId?: number };
+
+/**
  * Канал, через который посетитель пишет и получает ответы: личка Telegram, виджет на сайте.
  * Функции названы по событиям. Необязательную функцию канал не задаёт, если событию
  * у него нечего показать; вызывающий тогда канал пропускает.
@@ -35,10 +42,9 @@ export interface SupportReply {
 export interface VisitorChannel {
   /**
    * Доставить ответ сотрудника. Запись истории уже создана ядром, канал в базу не пишет.
-   * Возвращает номер отправленного сообщения в канале (личка — номер в личке, ядро
-   * дописывает его в запись) или null, если своего номера у канала нет.
+   * Возвращает итог доставки, см. DeliveryResult.
    */
-  deliverReply(visitor: User, reply: SupportReply, record: MessageMap): Promise<number | null>;
+  deliverReply(visitor: User, reply: SupportReply, record: MessageMap): Promise<DeliveryResult>;
   /** Исправить ранее доставленный ответ; record — его запись истории */
   editReply?(visitor: User, reply: SupportReply, record: MessageMap): Promise<void>;
   notifyStatusChanged?(visitor: User, status: TicketStatus): Promise<void>;

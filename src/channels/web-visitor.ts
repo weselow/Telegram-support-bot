@@ -11,21 +11,21 @@ export const webVisitor: VisitorChannel = {
   deliverReply(visitor, reply, record) {
     const media = buildMediaUrls(reply);
     if (!reply.text && !media.imageUrl && !media.voiceUrl && !media.fileUrl) {
-      return Promise.resolve(null);
+      return Promise.resolve({ delivered: false });
     }
 
     sendToUser(visitor.id, 'message', {
       id: record.id,
       text: reply.text,
       from: 'support',
-      channel: 'telegram',
+      channel: record.channel === 'WEB' ? 'web' : 'telegram',
       timestamp: record.createdAt.toISOString(),
       ...(media.imageUrl && { imageUrl: media.imageUrl }),
       ...(media.voiceUrl && { voiceUrl: media.voiceUrl }),
       ...(media.fileUrl && { fileUrl: media.fileUrl }),
       ...(media.voiceDuration !== undefined && { voiceDuration: media.voiceDuration }),
     });
-    return Promise.resolve(null);
+    return Promise.resolve({ delivered: true });
   },
 
   notifyStatusChanged(visitor, status) {

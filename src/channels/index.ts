@@ -2,7 +2,7 @@ import type { MessageChannel, User } from '../generated/prisma/client.js';
 import type { VisitorChannel } from './types.js';
 import { webVisitor } from './web-visitor.js';
 
-export type { SupportReply, VisitorChannel } from './types.js';
+export type { DeliveryResult, SupportReply, VisitorChannel } from './types.js';
 
 /**
  * Модуль на каждый канал посетителя. Модуля лички Telegram ещё нет, поэтому словарь
