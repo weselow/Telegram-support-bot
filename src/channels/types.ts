@@ -1,0 +1,48 @@
+import type { Message } from 'grammy/types';
+import type { MediaType, MessageMap, TicketStatus, User } from '../generated/prisma/client.js';
+
+/**
+ * Ответ сотрудника посетителю, не привязанный к месту, откуда сотрудник ответил.
+ * Сейчас ответ приходит из темы Telegram; ответ из админки придёт без исходного
+ * сообщения темы и без номера в теме, поэтому всё телеграмное здесь необязательно.
+ */
+export interface SupportReply {
+  /** Текст или подпись к вложению, как их увидит посетитель; пустая строка — ни того ни другого */
+  text: string;
+  /** Вложение: file_id Telegram, по нему файл отдаёт /api/media/:fileId */
+  mediaFileId?: string | undefined;
+  mediaType?: MediaType | undefined;
+  /** Длительность голосового сообщения, секунды */
+  mediaDuration?: number | undefined;
+  /**
+   * Запись истории сообщения, на которое отвечает сотрудник.
+   * Каждый канал берёт из неё свой номер: личка — dmMessageId, виджет — id.
+   */
+  replyTo?: MessageMap | undefined;
+  /**
+   * Исходное сообщение темы: личка повторяет его точь-в-точь (контакт, стикер, геопозиция).
+   * Нет — канал отправляет по полям выше.
+   */
+  topicMessage?: Message | undefined;
+}
+
+/**
+ * Канал, через который посетитель пишет и получает ответы: личка Telegram, виджет на сайте.
+ * Функции названы по событиям. Необязательную функцию канал не задаёт, если событию
+ * у него нечего показать; вызывающий тогда канал пропускает.
+ * Отказ доставки — исключение; посетитель не на связи отказом не считается.
+ */
+export interface VisitorChannel {
+  /**
+   * Доставить ответ сотрудника. Запись истории уже создана ядром, канал в базу не пишет.
+   * Возвращает номер отправленного сообщения в канале (личка — номер в личке, ядро
+   * дописывает его в запись) или null, если своего номера у канала нет.
+   */
+  deliverReply(visitor: User, reply: SupportReply, record: MessageMap): Promise<number | null>;
+  /** Исправить ранее доставленный ответ; record — его запись истории */
+  editReply?(visitor: User, reply: SupportReply, record: MessageMap): Promise<void>;
+  notifyStatusChanged?(visitor: User, status: TicketStatus): Promise<void>;
+  notifyAutoclosed?(visitor: User): Promise<void>;
+  /** К обращению привязан аккаунт Telegram; accountName — @username или имя */
+  notifyChannelLinked?(visitor: User, accountName: string): Promise<void>;
+}

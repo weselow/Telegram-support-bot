@@ -1,0 +1,186 @@
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import type { MessageMap, User } from '../../generated/prisma/client.js';
+import type { SupportReply } from '../types.js';
+import { webVisitor } from '../web-visitor.js';
+
+vi.mock('../../http/ws/connection-manager.js', () => ({
+  sendToUser: vi.fn(),
+}));
+
+vi.mock('../../utils/logger.js', () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
+const VISITOR: User = {
+  id: 'user-1',
+  tgUserId: null,
+  tgUsername: null,
+  tgFirstName: null,
+  webSessionId: 'session-1',
+  topicId: 342,
+  cardMessageId: null,
+  status: 'IN_PROGRESS',
+  phone: null,
+  sourceUrl: null,
+  sourceCity: null,
+  sourceIp: null,
+  createdAt: new Date('2026-12-01T10:00:00Z'),
+  updatedAt: new Date('2026-12-01T10:00:00Z'),
+};
+
+function buildRecord(overrides: Partial<MessageMap>): MessageMap {
+  return {
+    id: 'msg-1',
+    userId: 'user-1',
+    dmMessageId: null,
+    topicMessageId: 77,
+    direction: 'SUPPORT_TO_USER',
+    channel: 'TELEGRAM',
+    text: 'Здравствуйте',
+    mediaFileId: null,
+    mediaType: null,
+    mediaDuration: null,
+    createdAt: new Date('2026-12-10T08:30:00Z'),
+    ...overrides,
+  };
+}
+
+describe('web-visitor', () => {
+  let sendToUser: Mock;
+  let warn: Mock;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const connections = await import('../../http/ws/connection-manager.js');
+    sendToUser = connections.sendToUser as Mock;
+    sendToUser.mockReturnValue(true);
+    const { logger } = await import('../../utils/logger.js');
+    warn = logger.warn as Mock;
+  });
+
+  describe('deliverReply', () => {
+    it('should send the reply text with id and time taken from the record', async () => {
+      const reply: SupportReply = { text: 'Здравствуйте' };
+
+      const result = await webVisitor.deliverReply(VISITOR, reply, buildRecord({}));
+
+      expect(result).toBeNull();
+      expect(sendToUser).toHaveBeenCalledWith('user-1', 'message', {
+        id: 'msg-1',
+        text: 'Здравствуйте',
+        from: 'support',
+        channel: 'telegram',
+        timestamp: '2026-12-10T08:30:00.000Z',
+      });
+    });
+
+    it('should take the text from the reply, not the placeholder stored in the record', async () => {
+      const reply: SupportReply = { text: '', mediaFileId: 'photo-1', mediaType: 'IMAGE' };
+      const record = buildRecord({
+        text: '[Изображение]',
+        mediaFileId: 'photo-1',
+        mediaType: 'IMAGE',
+      });
+
+      await webVisitor.deliverReply(VISITOR, reply, record);
+
+      expect(sendToUser).toHaveBeenCalledWith('user-1', 'message', {
+        id: 'msg-1',
+        text: '',
+        from: 'support',
+        channel: 'telegram',
+        timestamp: '2026-12-10T08:30:00.000Z',
+        imageUrl: '/api/media/photo-1',
+      });
+    });
+
+    it('should send a voice reply as a player link with its duration', async () => {
+      const reply: SupportReply = {
+        text: '',
+        mediaFileId: 'voice-1',
+        mediaType: 'VOICE',
+        mediaDuration: 12,
+      };
+
+      await webVisitor.deliverReply(VISITOR, reply, buildRecord({}));
+
+      expect(sendToUser).toHaveBeenCalledWith(
+        'user-1',
+        'message',
+        expect.objectContaining({ voiceUrl: '/api/media/voice-1', voiceDuration: 12 })
+      );
+    });
+
+    it('should send a document with a caption as a file link', async () => {
+      const reply: SupportReply = {
+        text: 'Договор',
+        mediaFileId: 'doc-1',
+        mediaType: 'DOCUMENT',
+      };
+
+      await webVisitor.deliverReply(VISITOR, reply, buildRecord({}));
+
+      expect(sendToUser).toHaveBeenCalledWith(
+        'user-1',
+        'message',
+        expect.objectContaining({ text: 'Договор', fileUrl: '/api/media/doc-1' })
+      );
+    });
+
+    it('should send nothing when the reply has neither text nor attachment', async () => {
+      const result = await webVisitor.deliverReply(VISITOR, { text: '' }, buildRecord({}));
+
+      expect(result).toBeNull();
+      expect(sendToUser).not.toHaveBeenCalled();
+    });
+
+    it('should not fail when the visitor is offline', async () => {
+      sendToUser.mockReturnValue(false);
+
+      const result = await webVisitor.deliverReply(VISITOR, { text: 'Ответ' }, buildRecord({}));
+
+      expect(result).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('notifyStatusChanged', () => {
+    it('should send the new status to the widget', async () => {
+      await webVisitor.notifyStatusChanged?.(VISITOR, 'CLOSED');
+
+      expect(sendToUser).toHaveBeenCalledWith('user-1', 'status', { status: 'CLOSED' });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('should warn when the visitor is offline', async () => {
+      sendToUser.mockReturnValue(false);
+
+      await webVisitor.notifyStatusChanged?.(VISITOR, 'IN_PROGRESS');
+
+      expect(warn).toHaveBeenCalledWith(
+        { userId: 'user-1', webSessionId: 'session-1' },
+        'Failed to send status update to web client'
+      );
+    });
+  });
+
+  describe('notifyChannelLinked', () => {
+    it('should tell the widget which Telegram account was linked', async () => {
+      await webVisitor.notifyChannelLinked?.(VISITOR, '@ivan');
+
+      expect(sendToUser).toHaveBeenCalledWith('user-1', 'channel_linked', { telegram: '@ivan' });
+    });
+  });
+
+  describe('optional events', () => {
+    it('should leave reply editing and autoclose notice to other channels', () => {
+      expect(webVisitor.editReply).toBeUndefined();
+      expect(webVisitor.notifyAutoclosed).toBeUndefined();
+    });
+  });
+});
