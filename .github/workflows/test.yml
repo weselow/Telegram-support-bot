@@ -2,9 +2,9 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, saas]
   pull_request:
-    branches: [main]
+    branches: [main, saas]
   workflow_call: # Позволяет вызывать из других workflows (deploy.yml)
 
 concurrency:
