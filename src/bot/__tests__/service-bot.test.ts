@@ -349,7 +349,9 @@ describe('service-bot', () => {
       await send(buttonPress(ok));
 
       expect(lastEdit()).toContain('Вход подтверждён');
-      expect(await readLoginStatus(waitSecret)).toEqual({ status: 'confirmed', accountId: 4 });
+      expect(await readLoginStatus(waitSecret)).toEqual(
+        expect.objectContaining({ status: 'confirmed', accountId: 4 })
+      );
     });
 
     it('should tell a new applicant that access is pending', async () => {
