@@ -11,6 +11,7 @@ import type {
 } from '../types/messages'
 import { errorLogger } from '../utils/error-logger'
 import { withWidgetKey } from '../utils/widget-key'
+import { isServerWidgetSettings, type ServerWidgetSettings } from '../utils/server-settings'
 
 /** Error code of the server for a project key it does not know */
 const WIDGET_KEY_UNKNOWN = 'WIDGET_KEY_UNKNOWN'
@@ -62,6 +63,9 @@ async function readErrorCode(response: Response): Promise<string | undefined> {
  * chat button anyway: only a definite "unknown key" answer may keep it hidden.
  */
 export const PRESENCE_TIMEOUT_MS = 3000
+
+/** How long the widget waits for its look from the server before it starts with the page config */
+export const SETTINGS_TIMEOUT_MS = 3000
 
 export class HttpClient {
   private isReinitializing = false
@@ -191,6 +195,37 @@ export class HttpClient {
       clearTimeout(timer)
     }
     return 'failed'
+  }
+
+  /**
+   * Widget look from the project settings. A simple GET without Content-Type and
+   * cookies: no CORS preflight. Never throws: null — the widget starts with the
+   * page config alone (old server, network, refused origin, unknown key).
+   */
+  async getWidgetSettings(): Promise<ServerWidgetSettings | null> {
+    const endpoint = '/api/chat/widget-settings'
+    const controller = new AbortController()
+    const timer = setTimeout(() => { controller.abort() }, SETTINGS_TIMEOUT_MS)
+    try {
+      const response = await fetch(this.url(endpoint), { signal: controller.signal })
+      // 404: an old server without the address or an unknown key, which presence reports
+      if (!response.ok) {
+        if (response.status !== 404) {
+          errorLogger.logWarning('Widget settings refused', { endpoint, status: response.status })
+        }
+        return null
+      }
+      const body = (await response.json()) as { data?: unknown } | null
+      return isServerWidgetSettings(body?.data) ? body.data : null
+    } catch (error) {
+      errorLogger.logWarning('Widget settings failed', {
+        endpoint,
+        reason: controller.signal.aborted ? 'timeout' : (error as Error).message
+      })
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /**

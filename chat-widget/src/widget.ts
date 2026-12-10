@@ -23,6 +23,8 @@ import {
 } from './ui'
 import { errorLogger } from './utils/error-logger'
 import { withWidgetKey } from './utils/widget-key'
+import { mergeServerSettings, type ServerWidgetSettings } from './utils/server-settings'
+import { applyBrandColor } from './utils/brand-color'
 
 /**
  * Widget version, taken from chat-widget/package.json at build time.
@@ -37,6 +39,8 @@ export const WIDGET_KEY_UNKNOWN_MESSAGE =
   'so the chat button is not shown. Copy the embed code from the project settings again.'
 
 export class ChatWidget {
+  /** What the page set explicitly: it wins over the settings from the server */
+  private readonly pageConfig: PartialWidgetConfig
   private config: WidgetConfig
   private state: StateManager
   private httpClient: HttpClient
@@ -75,6 +79,7 @@ export class ChatWidget {
   constructor(config: PartialWidgetConfig = {}) {
     // Throws when the server addresses could not be determined
     this.config = resolveConfig(config)
+    this.pageConfig = config
 
     // Determine variant
     this.currentVariant = resolveVariant(
@@ -117,15 +122,20 @@ export class ChatWidget {
     await domReady()
 
     try {
-      // Load base CSS and send the presence signal, which also checks the project key
-      const [, presence] = await Promise.all([
+      // Load base CSS, the look from the project settings and send the presence
+      // signal, which also checks the project key
+      const [, presence, serverSettings] = await Promise.all([
         loadCSS(`${this.config.baseUrl}/base.css`),
-        this.httpClient.reportPresence()
+        this.httpClient.reportPresence(),
+        this.httpClient.getWidgetSettings()
       ])
       if (presence === 'key-unknown') {
         this.keyRejected = true
         console.warn(WIDGET_KEY_UNKNOWN_MESSAGE)
         return
+      }
+      if (serverSettings) {
+        this.applyServerSettings(serverSettings)
       }
 
       // Create UI components
@@ -139,8 +149,10 @@ export class ChatWidget {
       this.initialized = true
       this.state.emit('widget:ready', undefined)
 
-      // Fetch bot info (non-blocking)
-      this.fetchBotInfo()
+      // Name and picture came with the settings; an old server has only bot info
+      if (!serverSettings) {
+        this.fetchBotInfo()
+      }
 
       // Auto-open if configured
       if (this.config.autoOpen) {
@@ -509,7 +521,7 @@ export class ChatWidget {
 
             // Show browser notification if tab is hidden and notifications enabled
             if (isTabHidden && this.config.notifications) {
-              showNotification('DellShop Поддержка', resolvedMessage.text, {
+              showNotification(this.botInfo?.name ?? 'DellShop Поддержка', resolvedMessage.text, {
                 onClick: () => this.open()
               })
             }
@@ -614,12 +626,49 @@ export class ChatWidget {
     }
   }
 
+  /**
+   * Settings from the server under the explicit page config. Called before the
+   * UI is created, so the button and the window appear in the right look at once.
+   */
+  private applyServerSettings(settings: ServerWidgetSettings): void {
+    this.config = resolveConfig(mergeServerSettings(this.pageConfig, settings))
+    this.currentVariant = resolveVariant(
+      this.config.variant,
+      this.config.responsive,
+      window.innerWidth
+    )
+    if (this.config.variant === 'auto' && !this.resizeHandler) {
+      this.setupResizeHandler()
+    }
+    this.botInfo = {
+      name: settings.operatorName,
+      avatarUrl: settings.avatarUrl ? this.absoluteServerUrl(settings.avatarUrl) : null
+    }
+  }
+
+  /** An address relative to the server (starts with /) made absolute by apiUrl */
+  private absoluteServerUrl(url: string): string {
+    return url.startsWith('/') ? this.config.apiUrl.replace(/\/$/, '') + url : url
+  }
+
   private createButton(): void {
     this.button = new ChatButton({
       position: this.config.position === 'left' ? 'bottom-left' : 'bottom-right',
       onClick: () => {
         this.open().catch(err => console.error('[ChatWidget] open() error:', err))
       }
+    })
+    applyBrandColor(this.button.getElement(), this.config.theme.brandColor)
+  }
+
+  /** The greeting as the first support message, while the chat has no history */
+  private showGreeting(): void {
+    if (!this.config.greeting) return
+    this.messages?.addMessage({
+      id: 'greeting',
+      text: this.config.greeting,
+      from: 'support',
+      timestamp: new Date().toISOString()
     })
   }
 
@@ -633,6 +682,7 @@ export class ChatWidget {
     })
 
     const containerEl = this.container.getContainer()
+    applyBrandColor(this.container.getWrapper(), this.config.theme.brandColor)
 
     // Create header
     this.header = new ChatHeader({
@@ -647,12 +697,16 @@ export class ChatWidget {
       variant: this.currentVariant
     })
     containerEl.appendChild(this.header.getElement())
+    if (this.botInfo && !this.botInfo.avatarUrl) {
+      this.header.setInitial(this.botInfo.name)
+    }
 
     // Create messages list
     this.messages = new MessagesList({
       onScrollTop: () => this.loadMoreHistory()
     })
     containerEl.appendChild(this.messages.getElement())
+    this.showGreeting()
 
     // Create status bar
     this.statusBar = new StatusBar(containerEl, {
@@ -829,15 +883,10 @@ export class ChatWidget {
   private async fetchBotInfo(): Promise<void> {
     try {
       const response = await this.httpClient.getBotInfo()
-      // Resolve relative avatar URL to absolute
-      let avatarUrl = response.data.avatarUrl
-      if (avatarUrl?.startsWith('/')) {
-        const baseUrl = this.config.apiUrl.replace(/\/$/, '')
-        avatarUrl = baseUrl + avatarUrl
-      }
+      const { avatarUrl } = response.data
       this.botInfo = {
         name: response.data.name,
-        avatarUrl
+        avatarUrl: avatarUrl ? this.absoluteServerUrl(avatarUrl) : null
       }
       // Update header if already created
       if (this.header) {
