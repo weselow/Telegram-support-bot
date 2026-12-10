@@ -28,7 +28,7 @@ function splitTelegramIds(value: string): string[] {
     .filter((part) => part.length > 0);
 }
 
-export const envSchema = z.object({
+const envFields = z.object({
   BOT_TOKEN: z.string().min(1, 'BOT_TOKEN is required'),
   BOT_USERNAME: z.string().min(1, 'BOT_USERNAME is required'),
   SUPPORT_GROUP_ID: z.string().min(1, 'SUPPORT_GROUP_ID is required'),
@@ -56,6 +56,12 @@ export const envSchema = z.object({
   // Website integration
   HTTP_PORT: z.string().default('3000'),
   SUPPORT_DOMAIN: z.string().optional(),
+
+  // Как приходят обновления ботов. webhook — Telegram сам присылает их на
+  // https://SUPPORT_DOMAIN/telegram/webhook/<номер связки>, поэтому без
+  // SUPPORT_DOMAIN запуск останавливается. polling — приложение само опрашивает
+  // Telegram: только для локальной разработки и только с одним ботом в базе.
+  BOT_UPDATES_MODE: z.enum(['webhook', 'polling']).default('webhook'),
   // Домены сайтов, на которых стоит виджет, через запятую (кроме SUPPORT_DOMAIN)
   ALLOWED_ORIGINS: z.string().optional(),
   DADATA_API_KEY: z.string().optional(),
@@ -82,6 +88,16 @@ export const envSchema = z.object({
       return ids.length > 0 && ids.every((id) => TELEGRAM_ID_PATTERN.test(id));
     }, 'SERVICE_OWNER_TG_IDS must be a comma separated list of Telegram user ids')
     .transform((value) => splitTelegramIds(value).map((id) => BigInt(id))),
+});
+
+export const envSchema = envFields.superRefine((value, ctx) => {
+  if (value.BOT_UPDATES_MODE === 'webhook' && !value.SUPPORT_DOMAIN) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SUPPORT_DOMAIN'],
+      message: 'SUPPORT_DOMAIN is required when BOT_UPDATES_MODE is webhook',
+    });
+  }
 });
 
 const parsed = envSchema.safeParse(process.env);

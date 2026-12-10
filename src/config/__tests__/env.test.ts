@@ -12,6 +12,7 @@ const BASE_ENV = {
   SERVICE_BOT_TOKEN: '456:def',
   SERVICE_BOT_USERNAME: 'service_bot',
   SERVICE_OWNER_TG_IDS: '111111111',
+  SUPPORT_DOMAIN: 'support.example.com',
 };
 
 function issuePaths(input: Record<string, string | undefined>): string[] {
@@ -44,6 +45,27 @@ describe('env', () => {
       expect(issuePaths({ ...BASE_ENV, TOKEN_ENCRYPTION_KEY: key })).toEqual([
         'TOKEN_ENCRYPTION_KEY',
       ]);
+    });
+
+    it('should receive bot updates by webhook unless told otherwise', () => {
+      expect(envSchema.parse(BASE_ENV).BOT_UPDATES_MODE).toBe('webhook');
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['empty', ''],
+    ])('should require SUPPORT_DOMAIN for webhook mode when it is %s', (_name, domain) => {
+      expect(issuePaths({ ...BASE_ENV, SUPPORT_DOMAIN: domain })).toEqual(['SUPPORT_DOMAIN']);
+    });
+
+    it('should accept polling mode without SUPPORT_DOMAIN', () => {
+      expect(
+        issuePaths({ ...BASE_ENV, BOT_UPDATES_MODE: 'polling', SUPPORT_DOMAIN: undefined })
+      ).toEqual([]);
+    });
+
+    it('should reject an unknown BOT_UPDATES_MODE', () => {
+      expect(issuePaths({ ...BASE_ENV, BOT_UPDATES_MODE: 'both' })).toEqual(['BOT_UPDATES_MODE']);
     });
 
     it('should parse SERVICE_OWNER_TG_IDS into a list of bigint', () => {

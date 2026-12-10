@@ -19,6 +19,7 @@ const createMockScope = (): MockScope => ({
 // Mock Sentry module
 vi.mock('@sentry/node', () => ({
   init: vi.fn(),
+  httpIntegration: vi.fn((options: unknown) => ({ name: 'Http', options })),
   withScope: vi.fn((callback: (scope: MockScope) => void) => {
     scopeCallbacks.push(callback);
     callback(createMockScope());
@@ -44,7 +45,18 @@ import { captureError, setUserContext, addBreadcrumb, captureMessage } from '../
 
 const mockSentry = vi.mocked(Sentry);
 
+/** Настройки, с которыми sentry.ts вызвал Sentry.init при загрузке (до очистки заглушек) */
+const initOptions = mockSentry.init.mock.calls[0]?.[0];
+
+const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
+
 describe('Sentry Configuration', () => {
+  it('should turn off collecting the body of incoming requests', () => {
+    expect(initOptions?.integrations).toEqual([
+      { name: 'Http', options: { maxIncomingRequestBodySize: 'none' } },
+    ]);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     scopeCallbacks = [];
@@ -116,6 +128,49 @@ describe('Sentry Configuration', () => {
 
       // Should not throw - graceful degradation
       expect(() => captureError(error, { test: 'data' })).not.toThrow();
+    });
+  });
+
+  describe('beforeSend', () => {
+    it('should strip bot tokens from the message, exception, breadcrumbs and extra', () => {
+      const event = {
+        message: `request to https://api.telegram.org/bot${TOKEN}/getMe failed`,
+        exception: {
+          values: [
+            {
+              type: 'HttpError',
+              value: `request to https://api.telegram.org/bot${TOKEN}/getMe failed`,
+            },
+          ],
+        },
+        breadcrumbs: [
+          { category: 'http', data: { url: `https://api.telegram.org/bot${TOKEN}/sendMessage` } },
+        ],
+        extra: { phone: '+79991234567', action: 'startProjectBot', note: `token ${TOKEN}` },
+      };
+
+      const sent = initOptions?.beforeSend?.(event as never, {});
+
+      const text = JSON.stringify(sent);
+      expect(text).not.toContain(TOKEN);
+      expect(text).not.toContain('+79991234567');
+      expect(text).toContain('startProjectBot');
+      expect(text).toContain('bot[redacted]/getMe');
+    });
+  });
+
+  describe('beforeBreadcrumb', () => {
+    it('should strip bot tokens from an outgoing request breadcrumb', () => {
+      const breadcrumb = {
+        category: 'http',
+        message: `POST https://api.telegram.org/bot${TOKEN}/sendMessage`,
+        data: { url: `https://api.telegram.org/bot${TOKEN}/sendMessage`, status_code: 200 },
+      };
+
+      const kept = initOptions?.beforeBreadcrumb?.(breadcrumb, {});
+
+      expect(JSON.stringify(kept)).not.toContain(TOKEN);
+      expect(kept?.data?.status_code).toBe(200);
     });
   });
 

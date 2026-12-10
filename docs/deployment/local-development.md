@@ -19,7 +19,11 @@ cp .env.example .env
 ```env
 BOT_TOKEN=ваш_токен_от_botfather
 SUPPORT_GROUP_ID=-100xxxxxxxxxx
+# Локально Telegram не достучится до webhook — бот опрашивает его сам
+BOT_UPDATES_MODE=polling
 ```
+
+Бота приложение берёт из базы, а не из `BOT_TOKEN`: после первого запуска (когда миграции создадут таблицы) перенесите бота из `.env` в проект №1 командой `pnpm run build && pnpm run migrate:env-to-project`. В режиме `polling` в базе должна быть ровно одна связка с ботом — иначе запуск остановится. Опрос снимает webhook этого бота, поэтому не берите для разработки токен боевого бота.
 
 См. [telegram-setup.md](./telegram-setup.md) для получения этих значений.
 

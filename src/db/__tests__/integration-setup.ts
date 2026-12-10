@@ -18,3 +18,5 @@ process.env.TOKEN_ENCRYPTION_KEY = 'aW50ZWdyYXRpb24tdGVzdC1rZXktMzItYnl0ZXMtLS0=
 process.env.SERVICE_BOT_TOKEN = '987654321:integration-test-service-token';
 process.env.SERVICE_BOT_USERNAME = 'test_service_bot';
 process.env.SERVICE_OWNER_TG_IDS = '111111111';
+// Тесты обновлений от Telegram не принимают; webhook потребовал бы SUPPORT_DOMAIN
+process.env.BOT_UPDATES_MODE = 'polling';

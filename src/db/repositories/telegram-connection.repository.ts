@@ -123,6 +123,18 @@ export const telegramConnectionRepository = {
   },
 
   /**
+   * Связки, бота которых запускают при старте: все, кроме тех, где токен
+   * отозван. Потерявший группу бот запускается — через него группу привязывают
+   * заново.
+   */
+  async findStartable(): Promise<TelegramConnection[]> {
+    return prisma.telegramConnection.findMany({
+      where: { status: { not: 'TOKEN_REVOKED' } },
+      orderBy: { projectId: 'asc' },
+    });
+  },
+
+  /**
    * Открытый токен бота проекта; null — у проекта нет связки. Неверный ключ
    * или испорченная запись — исключение: молча вернуть пустоту значило бы
    * выдать «бота нет» вместо поломки, которую надо чинить.

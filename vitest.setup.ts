@@ -30,3 +30,6 @@ process.env.TOKEN_ENCRYPTION_KEY ??= 'dW5pdC10ZXN0LWtleS11bml0LXRlc3Qta2V5LTMyYn
 process.env.SERVICE_BOT_TOKEN ??= '987654321:unit-test-service-token';
 process.env.SERVICE_BOT_USERNAME ??= 'unit_test_service_bot';
 process.env.SERVICE_OWNER_TG_IDS ??= '111111111';
+// Тесты обновлений от Telegram не принимают; режим webhook потребовал бы ещё
+// и SUPPORT_DOMAIN, а он меняет проверку источников в тестах CORS
+process.env.BOT_UPDATES_MODE ??= 'polling';
