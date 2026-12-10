@@ -40,6 +40,58 @@ function redactTraceHeader(event: Sentry.Event): void {
   }
 }
 
+/**
+ * Заголовки, значение которых — секрет: секрет webhook бота (с ним можно
+ * подделывать обновления), cookie сессии виджета, ключи доступа. SDK кладёт
+ * заголовки входящего запроса в request события и в data span
+ * (http.request.header.<имя через _>); очередь обновлений наследует область
+ * запроса, поэтому они попадают и в события её обработки.
+ */
+const SECRET_HEADERS = new Set([
+  'x-telegram-bot-api-secret-token',
+  'authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+]);
+
+/** Заголовок в data span: http.request.header.x_api_key, http.response.header.set_cookie */
+const HEADER_ATTRIBUTE = /^http\.(?:request|response)\.header\.(.+)$/;
+
+function isSecretHeader(name: string): boolean {
+  return SECRET_HEADERS.has(name.toLowerCase().replace(/_/g, '-'));
+}
+
+function dropKeys(record: Record<string, unknown> | undefined, isSecret: (key: string) => boolean) {
+  for (const key of Object.keys(record ?? {})) {
+    if (isSecret(key)) {
+      delete record?.[key];
+    }
+  }
+}
+
+function isSecretHeaderAttribute(key: string): boolean {
+  const name = HEADER_ATTRIBUTE.exec(key)?.[1];
+  return name !== undefined && isSecretHeader(name);
+}
+
+/** data span или контекста трассировки — без заголовков-секретов */
+function dropSecretHeaderAttributes<T extends { data?: Record<string, unknown> }>(span: T): T {
+  dropKeys(span.data, isSecretHeaderAttribute);
+  return span;
+}
+
+function dropSecretHeaders(event: Sentry.Event): void {
+  if (event.request) {
+    delete event.request.cookies;
+    dropKeys(event.request.headers, isSecretHeader);
+  }
+  if (event.contexts?.trace) {
+    dropSecretHeaderAttributes(event.contexts.trace);
+  }
+  event.spans?.forEach(dropSecretHeaderAttributes);
+}
+
 function redactEvent<T extends Sentry.Event>(event: T): T {
   for (const part of EVENT_PARTS_WITH_TEXT) {
     if (event[part] !== undefined) {
@@ -47,6 +99,7 @@ function redactEvent<T extends Sentry.Event>(event: T): T {
     }
   }
   redactTraceHeader(event);
+  dropSecretHeaders(event);
   return event;
 }
 
@@ -69,7 +122,7 @@ if (env.SENTRY_DSN) {
       },
       // Вторая линия: каждый span трассировки — до того, как попадёт в transaction
       beforeSendSpan(span) {
-        return redactSecrets(span);
+        return dropSecretHeaderAttributes(redactSecrets(span));
       },
       beforeBreadcrumb(breadcrumb) {
         return redactSecrets(breadcrumb);

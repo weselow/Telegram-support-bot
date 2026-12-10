@@ -8,23 +8,31 @@
 
 const REDACTED = '[redacted]';
 
-/** Токен в адресе Bot API: /bot<номер бота>:<что угодно до конца части адреса> */
-const BOT_URL_TOKEN = /\/bot\d+:[^/\s?#"']+/g;
+/**
+ * Токен в адресе Bot API: /bot<номер бота>:<что угодно до конца части адреса>.
+ * Адрес бывает закодирован: косая — %2F, двоеточие — %3A; в токене знака «%»
+ * не бывает, на нём часть адреса и кончается.
+ */
+const BOT_URL_TOKEN = /(\/|%2[Ff])bot\d+(?::|%3[Aa])[^/\s?#"'%]+/g;
 
 /**
  * Токен сам по себе: <номер бота, от 5 цифр>:<ровно 35 знаков>. Границы с обеих
  * сторон — чтобы не задеть похожее: sha256:<hex>, <число>:<uuid>, v1:<строка>.
+ * Слева разрешено «bot» — токен, приклеенный к нему без косой.
  */
-const BARE_TOKEN = /(?<![A-Za-z0-9])\d{5,}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g;
+const BARE_TOKEN = /(?:(?<![A-Za-z0-9])|(?<=bot))\d{5,}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g;
 
-/** Поля, значение которых не пишется никогда (у Api grammy токен лежит в поле token) */
-const SECRET_KEYS = new Set(['token']);
+/**
+ * Поля, значение которых не пишется никогда: у Api grammy токен лежит в поле
+ * token, секрет webhook связки — в webhookSecret и под похожими именами.
+ */
+const SECRET_KEYS = new Set(['token', 'secret', 'secretToken', 'webhookSecret', 'secret_token']);
 
 /** Глубже не идём: в журнал и Sentry такая вложенность не нужна */
 const MAX_DEPTH = 8;
 
 export function redactBotTokens(text: string): string {
-  return text.replace(BOT_URL_TOKEN, `/bot${REDACTED}`).replace(BARE_TOKEN, REDACTED);
+  return text.replace(BOT_URL_TOKEN, `$1bot${REDACTED}`).replace(BARE_TOKEN, REDACTED);
 }
 
 function redactEntries(

@@ -38,6 +38,30 @@ describe('redact', () => {
       expect(redactBotTokens(`"${TOKEN}"`)).toBe('"[redacted]"');
     });
 
+    it('should hide a token glued to "bot" without a slash', () => {
+      expect(redactBotTokens(`url bot${TOKEN} failed`)).toBe('url bot[redacted] failed');
+    });
+
+    it.each([
+      [
+        'an encoded slash',
+        `https%3A%2F%2Fapi.telegram.org%2Fbot${TOKEN}%2FgetMe`,
+        'https%3A%2F%2Fapi.telegram.org%2Fbot[redacted]%2FgetMe',
+      ],
+      [
+        'a lowercase encoded slash',
+        `api.telegram.org%2fbot${TOKEN}%2fgetMe`,
+        'api.telegram.org%2fbot[redacted]%2fgetMe',
+      ],
+      [
+        'an encoded colon',
+        `https://api.telegram.org/bot${TOKEN.replace(':', '%3A')}/getMe`,
+        'https://api.telegram.org/bot[redacted]/getMe',
+      ],
+    ])('should hide the token in an address with %s', (_name, text, expected) => {
+      expect(redactBotTokens(text)).toBe(expected);
+    });
+
     it.each([
       ['a sha256 digest', `sha256:${'e3b0c44298fc1c149afbf4c8996fb924'.repeat(2)}`],
       ['a number and a uuid', 'ticket 7:550e8400-e29b-41d4-a716-446655440000'],
@@ -71,6 +95,16 @@ describe('redact', () => {
       expect(inspect(serialized, { depth: 20 })).not.toContain(TOKEN);
       expect(JSON.stringify(serialized)).toContain('bot[redacted]/getMe');
     });
+
+    it.each(['secret', 'secretToken', 'webhookSecret', 'secret_token'])(
+      'should hide the value of a field named %s',
+      (key) => {
+        const text = JSON.stringify(redactSecrets({ connection: { [key]: 'wh-secret-value' } }));
+
+        expect(text).not.toContain('wh-secret-value');
+        expect(text).toContain(`"${key}":"[redacted]"`);
+      }
+    );
 
     it('should clean the cause, the stack and fields named token', () => {
       const cause = new Error(`call with ${TOKEN} failed`);
