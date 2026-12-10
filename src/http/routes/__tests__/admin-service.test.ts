@@ -22,6 +22,8 @@ vi.mock('../../../utils/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
+// Удаление проекта (маршруты проектов) останавливает бота проекта в реестре
+vi.mock('../../../bot/bot-registry.js', () => ({ stopProjectBot: vi.fn() }));
 vi.mock('../../../db/repositories/account.repository.js', () => {
   const normalize = (name: string) => name.trim().replace(/^@/, '').toLowerCase();
   const all = () => [...store.accounts.values()];
