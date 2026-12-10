@@ -1,145 +1,182 @@
 /**
- * Service for getting bot information (name, avatar)
- * Caches bot info and avatar binary to avoid repeated API calls
+ * Сведения о боте проекта для виджета: имя, username и аватар. Бот берётся из
+ * реестра ботов по проекту; сведения и аватар кэшируются на час отдельно для
+ * каждого проекта.
+ *
+ * Аватар проксируется: файл скачивается по адресу, в котором стоит токен бота,
+ * поэтому адрес не уходит наружу и не пишется в журнал.
  */
 
-import { bot } from '../bot/bot.js'
-import { logger } from '../utils/logger.js'
+import type { Bot } from 'grammy';
+import { getProjectBot } from '../bot/bot-registry.js';
+import type { BotContext } from '../bot/context.js';
+import { logger } from '../utils/logger.js';
 
 export interface BotInfo {
-  name: string
-  username: string
-  avatarUrl: string
+  name: string;
+  username: string;
+  avatarUrl: string;
 }
 
 export interface BotAvatar {
-  data: Buffer
-  contentType: string
+  data: Buffer;
+  contentType: string;
 }
 
-// In-memory cache for bot info (rarely changes)
-let cachedBotInfo: BotInfo | null = null
-let cacheTimestamp = 0
-const CACHE_TTL_MS = 60 * 60 * 1000 // 1 hour
+interface CacheEntry<T> {
+  value: T;
+  cachedAt: number;
+}
 
-// In-memory cache for avatar binary
-let cachedAvatar: BotAvatar | null = null
-let avatarCacheTimestamp = 0
+const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+/** Адрес аватара для виджета — наш прокси, а не адрес файла Telegram */
+const AVATAR_PROXY_URL = '/api/chat/bot-avatar';
+
+const FALLBACK_BOT_INFO: BotInfo = {
+  name: 'Поддержка',
+  username: '',
+  avatarUrl: AVATAR_PROXY_URL,
+};
 
 // SVG placeholder for bot without avatar (neutral person silhouette)
 const PLACEHOLDER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
   <circle cx="20" cy="20" r="20" fill="#9CA3AF"/>
   <circle cx="20" cy="15" r="7" fill="#E5E7EB"/>
   <ellipse cx="20" cy="35" rx="12" ry="10" fill="#E5E7EB"/>
-</svg>`
+</svg>`;
 
 const PLACEHOLDER_AVATAR: BotAvatar = {
   data: Buffer.from(PLACEHOLDER_SVG),
   contentType: 'image/svg+xml',
+};
+
+const infoCache = new Map<number, CacheEntry<BotInfo>>();
+const avatarCache = new Map<number, CacheEntry<BotAvatar>>();
+
+function freshValue<T>(cache: Map<number, CacheEntry<T>>, projectId: number): T | null {
+  const entry = cache.get(projectId);
+  if (!entry || Date.now() - entry.cachedAt >= CACHE_TTL_MS) {
+    return null;
+  }
+  return entry.value;
 }
 
 /**
- * Get bot information with caching
- * Avatar URL always points to our proxy endpoint
+ * Сведения о боте проекта с кэшем. Бот не запущен или Telegram не ответил —
+ * прежние сведения из кэша, если были, иначе запасные.
  */
-export async function getBotInfo(): Promise<BotInfo> {
-  const now = Date.now()
+export async function getBotInfo(projectId: number): Promise<BotInfo> {
+  const cached = freshValue(infoCache, projectId);
+  if (cached) {
+    return cached;
+  }
 
-  // Return cached info if still valid
-  if (cachedBotInfo && now - cacheTimestamp < CACHE_TTL_MS) {
-    return cachedBotInfo
+  const fallback = infoCache.get(projectId)?.value ?? FALLBACK_BOT_INFO;
+  const bot = getProjectBot(projectId);
+  if (!bot) {
+    logger.warn({ projectId }, 'Project bot is not running, bot info fallback used');
+    return fallback;
   }
 
   try {
-    const me = await bot.api.getMe()
-
-    cachedBotInfo = {
+    const me = await bot.api.getMe();
+    const info: BotInfo = {
       name: me.first_name + (me.last_name ? ` ${me.last_name}` : ''),
       username: me.username,
-      avatarUrl: '/api/chat/bot-avatar',
-    }
-    cacheTimestamp = now
+      avatarUrl: AVATAR_PROXY_URL,
+    };
+    infoCache.set(projectId, { value: info, cachedAt: Date.now() });
 
-    logger.debug({ botInfo: cachedBotInfo }, 'Bot info cached')
-    return cachedBotInfo
+    logger.debug({ projectId, botInfo: info }, 'Bot info cached');
+    return info;
   } catch (error) {
-    logger.error({ error }, 'Failed to get bot info')
-
-    // Return fallback if cache exists but expired
-    if (cachedBotInfo) {
-      return cachedBotInfo
-    }
-
-    // Return default fallback
-    return {
-      name: 'Поддержка',
-      username: '',
-      avatarUrl: '/api/chat/bot-avatar',
-    }
+    logger.error({ projectId, error }, 'Failed to get bot info');
+    return fallback;
   }
 }
 
 /**
- * Get bot avatar binary with caching
- * Returns placeholder SVG if bot has no avatar or on error
+ * Скачать файл аватара. Ошибка сети не пишется в журнал целиком: в ней может
+ * оказаться адрес с токеном бота.
  */
-export async function getBotAvatar(): Promise<BotAvatar> {
-  const now = Date.now()
+async function downloadAvatar(
+  projectId: number,
+  token: string,
+  filePath: string
+): Promise<BotAvatar | null> {
+  let response: Response;
+  try {
+    response = await fetch(`https://api.telegram.org/file/bot${token}/${filePath}`);
+  } catch (error) {
+    const reason = error instanceof Error ? error.name : 'unknown';
+    logger.warn({ projectId, reason }, 'Failed to download bot avatar');
+    return null;
+  }
 
-  // Return cached avatar if still valid
-  if (cachedAvatar && now - avatarCacheTimestamp < CACHE_TTL_MS) {
-    return cachedAvatar
+  if (!response.ok) {
+    logger.warn({ projectId, status: response.status }, 'Failed to download bot avatar');
+    return null;
+  }
+
+  const contentType = response.headers.get('content-type') ?? 'image/jpeg';
+  return { data: Buffer.from(await response.arrayBuffer()), contentType };
+}
+
+/** Первая фотография профиля бота; null — фотографии нет или её не скачать */
+async function loadAvatar(projectId: number, bot: Bot<BotContext>): Promise<BotAvatar | null> {
+  const me = await bot.api.getMe();
+  const photos = await bot.api.getUserProfilePhotos(me.id, { limit: 1 });
+  const fileId = photos.photos[0]?.[0]?.file_id;
+  if (photos.total_count === 0 || !fileId) {
+    logger.debug({ projectId }, 'Bot has no avatar, using placeholder');
+    return null;
+  }
+
+  const file = await bot.api.getFile(fileId);
+  if (!file.file_path) {
+    logger.warn({ projectId }, 'Bot avatar file has no path, using placeholder');
+    return null;
+  }
+
+  return downloadAvatar(projectId, bot.token, file.file_path);
+}
+
+/**
+ * Аватар бота проекта с кэшем. Нет аватара, бот не запущен или ошибка —
+ * заглушка SVG; заглушка не кэшируется.
+ */
+export async function getBotAvatar(projectId: number): Promise<BotAvatar> {
+  const cached = freshValue(avatarCache, projectId);
+  if (cached) {
+    return cached;
+  }
+
+  const bot = getProjectBot(projectId);
+  if (!bot) {
+    logger.warn({ projectId }, 'Project bot is not running, avatar placeholder used');
+    return PLACEHOLDER_AVATAR;
   }
 
   try {
-    const me = await bot.api.getMe()
-    const photos = await bot.api.getUserProfilePhotos(me.id, { limit: 1 })
-
-    if (photos.total_count === 0 || !photos.photos[0]?.[0]) {
-      logger.debug('Bot has no avatar, using placeholder')
-      return PLACEHOLDER_AVATAR
+    const avatar = await loadAvatar(projectId, bot);
+    if (!avatar) {
+      return PLACEHOLDER_AVATAR;
     }
 
-    const fileId = photos.photos[0][0].file_id
-    const file = await bot.api.getFile(fileId)
-
-    if (!file.file_path) {
-      logger.warn('Bot avatar file has no path, using placeholder')
-      return PLACEHOLDER_AVATAR
-    }
-
-    // Download avatar from Telegram
-    const avatarUrl = `https://api.telegram.org/file/bot${bot.token}/${file.file_path}`
-    const response = await fetch(avatarUrl)
-
-    if (!response.ok) {
-      logger.warn({ status: response.status }, 'Failed to download bot avatar')
-      return PLACEHOLDER_AVATAR
-    }
-
-    const contentType = response.headers.get('content-type') ?? 'image/jpeg'
-    const arrayBuffer = await response.arrayBuffer()
-
-    cachedAvatar = {
-      data: Buffer.from(arrayBuffer),
-      contentType,
-    }
-    avatarCacheTimestamp = now
-
-    logger.debug({ size: cachedAvatar.data.length }, 'Bot avatar cached')
-    return cachedAvatar
+    avatarCache.set(projectId, { value: avatar, cachedAt: Date.now() });
+    logger.debug({ projectId, size: avatar.data.length }, 'Bot avatar cached');
+    return avatar;
   } catch (error) {
-    logger.warn({ error }, 'Failed to get bot avatar, using placeholder')
-    return PLACEHOLDER_AVATAR
+    logger.warn({ projectId, error }, 'Failed to get bot avatar, using placeholder');
+    return PLACEHOLDER_AVATAR;
   }
 }
 
 /**
- * Clear cached bot info and avatar (for testing)
+ * Clear cached bot info and avatar of every project (for testing)
  */
 export function clearBotInfoCache(): void {
-  cachedBotInfo = null
-  cacheTimestamp = 0
-  cachedAvatar = null
-  avatarCacheTimestamp = 0
+  infoCache.clear();
+  avatarCache.clear();
 }

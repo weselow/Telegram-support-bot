@@ -1,16 +1,9 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { getBotInfo, getBotAvatar, clearBotInfoCache } from '../bot-info.service.js';
 
-// Mock bot
-vi.mock('../../bot/bot.js', () => ({
-  bot: {
-    api: {
-      getMe: vi.fn(),
-      getUserProfilePhotos: vi.fn(),
-      getFile: vi.fn(),
-    },
-    token: 'test-bot-token',
-  },
+// Бот проекта берётся из реестра ботов
+vi.mock('../../bot/bot-registry.js', () => ({
+  getProjectBot: vi.fn(),
 }));
 
 // Mock logger
@@ -26,15 +19,27 @@ vi.mock('../../utils/logger.js', () => ({
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
-describe('bot-info.service', () => {
-  let bot: {
-    api: {
-      getMe: Mock;
-      getUserProfilePhotos: Mock;
-      getFile: Mock;
-    };
-    token: string;
+interface FakeBot {
+  api: {
+    getMe: Mock;
+    getUserProfilePhotos: Mock;
+    getFile: Mock;
   };
+  token: string;
+}
+
+function createBot(token: string): FakeBot {
+  return {
+    api: { getMe: vi.fn(), getUserProfilePhotos: vi.fn(), getFile: vi.fn() },
+    token,
+  };
+}
+
+describe('bot-info.service', () => {
+  let bot: FakeBot;
+  let getProjectBot: Mock;
+  let warn: Mock;
+  let error: Mock;
 
   const mockBotUser = {
     id: 123456789,
@@ -58,15 +63,19 @@ describe('bot-info.service', () => {
     vi.clearAllMocks();
     clearBotInfoCache();
 
-    const botModule = await import('../../bot/bot.js');
-    bot = botModule.bot as typeof bot;
+    bot = createBot('test-bot-token');
+    getProjectBot = (await import('../../bot/bot-registry.js')).getProjectBot as Mock;
+    getProjectBot.mockReturnValue(bot);
+    const { logger } = await import('../../utils/logger.js');
+    warn = logger.warn as Mock;
+    error = logger.error as Mock;
   });
 
   describe('getBotInfo', () => {
     it('should return bot info with proxy avatar URL', async () => {
       bot.api.getMe.mockResolvedValue(mockBotUser);
 
-      const result = await getBotInfo();
+      const result = await getBotInfo(1);
 
       expect(result).toEqual({
         name: 'Support Bot',
@@ -82,7 +91,7 @@ describe('bot-info.service', () => {
         last_name: undefined,
       });
 
-      const result = await getBotInfo();
+      const result = await getBotInfo(1);
 
       expect(result.name).toBe('Support');
       expect(result.avatarUrl).toBe('/api/chat/bot-avatar');
@@ -91,8 +100,8 @@ describe('bot-info.service', () => {
     it('should return cached info on second call', async () => {
       bot.api.getMe.mockResolvedValue(mockBotUser);
 
-      const result1 = await getBotInfo();
-      const result2 = await getBotInfo();
+      const result1 = await getBotInfo(1);
+      const result2 = await getBotInfo(1);
 
       expect(result1).toEqual(result2);
       expect(bot.api.getMe).toHaveBeenCalledTimes(1);
@@ -103,13 +112,13 @@ describe('bot-info.service', () => {
 
       bot.api.getMe.mockResolvedValue(mockBotUser);
 
-      await getBotInfo();
+      await getBotInfo(1);
       expect(bot.api.getMe).toHaveBeenCalledTimes(1);
 
       // Advance time by 1 hour + 1ms (TTL is 1 hour)
       vi.advanceTimersByTime(60 * 60 * 1000 + 1);
 
-      await getBotInfo();
+      await getBotInfo(1);
       expect(bot.api.getMe).toHaveBeenCalledTimes(2);
 
       vi.useRealTimers();
@@ -119,14 +128,14 @@ describe('bot-info.service', () => {
       bot.api.getMe.mockResolvedValue(mockBotUser);
 
       // First call - cache the result
-      const cachedResult = await getBotInfo();
+      const cachedResult = await getBotInfo(1);
 
       // Clear mock and simulate API failure
       vi.useFakeTimers();
       vi.advanceTimersByTime(60 * 60 * 1000 + 1); // Expire cache
       bot.api.getMe.mockRejectedValue(new Error('API error'));
 
-      const result = await getBotInfo();
+      const result = await getBotInfo(1);
 
       expect(result).toEqual(cachedResult);
 
@@ -136,7 +145,7 @@ describe('bot-info.service', () => {
     it('should return default fallback when API fails and no cache', async () => {
       bot.api.getMe.mockRejectedValue(new Error('API error'));
 
-      const result = await getBotInfo();
+      const result = await getBotInfo(1);
 
       expect(result).toEqual({
         name: 'Поддержка',
@@ -159,7 +168,7 @@ describe('bot-info.service', () => {
         arrayBuffer: () => Promise.resolve(mockImageData.buffer),
       });
 
-      const result = await getBotAvatar();
+      const result = await getBotAvatar(1);
 
       expect(result.contentType).toBe('image/png');
       expect(result.data).toBeInstanceOf(Buffer);
@@ -173,7 +182,7 @@ describe('bot-info.service', () => {
       bot.api.getMe.mockResolvedValue(mockBotUser);
       bot.api.getUserProfilePhotos.mockResolvedValue({ total_count: 0, photos: [] });
 
-      const result = await getBotAvatar();
+      const result = await getBotAvatar(1);
 
       expect(result.contentType).toBe('image/svg+xml');
       expect(result.data.toString()).toContain('<svg');
@@ -184,7 +193,7 @@ describe('bot-info.service', () => {
       bot.api.getMe.mockResolvedValue(mockBotUser);
       bot.api.getUserProfilePhotos.mockRejectedValue(new Error('API error'));
 
-      const result = await getBotAvatar();
+      const result = await getBotAvatar(1);
 
       expect(result.contentType).toBe('image/svg+xml');
     });
@@ -194,7 +203,7 @@ describe('bot-info.service', () => {
       bot.api.getUserProfilePhotos.mockResolvedValue(mockPhotos);
       bot.api.getFile.mockResolvedValue({ file_id: 'photo-file-id' });
 
-      const result = await getBotAvatar();
+      const result = await getBotAvatar(1);
 
       expect(result.contentType).toBe('image/svg+xml');
     });
@@ -205,7 +214,7 @@ describe('bot-info.service', () => {
       bot.api.getFile.mockResolvedValue(mockFile);
       mockFetch.mockResolvedValue({ ok: false, status: 404 });
 
-      const result = await getBotAvatar();
+      const result = await getBotAvatar(1);
 
       expect(result.contentType).toBe('image/svg+xml');
     });
@@ -222,8 +231,8 @@ describe('bot-info.service', () => {
         arrayBuffer: () => Promise.resolve(mockImageData.buffer),
       });
 
-      await getBotAvatar();
-      await getBotAvatar();
+      await getBotAvatar(1);
+      await getBotAvatar(1);
 
       expect(bot.api.getMe).toHaveBeenCalledTimes(1);
       expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -243,16 +252,109 @@ describe('bot-info.service', () => {
         arrayBuffer: () => Promise.resolve(mockImageData.buffer),
       });
 
-      await getBotAvatar();
+      await getBotAvatar(1);
       expect(mockFetch).toHaveBeenCalledTimes(1);
 
       // Advance time by 1 hour + 1ms
       vi.advanceTimersByTime(60 * 60 * 1000 + 1);
 
-      await getBotAvatar();
+      await getBotAvatar(1);
       expect(mockFetch).toHaveBeenCalledTimes(2);
 
       vi.useRealTimers();
+    });
+  });
+
+  describe('per project', () => {
+    const imageResponse = {
+      ok: true,
+      headers: { get: () => 'image/png' },
+      arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer),
+    };
+
+    it('should ask the bot of the given project and cache each project apart', async () => {
+      const projectTwoBot = createBot('project-two-token');
+      projectTwoBot.api.getMe.mockResolvedValue({
+        ...mockBotUser,
+        first_name: 'Two',
+        last_name: undefined,
+        username: 'two_bot',
+      });
+      bot.api.getMe.mockResolvedValue(mockBotUser);
+      getProjectBot.mockImplementation((projectId: number) =>
+        projectId === 2 ? projectTwoBot : bot
+      );
+
+      const first = await getBotInfo(1);
+      const second = await getBotInfo(2);
+      await getBotInfo(2);
+
+      expect(first.username).toBe('support_bot');
+      expect(second).toEqual({
+        name: 'Two',
+        username: 'two_bot',
+        avatarUrl: '/api/chat/bot-avatar',
+      });
+      expect(getProjectBot).toHaveBeenCalledWith(2);
+      expect(projectTwoBot.api.getMe).toHaveBeenCalledTimes(1);
+      expect(bot.api.getMe).toHaveBeenCalledTimes(1);
+    });
+
+    it('should download the avatar with the token of the project bot', async () => {
+      const projectTwoBot = createBot('project-two-token');
+      projectTwoBot.api.getMe.mockResolvedValue(mockBotUser);
+      projectTwoBot.api.getUserProfilePhotos.mockResolvedValue(mockPhotos);
+      projectTwoBot.api.getFile.mockResolvedValue(mockFile);
+      getProjectBot.mockReturnValue(projectTwoBot);
+      mockFetch.mockResolvedValue(imageResponse);
+
+      await getBotAvatar(2);
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.telegram.org/file/botproject-two-token/photos/file_0.jpg'
+      );
+    });
+
+    it('should return the fallback info when the project bot is not running', async () => {
+      getProjectBot.mockReturnValue(null);
+
+      const result = await getBotInfo(3);
+
+      expect(result).toEqual({
+        name: 'Поддержка',
+        username: '',
+        avatarUrl: '/api/chat/bot-avatar',
+      });
+      expect(warn).toHaveBeenCalledWith(
+        { projectId: 3 },
+        'Project bot is not running, bot info fallback used'
+      );
+    });
+
+    it('should return the placeholder avatar when the project bot is not running', async () => {
+      getProjectBot.mockReturnValue(null);
+
+      const result = await getBotAvatar(3);
+
+      expect(result.contentType).toBe('image/svg+xml');
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('should not log the file address with the token when the download fails', async () => {
+      bot.api.getMe.mockResolvedValue(mockBotUser);
+      bot.api.getUserProfilePhotos.mockResolvedValue(mockPhotos);
+      bot.api.getFile.mockResolvedValue(mockFile);
+      mockFetch.mockRejectedValue(
+        new TypeError(
+          'fetch failed: https://api.telegram.org/file/bottest-bot-token/photos/file_0.jpg'
+        )
+      );
+
+      const result = await getBotAvatar(1);
+
+      expect(result.contentType).toBe('image/svg+xml');
+      const logged = JSON.stringify([...warn.mock.calls, ...error.mock.calls]);
+      expect(logged).not.toContain('test-bot-token');
     });
   });
 
@@ -269,14 +371,14 @@ describe('bot-info.service', () => {
         arrayBuffer: () => Promise.resolve(mockImageData.buffer),
       });
 
-      await getBotInfo();
-      await getBotAvatar();
+      await getBotInfo(1);
+      await getBotAvatar(1);
       expect(bot.api.getMe).toHaveBeenCalledTimes(2); // Once for info, once for avatar
 
       clearBotInfoCache();
 
-      await getBotInfo();
-      await getBotAvatar();
+      await getBotInfo(1);
+      await getBotAvatar(1);
       expect(bot.api.getMe).toHaveBeenCalledTimes(4); // Refreshed both
     });
   });

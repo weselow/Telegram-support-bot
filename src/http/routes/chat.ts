@@ -13,6 +13,7 @@ import {
 import { getLocationByIp } from '../../services/geoip.service.js';
 import { checkIpRateLimit } from '../../services/rate-limit.service.js';
 import { getBotInfo, getBotAvatar } from '../../services/bot-info.service.js';
+import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 import { logger } from '../../utils/logger.js';
 import { env } from '../../config/env.js';
 import { isOriginAllowedByConfig } from '../../utils/cors.js';
@@ -116,7 +117,8 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
     }
 
     try {
-      const botInfo = await getBotInfo();
+      // Проект виджета маршрут пока не знает — бот проекта по умолчанию (до 9u9.5.5)
+      const botInfo = await getBotInfo(DEFAULT_PROJECT_ID);
       return await reply.send({
         success: true,
         data: botInfo,
@@ -137,7 +139,8 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
     }
 
     try {
-      const avatar = await getBotAvatar();
+      // Проект виджета маршрут пока не знает — бот проекта по умолчанию (до 9u9.5.5)
+      const avatar = await getBotAvatar(DEFAULT_PROJECT_ID);
 
       // Cache for 1 hour (same as service cache TTL)
       reply.header('Cache-Control', 'public, max-age=3600');
