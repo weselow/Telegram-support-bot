@@ -130,6 +130,30 @@ export const messageRepository = {
     });
   },
 
+  /**
+   * Сообщение с вложением в обращении посетителя: сессия виджета и проект
+   * совпадают. Заметка для своих не находится — её файл посетителю не отдаётся.
+   */
+  async findByMediaFileIdForVisitor(
+    mediaFileId: string,
+    projectId: number,
+    webSessionId: string
+  ): Promise<MessageMap | null> {
+    return prisma.messageMap.findFirst({
+      where: { mediaFileId, isInternal: false, user: { projectId, webSessionId } },
+    });
+  },
+
+  /** Сообщение с вложением в любом обращении проекта, заметки тоже — для владельца проекта */
+  async findByMediaFileIdInProject(
+    mediaFileId: string,
+    projectId: number
+  ): Promise<MessageMap | null> {
+    return prisma.messageMap.findFirst({
+      where: { mediaFileId, user: { projectId } },
+    });
+  },
+
   async findById(id: string): Promise<MessageMap | null> {
     return prisma.messageMap.findUnique({
       where: { id },

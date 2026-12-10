@@ -37,6 +37,7 @@ vi.mock('../../../db/repositories/user.repository.js', () => ({
   userRepository: { countOpenByProject: vi.fn() },
 }));
 vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
+vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn() }));
 vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
 
 import { adminRoutes } from '../admin/index.js';
