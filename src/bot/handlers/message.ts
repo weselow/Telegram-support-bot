@@ -56,6 +56,11 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
     return;
   }
 
+  if (ctx.project.groupId === null) {
+    await refuseWithoutSupportGroup(ctx, user.id);
+    return;
+  }
+
   try {
     // Переоткрытие, показ сотрудникам, запись и смена статуса — общие для всех каналов
     const { record, reopened } = await acceptVisitorMessage(
@@ -92,6 +97,19 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
     logger.error({ error, tgUserId: ctx.from.id }, 'Failed to mirror message');
     await ctx.reply(messages.deliveryFailed);
   }
+}
+
+/**
+ * Группу поддержки у проекта отвязали: сообщение некуда показать сотрудникам.
+ * Как и при потерянной группе — «технические проблемы», а не «не доставлено»:
+ * повтор не поможет, пока владелец не привяжет группу.
+ */
+async function refuseWithoutSupportGroup(ctx: BotContext, userId: string): Promise<void> {
+  logger.warn(
+    { projectId: ctx.project.projectId, userId },
+    'Project has no support group, visitor message not accepted'
+  );
+  await ctx.reply(messages.technicalError);
 }
 
 /**

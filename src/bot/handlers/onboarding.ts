@@ -161,6 +161,19 @@ async function openTelegramTicket(
   return visitor;
 }
 
+/**
+ * Группы поддержки у проекта нет — обращение открыть негде. Посетитель слышит
+ * то же, что при любом отказе открытия; онбординг сбрасывается, как и там.
+ */
+async function refuseWithoutSupportGroup(ctx: BotContext, tgUserId: bigint): Promise<void> {
+  logger.warn(
+    { projectId: ctx.project.projectId, tgUserId: String(tgUserId) },
+    'Project has no support group, ticket not opened'
+  );
+  await ctx.reply(messages.ticketCreateError);
+  await clearOnboardingState(tgUserId);
+}
+
 async function handleAwaitingQuestion(
   ctx: BotContext,
   tgUserId: bigint,
@@ -170,6 +183,11 @@ async function handleAwaitingQuestion(
   const from = ctx.from;
   const message = ctx.message;
   if (!from || !message) {
+    return;
+  }
+
+  if (ctx.project.groupId === null) {
+    await refuseWithoutSupportGroup(ctx, tgUserId);
     return;
   }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import type { BotContext } from '../../context.js';
+import type { BotContext, ProjectScope } from '../../context.js';
 import { GrammyError } from 'grammy';
 import type { MessageMap } from '../../../generated/prisma/client.js';
 import { supportMessageHandler } from '../support.js';
@@ -50,7 +50,7 @@ vi.mock('../../../db/repositories/message.repository.js', () => ({
 const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
-  project: typeof PROJECT;
+  project: ProjectScope;
   from?: {
     id: number;
     is_bot: boolean;

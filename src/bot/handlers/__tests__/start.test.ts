@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import type { BotContext } from '../../context.js';
+import type { BotContext, ProjectScope } from '../../context.js';
 import type { User } from '../../../generated/prisma/client.js';
 import { startHandler } from '../start.js';
 import { visitorChannels } from '../../../channels/index.js';
@@ -45,7 +45,7 @@ vi.mock('../../../utils/logger.js', () => ({
 const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
-  project: typeof PROJECT;
+  project: ProjectScope;
   reply: Mock;
   match?: string;
   from?: {

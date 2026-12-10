@@ -1,4 +1,5 @@
 import type { Context } from 'grammy';
+import { logger } from '../utils/logger.js';
 
 /**
  * Проект, чей бот принял обновление. Кладётся в контекст до всех обработчиков
@@ -18,3 +19,21 @@ export interface ProjectFlavor {
 
 /** Контекст обновления у всех обработчиков src/bot */
 export type BotContext = Context & ProjectFlavor;
+
+/**
+ * Посетитель, найденный по номеру из кнопки, — посетитель проекта этого бота.
+ * Чужой — то же, что не найден: бот не трогает обращения другого проекта.
+ */
+export function isVisitorOfBotProject(
+  ctx: BotContext,
+  visitor: { id: string; projectId: number }
+): boolean {
+  if (visitor.projectId === ctx.project.projectId) {
+    return true;
+  }
+  logger.warn(
+    { projectId: ctx.project.projectId, userId: visitor.id, visitorProjectId: visitor.projectId },
+    'Button points to a visitor of another project'
+  );
+  return false;
+}

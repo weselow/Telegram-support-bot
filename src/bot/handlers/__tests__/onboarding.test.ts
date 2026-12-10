@@ -1,13 +1,7 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import type { BotContext } from '../../context.js';
+import type { BotContext, ProjectScope } from '../../context.js';
 import { handleOnboarding } from '../onboarding.js';
 import { messages } from '../../../config/messages.js';
-
-vi.mock('../../../config/env.js', () => ({
-  env: {
-    SUPPORT_GROUP_ID: '-1001234567890',
-  },
-}));
 
 vi.mock('../../../services/onboarding.service.js', () => ({
   getOnboardingState: vi.fn(),
@@ -67,7 +61,7 @@ vi.mock('../../../utils/logger.js', () => ({
 const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
-  project: typeof PROJECT;
+  project: ProjectScope;
   from: { id: number; is_bot: boolean; first_name: string; username?: string };
   message: { message_id: number; text?: string };
   api: Record<string, Mock>;
@@ -137,6 +131,29 @@ describe('onboarding', () => {
   });
 
   describe('handleOnboarding', () => {
+    it.each([
+      ['a new visitor', null],
+      ['a returning visitor', closedUser],
+    ])('should not open a ticket for %s when the project has no support group', async (_, user) => {
+      findUserByTgId.mockResolvedValue(user);
+      mockCtx.project = { ...PROJECT, groupId: null };
+      const { clearOnboardingState } = await import('../../../services/onboarding.service.js');
+      const { logger } = await import('../../../utils/logger.js');
+
+      const handled = await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(handled).toBe(true);
+      expect(openSupportTicket).not.toHaveBeenCalled();
+      expect(acceptVisitorMessage).not.toHaveBeenCalled();
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.ticketCreateError);
+      expect(mockCtx.reply).toHaveBeenCalledTimes(1);
+      expect(clearOnboardingState).toHaveBeenCalledWith(BigInt(123456));
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: PROJECT.projectId }),
+        'Project has no support group, ticket not opened'
+      );
+    });
+
     it('should accept the first question through the core for a new user', async () => {
       await handleOnboarding(mockCtx as unknown as BotContext);
 

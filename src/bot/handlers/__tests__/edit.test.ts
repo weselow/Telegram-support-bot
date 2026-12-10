@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import type { BotContext } from '../../context.js';
-import { supportEditHandler } from '../edit.js';
+import type { BotContext, ProjectScope } from '../../context.js';
+import { privateEditHandler, supportEditHandler } from '../edit.js';
 
 vi.mock('../../../services/ticket.service.js', () => ({
   findUserByTgId: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock('../../../config/sentry.js', () => ({
 const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
-  project: typeof PROJECT;
+  project: ProjectScope;
   from?: { id: number; is_bot: boolean };
   editedMessage?: {
     message_id: number;
@@ -73,6 +73,39 @@ describe('edit', () => {
       from: { id: 42, is_bot: false },
       editedMessage: { message_id: 7, message_thread_id: 100, text: 'Edited reply' },
     };
+  });
+
+  describe('privateEditHandler', () => {
+    let findUserByTgId: Mock;
+    let editMirroredUserMessage: Mock;
+
+    beforeEach(async () => {
+      findUserByTgId = (await import('../../../services/ticket.service.js')).findUserByTgId as Mock;
+      editMirroredUserMessage = (await import('../../../services/message.service.js'))
+        .editMirroredUserMessage as Mock;
+      findUserByTgId.mockResolvedValue({ id: 'user-1', tgUserId: BigInt(42) });
+      ctx.editedMessage = { message_id: 31, text: 'исправленный вопрос' };
+      Object.assign(ctx, { api: { editMessageText: vi.fn() } });
+    });
+
+    it('should mirror the edit into the support group of the bot project', async () => {
+      await privateEditHandler(ctx as unknown as BotContext);
+
+      expect(editMirroredUserMessage).toHaveBeenCalledWith(
+        (ctx as unknown as BotContext).api,
+        ctx.editedMessage,
+        'user-1',
+        PROJECT.groupId
+      );
+    });
+
+    it('should mirror nothing when the project has no support group', async () => {
+      ctx.project = { ...PROJECT, groupId: null };
+
+      await privateEditHandler(ctx as unknown as BotContext);
+
+      expect(editMirroredUserMessage).not.toHaveBeenCalled();
+    });
   });
 
   describe('supportEditHandler', () => {

@@ -1,4 +1,4 @@
-import type { BotContext } from '../context.js';
+import { isVisitorOfBotProject, type BotContext } from '../context.js';
 import type { TicketStatus } from '../../generated/prisma/client.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
@@ -42,7 +42,7 @@ export async function callbackHandler(ctx: BotContext): Promise<void> {
   const { status, userId } = parsed;
 
   const user = await userRepository.findById(userId);
-  if (!user) {
+  if (!user || !isVisitorOfBotProject(ctx, user)) {
     await ctx.answerCallbackQuery({ text: messages.callbacks.userNotFound });
     return;
   }

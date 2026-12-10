@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import type { BotContext } from '../../context.js';
+import type { BotContext, ProjectScope } from '../../context.js';
 import { GrammyError } from 'grammy';
 import { privateMessageHandler } from '../message.js';
 import { messages } from '../../../config/messages.js';
@@ -52,7 +52,7 @@ vi.mock('../../../utils/logger.js', () => ({
 const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
-  project: typeof PROJECT;
+  project: ProjectScope;
   from: { id: number; is_bot: boolean; first_name: string };
   message: { message_id: number; text?: string };
   api: { sendMessage: Mock };
@@ -106,6 +106,20 @@ describe('message', () => {
   });
 
   describe('privateMessageHandler', () => {
+    it('should not accept the message when the project has no support group', async () => {
+      mockCtx.project = { ...PROJECT, groupId: null };
+      const { logger } = await import('../../../utils/logger.js');
+
+      await privateMessageHandler(mockCtx as unknown as BotContext);
+
+      expect(acceptVisitorMessage).not.toHaveBeenCalled();
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.technicalError);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: PROJECT.projectId, userId: 'user-1' }),
+        'Project has no support group, visitor message not accepted'
+      );
+    });
+
     it('should accept the message through the core in the ticket topic', async () => {
       await privateMessageHandler(mockCtx as unknown as BotContext);
 

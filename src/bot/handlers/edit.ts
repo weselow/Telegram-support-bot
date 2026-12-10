@@ -3,7 +3,6 @@ import { findUserByTgId, findUserByTopicId } from '../../services/ticket.service
 import { editMirroredUserMessage } from '../../services/message.service.js';
 import { editSupportReply, supportReplyFromTopic } from '../../services/reply.service.js';
 import { messageRepository } from '../../db/repositories/message.repository.js';
-import { env } from '../../config/env.js';
 import { captureError } from '../../config/sentry.js';
 import { logger } from '../../utils/logger.js';
 
@@ -20,8 +19,16 @@ export async function privateEditHandler(ctx: BotContext): Promise<void> {
     return;
   }
 
+  const supportGroupId = ctx.project.groupId;
+  if (supportGroupId === null) {
+    logger.debug(
+      { projectId: ctx.project.projectId, userId: user.id },
+      'Project has no support group, edit not mirrored'
+    );
+    return;
+  }
+
   try {
-    const supportGroupId = Number(env.SUPPORT_GROUP_ID);
     await editMirroredUserMessage(ctx.api, ctx.editedMessage, user.id, supportGroupId);
   } catch (error) {
     logger.error({ error, tgUserId: ctx.from.id }, 'Failed to mirror edited message');

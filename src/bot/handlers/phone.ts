@@ -1,5 +1,5 @@
 import { InlineKeyboard, Keyboard } from 'grammy';
-import type { BotContext } from '../context.js';
+import { isVisitorOfBotProject, type BotContext } from '../context.js';
 import type { InlineKeyboardMarkup, ReplyKeyboardMarkup } from 'grammy/types';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
@@ -39,7 +39,7 @@ export async function phoneConfirmHandler(ctx: BotContext): Promise<void> {
   const userId = parts[1];
   const user = await userRepository.findById(userId);
 
-  if (!user) {
+  if (!user || !isVisitorOfBotProject(ctx, user)) {
     await ctx.answerCallbackQuery({ text: messages.callbacks.userNotFound });
     return;
   }
@@ -73,7 +73,7 @@ export async function phoneChangeHandler(ctx: BotContext): Promise<void> {
   const userId = parts[1];
   const user = await userRepository.findById(userId);
 
-  if (!user) {
+  if (!user || !isVisitorOfBotProject(ctx, user)) {
     await ctx.answerCallbackQuery({ text: messages.callbacks.userNotFound });
     return;
   }

@@ -99,6 +99,16 @@ describe('callback', () => {
   });
 
   describe('callbackHandler', () => {
+    it('should not change the status of a visitor of another project', async () => {
+      const { userRepository } = await import('../../../db/repositories/user.repository.js');
+      findById.mockResolvedValue(buildVisitor({ projectId: PROJECT.projectId + 1 }));
+
+      await callbackHandler(ctx);
+
+      expect(answerCallbackQuery).toHaveBeenCalledWith({ text: messages.callbacks.userNotFound });
+      expect(userRepository.updateStatus).not.toHaveBeenCalled();
+    });
+
     it('should tell the visitor channels about the new status through the channel module', async () => {
       const user = buildVisitor({ webSessionId: 'session-1' });
       findById.mockResolvedValue(user);

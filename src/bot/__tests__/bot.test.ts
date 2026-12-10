@@ -4,7 +4,7 @@ import { Api, Bot, BotError, Context, GrammyError, HttpError } from 'grammy';
 import type { UserFromGetMe } from 'grammy/types';
 
 vi.mock('../../config/env.js', () => ({
-  env: { BOT_TOKEN: '1:token', SUPPORT_GROUP_ID: '-1001234567890' },
+  env: { BOT_TOKEN: '1:token' },
 }));
 
 vi.mock('../../config/sentry.js', () => ({
