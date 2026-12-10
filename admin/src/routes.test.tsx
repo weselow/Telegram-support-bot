@@ -14,6 +14,7 @@ describe('routes', () => {
 
     expect(await screen.findByRole('heading', { name: 'Вход в кабинет' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
+    expect(router.state.location.search).toBe('?next=%2Fprojects')
   })
 
   it('should show the pending screen to an account waiting for approval', async () => {
@@ -171,6 +172,19 @@ describe('routes', () => {
     expect(router.state.location.pathname).toBe('/projects/5/setup/bot')
   })
 
+  it.each(['/projects/abc/summary', '/projects/0/tickets', '/projects/05', '/projects/abc/setup/bot'])(
+    'should show a project not found page for %s',
+    async (path) => {
+      fakeServer({ 'GET /api/admin/me': ok(meOf('owner')) })
+
+      renderApp(path)
+
+      expect(await screen.findByRole('heading', { name: 'Проект не найден' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'К списку проектов' })).toHaveAttribute('href', '/projects')
+      expect(screen.queryByRole('navigation', { name: 'Разделы проекта' })).not.toBeInTheDocument()
+    },
+  )
+
   it('should show an unknown address as not found inside the cabinet', async () => {
     fakeServer({ 'GET /api/admin/me': ok(meOf('owner')) })
 
@@ -218,18 +232,23 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: 'Проекты' })).toBeInTheDocument()
   })
 
-  it('should toggle the menu on a narrow screen', async () => {
+  it('should toggle the menu on a narrow screen and close it on navigation', async () => {
     fakeServer({ 'GET /api/admin/me': ok(meOf('owner')) })
 
-    renderApp('/projects')
+    const { router } = renderApp('/projects/5/summary')
     const toggle = await screen.findByRole('button', { name: 'Меню' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
     fireEvent.click(toggle)
     expect(screen.getByRole('button', { name: 'Закрыть меню' })).toHaveAttribute('aria-expanded', 'true')
-
-    fireEvent.click(screen.getByRole('link', { name: 'Все проекты' }))
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть меню' }))
+    expect(screen.getByRole('button', { name: 'Меню' })).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Меню' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Обращения' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Обращения' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/projects/5/tickets')
     expect(screen.getByRole('button', { name: 'Меню' })).toHaveAttribute('aria-expanded', 'false')
   })
 

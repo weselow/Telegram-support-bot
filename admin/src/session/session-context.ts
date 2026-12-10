@@ -10,8 +10,8 @@ export type SessionState =
 
 export interface Session {
   state: SessionState
-  /** Заново спросить сервер, кто вошёл */
-  reload: () => Promise<void>
+  /** Заново спросить сервер, кто вошёл; возвращает итог проверки */
+  reload: () => Promise<SessionState>
   /** Выйти: гасит сессию на сервере; бросает ApiError, если сервер не ответил */
   signOut: () => Promise<void>
 }

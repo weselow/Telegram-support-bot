@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useParams } from 'react-router'
 import { accountInitials, accountName } from '../session/account-label'
 import { useSession } from '../session/session-context'
 import { SignOutButton } from '../session/SignOutButton'
+import { isProjectId } from '../pages/project/project-id'
 import { Brand } from './Brand'
 import { ACCOUNT_SECTIONS, PROJECT_SECTIONS, SERVICE_SECTIONS, type NavItem } from './navigation'
 
@@ -35,7 +36,7 @@ export function AppShell() {
           </button>
         </div>
         <div className="side-menu" id="side-menu">
-          {projectId !== undefined && <ProjectMenu projectId={projectId} />}
+          {isProjectId(projectId) && <ProjectMenu projectId={projectId} />}
           <MenuGroup title="Аккаунт" items={ACCOUNT_SECTIONS} exact />
           <ServiceMenu />
           <AccountFoot />

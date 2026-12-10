@@ -24,7 +24,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' })
 
   const reload = useCallback(async () => {
-    setState(await fetchSession())
+    const next = await fetchSession()
+    setState(next)
+    return next
   }, [])
 
   const signOut = useCallback(async () => {

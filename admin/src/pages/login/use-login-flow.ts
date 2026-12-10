@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { describeError } from '../../api/client'
+import type { SessionState } from '../../session/session-context'
 import { getLoginStatus, startLogin } from '../../api/auth'
 
 /** Как часто страница спрашивает сервер, подтверждён ли вход */
 export const LOGIN_POLL_INTERVAL_MS = 2000
 
+/** Вход подтверждён, но сервер не узнал сессию: cookie не сохранилась */
+export const SESSION_NOT_SAVED_MESSAGE =
+  'Вход подтверждён, но браузер не сохранил его. Проверьте, что сайту разрешено сохранять cookie, и получите новую ссылку.'
+
 /**
  * Шаги входа: начало, готовим ссылку, ждём нажатия в боте (ссылка ещё не
  * открыта или уже открыта), итог без входа и ошибка запроса ссылки.
  * connectionLost — последний опрос не дошёл до сервера, опрос продолжается.
+ * opening — вход подтверждён, проверяем сессию; notOpened — проверка не удалась.
  */
 export type LoginFlowState =
   | { step: 'start' }
@@ -21,25 +27,41 @@ export type LoginFlowState =
     }
   | { step: 'rejected' | 'blocked' | 'failed' | 'expired' }
   | { step: 'error'; message: string }
+  | { step: 'opening' }
+  | { step: 'notOpened'; message: string }
 
 export interface LoginFlow {
   state: LoginFlowState
   /** Получить ссылку на бота и начать опрос */
   begin: () => Promise<void>
+  /** Вход подтверждён, а кабинет не открылся — проверить сессию ещё раз */
+  retryOpen: () => Promise<void>
 }
 
 /**
  * Вход через служебного бота: POST /login даёт ссылку, дальше раз в
  * LOGIN_POLL_INTERVAL_MS — GET /login/status. Опрос идёт, пока вход не решён,
- * и останавливается, когда страница закрыта (компонент снят).
+ * и останавливается, когда вход решён или страница закрыта (компонент снят).
+ * После подтверждения openCabinet проверяет сессию; не открылась — шаг notOpened.
  */
-export function useLoginFlow(onConfirmed: () => void): LoginFlow {
+export function useLoginFlow(openCabinet: () => Promise<SessionState>): LoginFlow {
   const [state, setState] = useState<LoginFlowState>({ step: 'start' })
-  const confirmedRef = useRef(onConfirmed)
+  const openRef = useRef(openCabinet)
 
   useEffect(() => {
-    confirmedRef.current = onConfirmed
-  }, [onConfirmed])
+    openRef.current = openCabinet
+  }, [openCabinet])
+
+  const retryOpen = useCallback(async () => {
+    setState({ step: 'opening' })
+    const session = await openRef.current()
+    if (session.status !== 'ready') {
+      setState({
+        step: 'notOpened',
+        message: session.status === 'error' ? session.message : SESSION_NOT_SAVED_MESSAGE,
+      })
+    }
+  }, [])
 
   const begin = useCallback(async () => {
     setState({ step: 'creating' })
@@ -65,7 +87,7 @@ export function useLoginFlow(onConfirmed: () => void): LoginFlow {
       getLoginStatus(controller.signal).then(
         (status) => {
           if (status === 'confirmed') {
-            confirmedRef.current()
+            void retryOpen()
           } else if (status === 'waiting' || status === 'opened') {
             setState({ ...state, step: status, connectionLost: false })
           } else {
@@ -85,7 +107,7 @@ export function useLoginFlow(onConfirmed: () => void): LoginFlow {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [state])
+  }, [state, retryOpen])
 
-  return { state, begin }
+  return { state, begin, retryOpen }
 }

@@ -1,6 +1,7 @@
-import { Navigate, Outlet } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 import { CenteredCard } from '../layout/CenteredCard'
 import { PendingPage } from '../pages/PendingPage'
+import { loginPathFor } from './return-path'
 import { useSession } from './session-context'
 
 /**
@@ -9,6 +10,7 @@ import { useSession } from './session-context'
  */
 export function RequireSession() {
   const { state, reload } = useSession()
+  const { pathname, search, hash } = useLocation()
 
   switch (state.status) {
     case 'loading':
@@ -20,7 +22,7 @@ export function RequireSession() {
         </CenteredCard>
       )
     case 'signed-out':
-      return <Navigate to="/login" replace />
+      return <Navigate to={loginPathFor(pathname + search + hash)} replace />
     case 'error':
       return (
         <CenteredCard>

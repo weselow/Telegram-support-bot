@@ -1,24 +1,25 @@
-import { useCallback } from 'react'
-import { Navigate } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
 import { CenteredCard } from '../../layout/CenteredCard'
+import { safeReturnPath } from '../../session/return-path'
 import { useSession } from '../../session/session-context'
 import { useLoginFlow, type LoginFlowState } from './use-login-flow'
 
 /** Экран входа (макет docs/saas-platform/mockups/login.html) */
 export function LoginPage() {
   const session = useSession()
-  const { reload } = session
-  const onConfirmed = useCallback(() => {
-    void reload()
-  }, [reload])
-  const flow = useLoginFlow(onConfirmed)
+  const [searchParams] = useSearchParams()
+  const flow = useLoginFlow(session.reload)
 
   if (session.state.status === 'ready') {
-    return <Navigate to="/" replace />
+    return <Navigate to={safeReturnPath(searchParams.get('next'))} replace />
   }
   return (
     <CenteredCard>
-      <LoginStep state={flow.state} onBegin={() => void flow.begin()} />
+      <LoginStep
+        state={flow.state}
+        onBegin={() => void flow.begin()}
+        onRetryOpen={() => void flow.retryOpen()}
+      />
     </CenteredCard>
   )
 }
@@ -28,7 +29,7 @@ interface StepProps {
   onBegin: () => void
 }
 
-function LoginStep({ state, onBegin }: StepProps) {
+function LoginStep({ state, onBegin, onRetryOpen }: StepProps & { onRetryOpen: () => void }) {
   switch (state.step) {
     case 'start':
     case 'creating':
@@ -37,6 +38,17 @@ function LoginStep({ state, onBegin }: StepProps) {
     case 'waiting':
     case 'opened':
       return <WaitStep {...state} />
+    case 'opening':
+      return (
+        <>
+          <h1>Вход подтверждён</h1>
+          <p className="muted" role="status">
+            Открываем кабинет…
+          </p>
+        </>
+      )
+    case 'notOpened':
+      return <NotOpenedStep message={state.message} onBegin={onBegin} onRetryOpen={onRetryOpen} />
     default:
       return <OutcomeStep step={state.step} onBegin={onBegin} />
   }
@@ -106,6 +118,32 @@ function WaitStep({ step, link, expiresInSeconds, connectionLost }: WaitProps) {
         </div>
       </div>
       <p className="caption">Ссылка для входа действует {minutes} мин.</p>
+    </>
+  )
+}
+
+interface NotOpenedProps {
+  message: string
+  onBegin: () => void
+  onRetryOpen: () => void
+}
+
+function NotOpenedStep({ message, onBegin, onRetryOpen }: NotOpenedProps) {
+  return (
+    <>
+      <h1>Кабинет не открылся</h1>
+      <div className="notice bad text-left" role="alert">
+        <span className="dot bad" />
+        <p>{message}</p>
+      </div>
+      <div className="row">
+        <button className="btn primary large" type="button" onClick={onRetryOpen}>
+          Попробовать снова
+        </button>
+        <button className="btn large" type="button" onClick={onBegin}>
+          Новая ссылка
+        </button>
+      </div>
     </>
   )
 }

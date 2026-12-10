@@ -7,6 +7,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { LeadsPage } from './pages/project/LeadsPage'
 import { LogsPage } from './pages/project/LogsPage'
+import { RequireProjectId } from './pages/project/RequireProjectId'
 import { SummaryPage } from './pages/project/SummaryPage'
 import { TicketPage } from './pages/project/TicketPage'
 import { TicketsPage } from './pages/project/TicketsPage'
@@ -45,13 +46,18 @@ export const routes: RouteObject[] = [
       },
       {
         path: 'projects/:projectId/setup',
-        element: <WizardLayout />,
+        element: <RequireProjectId standalone />,
         children: [
-          { index: true, element: <Navigate to="bot" replace /> },
-          { path: 'bot', element: <WizardBotPage /> },
-          { path: 'group', element: <WizardGroupPage /> },
-          { path: 'snippet', element: <WizardSnippetPage /> },
-          { path: 'first-message', element: <WizardFirstMessagePage /> },
+          {
+            element: <WizardLayout />,
+            children: [
+              { index: true, element: <Navigate to="bot" replace /> },
+              { path: 'bot', element: <WizardBotPage /> },
+              { path: 'group', element: <WizardGroupPage /> },
+              { path: 'snippet', element: <WizardSnippetPage /> },
+              { path: 'first-message', element: <WizardFirstMessagePage /> },
+            ],
+          },
         ],
       },
       {
@@ -60,6 +66,7 @@ export const routes: RouteObject[] = [
           { path: 'projects', element: <ProjectsPage /> },
           {
             path: 'projects/:projectId',
+            element: <RequireProjectId />,
             children: [
               { index: true, element: <Navigate to="summary" replace /> },
               { path: 'summary', element: <SummaryPage /> },

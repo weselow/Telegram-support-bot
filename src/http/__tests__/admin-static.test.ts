@@ -13,6 +13,7 @@ const { logger } = await import('../../utils/logger.js');
 
 const INDEX = '<!doctype html><div id="root"></div>';
 const SCRIPT = 'console.log(1)';
+const SECRET = 'outside-the-build-folder';
 
 describe('admin-static', () => {
   let base: string;
@@ -25,7 +26,7 @@ describe('admin-static', () => {
     writeFileSync(join(root, 'index.html'), INDEX);
     writeFileSync(join(root, 'assets', 'index-abc123.js'), SCRIPT);
     writeFileSync(join(root, 'favicon.svg'), '<svg/>');
-    writeFileSync(join(base, 'secret.txt'), 'secret');
+    writeFileSync(join(base, 'secret.txt'), SECRET);
 
     app = Fastify();
     app.get('/api/admin/me', async () => ({ success: true, data: null }));
@@ -86,11 +87,21 @@ describe('admin-static', () => {
       expect(response.headers.location).toBe('/admin/');
     });
 
-    it('should not serve files outside the build folder', async () => {
-      const response = await app.inject({ method: 'GET', url: '/admin/..%2Fsecret.txt' });
+    it.each([
+      '/admin/..%2Fsecret.txt',
+      '/admin/%2e%2e%2fsecret.txt',
+      '/admin/%2e%2e/secret.txt',
+      '/admin/..%5csecret.txt',
+      '/admin/%252e%252e%252fsecret.txt',
+      '/admin/assets/..%2f..%2fsecret.txt',
+    ])('should not serve files outside the build folder for %s', async (url) => {
+      const response = await app.inject({ method: 'GET', url });
 
-      expect(response.statusCode).toBe(200);
-      expect(response.body).toBe(INDEX);
+      expect(response.body).not.toContain(SECRET);
+      expect([200, 404]).toContain(response.statusCode);
+      if (response.statusCode === 200) {
+        expect(response.body).toBe(INDEX);
+      }
     });
 
     it.each(['/admin/', '/admin/projects', '/admin/assets/index-abc123.js', '/admin'])(
