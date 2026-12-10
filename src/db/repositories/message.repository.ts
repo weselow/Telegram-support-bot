@@ -4,19 +4,24 @@ import type {
   MessageDirection,
   MessageChannel,
   MediaType,
+  DeliveryStatus,
 } from '../../generated/prisma/client.js';
 import { prisma } from '../client.js';
 
 export interface CreateMessageMapData {
   userId: string;
   dmMessageId: number;
-  topicMessageId: number;
+  /** Нет — сообщение не показано в теме (отказ Telegram, отметка FAILED) */
+  topicMessageId?: number | undefined;
   direction: MessageDirection;
   channel: MessageChannel;
   text: string;
   mediaFileId?: string | undefined;
   mediaType?: MediaType | undefined;
   mediaDuration?: number | undefined;
+  /** Отметка доставки; не задана — NULL, как у записей до её появления */
+  deliveryStatus?: DeliveryStatus | undefined;
+  deliveryError?: string | null | undefined;
 }
 
 export interface CreateWebMessageData {
@@ -28,6 +33,18 @@ export interface CreateWebMessageData {
   mediaFileId?: string | undefined;
   mediaType?: MediaType | undefined;
   mediaDuration?: number | undefined;
+  deliveryStatus?: DeliveryStatus | undefined;
+  deliveryError?: string | null | undefined;
+}
+
+/**
+ * Исход доставки, записанный в историю: состояние, причина отказа (null — отказов не было)
+ * и номер сообщения, который выдал Telegram, когда сообщение показали в теме
+ */
+export interface DeliveryOutcomeData {
+  deliveryStatus: DeliveryStatus;
+  deliveryError: string | null;
+  topicMessageId?: number | undefined;
 }
 
 export interface GetHistoryOptions {
@@ -42,13 +59,15 @@ export const messageRepository = {
       data: {
         userId: data.userId,
         dmMessageId: data.dmMessageId,
-        topicMessageId: data.topicMessageId,
+        topicMessageId: data.topicMessageId ?? null,
         direction: data.direction,
         channel: data.channel,
         text: data.text,
         mediaFileId: data.mediaFileId ?? null,
         mediaType: data.mediaType ?? null,
         mediaDuration: data.mediaDuration ?? null,
+        deliveryStatus: data.deliveryStatus ?? null,
+        deliveryError: data.deliveryError ?? null,
       },
     });
   },
@@ -72,11 +91,29 @@ export const messageRepository = {
     });
   },
 
-  /** Удалить запись ответа, который не получил ни один канал */
-  async deleteById(id: string): Promise<void> {
-    await prisma.messageMap.delete({
+  /** Записать исход доставки: состояние, причину отказа и номер в теме, если он появился */
+  async recordDelivery(id: string, outcome: DeliveryOutcomeData): Promise<MessageMap> {
+    return prisma.messageMap.update({
       where: { id },
+      data: {
+        deliveryStatus: outcome.deliveryStatus,
+        deliveryError: outcome.deliveryError,
+        ...(outcome.topicMessageId !== undefined && { topicMessageId: outcome.topicMessageId }),
+      },
     });
+  },
+
+  /**
+   * Взять недоставленное сообщение на повторную отправку: «не доставлено» → «доставляется»
+   * одним запросом. false — сообщение уже доставлено или его отправляет кто-то другой:
+   * так два одновременных повтора не отправят его дважды.
+   */
+  async claimForResend(id: string): Promise<boolean> {
+    const { count } = await prisma.messageMap.updateMany({
+      where: { id, deliveryStatus: 'FAILED' },
+      data: { deliveryStatus: 'PENDING', deliveryError: null },
+    });
+    return count === 1;
   },
 
   /**
@@ -107,15 +144,29 @@ export const messageRepository = {
         mediaFileId: data.mediaFileId ?? null,
         mediaType: data.mediaType ?? null,
         mediaDuration: data.mediaDuration ?? null,
+        deliveryStatus: data.deliveryStatus ?? null,
+        deliveryError: data.deliveryError ?? null,
       },
     });
   },
 
-  /** История переписки для посетителя. Заметки для своих в неё не попадают никогда. */
+  /**
+   * История переписки для посетителя. Заметки для своих в неё не попадают никогда,
+   * ответ сотрудника, который посетитель не получил (FAILED), — тоже: покажется после
+   * повторной отправки. Записи без отметки (NULL) сделаны до её появления — их видно.
+   */
   async getHistory(userId: string, options: GetHistoryOptions = {}): Promise<MessageMap[]> {
     const { limit = 50, before, after } = options;
 
-    const where: Prisma.MessageMapWhereInput = { userId, isInternal: false };
+    const where: Prisma.MessageMapWhereInput = {
+      userId,
+      isInternal: false,
+      OR: [
+        { direction: 'USER_TO_SUPPORT' },
+        { deliveryStatus: null },
+        { deliveryStatus: { not: 'FAILED' } },
+      ],
+    };
 
     if (before) {
       where.id = { lt: before };

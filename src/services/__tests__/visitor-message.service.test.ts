@@ -27,6 +27,10 @@ vi.mock('../../db/repositories/message.repository.js', () => ({
   },
 }));
 
+vi.mock('../../config/sentry.js', () => ({
+  captureError: vi.fn(),
+}));
+
 vi.mock('../../utils/logger.js', () => ({
   logger: {
     debug: vi.fn(),
@@ -44,6 +48,7 @@ describe('visitor-message.service', () => {
   let autoChangeStatus: Mock;
   let cancelAutocloseTimer: Mock;
   let messageRepository: { create: Mock; createWebMessage: Mock };
+  let captureError: Mock;
 
   const visitor = {
     id: 'user-1',
@@ -75,6 +80,7 @@ describe('visitor-message.service', () => {
 
     const repo = await import('../../db/repositories/message.repository.js');
     messageRepository = repo.messageRepository as unknown as typeof messageRepository;
+    captureError = (await import('../../config/sentry.js')).captureError as Mock;
 
     reopenTicket.mockResolvedValue(false);
     showToSupport.mockResolvedValue({ topicMessageId: 700 });
@@ -182,6 +188,8 @@ describe('visitor-message.service', () => {
         mediaFileId: 'photo-1',
         mediaType: 'IMAGE',
         mediaDuration: undefined,
+        deliveryStatus: 'DELIVERED',
+        deliveryError: null,
       });
       expect(messageRepository.createWebMessage).not.toHaveBeenCalled();
     });
@@ -198,6 +206,8 @@ describe('visitor-message.service', () => {
         mediaFileId: undefined,
         mediaType: undefined,
         mediaDuration: undefined,
+        deliveryStatus: 'DELIVERED',
+        deliveryError: null,
       });
       expect(messageRepository.create).not.toHaveBeenCalled();
     });
@@ -277,7 +287,86 @@ describe('visitor-message.service', () => {
       await expect(acceptVisitorMessage(desk, visitor, 342, webText)).rejects.toThrow(
         'Telegram unavailable'
       );
-      expect(messageRepository.createWebMessage).not.toHaveBeenCalled();
+      expect(autoChangeStatus).not.toHaveBeenCalled();
+    });
+
+    it('should record a message support was not shown as undelivered, with the reason', async () => {
+      showToSupport.mockRejectedValue(new Error('Bad Request: message thread not found'));
+
+      await expect(acceptVisitorMessage(desk, visitor, 342, webText)).rejects.toThrow();
+
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith({
+        userId: 'user-1',
+        topicMessageId: undefined,
+        direction: 'USER_TO_SUPPORT',
+        channel: 'WEB',
+        text: 'Здравствуйте',
+        mediaFileId: undefined,
+        mediaType: undefined,
+        mediaDuration: undefined,
+        deliveryStatus: 'FAILED',
+        deliveryError: 'Bad Request: message thread not found',
+      });
+    });
+
+    it('should keep the file of an undelivered direct message so it can be sent again', async () => {
+      showToSupport.mockRejectedValue(new Error('Forbidden: bot was kicked'));
+      const message = {
+        message_id: 43,
+        voice: { file_id: 'voice-1', file_unique_id: 'v1', duration: 7 },
+      } as Message;
+
+      await expect(
+        acceptVisitorMessage(desk, visitor, 342, visitorMessageFromTelegram(message))
+      ).rejects.toThrow();
+
+      expect(messageRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dmMessageId: 43,
+          topicMessageId: undefined,
+          mediaFileId: 'voice-1',
+          mediaType: 'VOICE',
+          mediaDuration: 7,
+          deliveryStatus: 'FAILED',
+          deliveryError: 'Forbidden: bot was kicked',
+        })
+      );
+    });
+
+    it('should record an upload that never reached Telegram without a file', async () => {
+      showToSupport.mockRejectedValue(new Error('Request Entity Too Large'));
+
+      await expect(
+        acceptVisitorMessage(desk, visitor, 342, {
+          channel: 'WEB',
+          text: '',
+          attachment: { content: Buffer.from('x'), fileName: 'big.pdf', mediaType: 'DOCUMENT' },
+        })
+      ).rejects.toThrow();
+
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: '📎 big.pdf',
+          mediaFileId: undefined,
+          mediaType: 'DOCUMENT',
+          deliveryStatus: 'FAILED',
+        })
+      );
+    });
+
+    it('should pass the original refusal on when the undelivered record cannot be stored', async () => {
+      const refusal = new Error('Telegram unavailable');
+      const dbError = new Error('Database is down');
+      showToSupport.mockRejectedValue(refusal);
+      messageRepository.createWebMessage.mockRejectedValue(dbError);
+
+      await expect(acceptVisitorMessage(desk, visitor, 342, webText)).rejects.toBe(refusal);
+
+      expect(captureError).toHaveBeenCalledWith(dbError, {
+        action: 'recordVisitorMessageFailure',
+        userId: 'user-1',
+        topicId: 342,
+      });
     });
 
     it('should let a failure to reopen through without showing the message', async () => {

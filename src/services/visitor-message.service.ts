@@ -1,11 +1,9 @@
 import type { Message } from 'grammy/types';
-import type {
-  MediaType,
-  MessageChannel,
-  MessageMap,
-  User,
-} from '../generated/prisma/client.js';
+import type { MediaType, MessageChannel, MessageMap, User } from '../generated/prisma/client.js';
+import { captureError } from '../config/sentry.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
+import type { CreateWebMessageData } from '../db/repositories/message.repository.js';
+import { describeDeliveryError } from '../utils/delivery-error.js';
 import { logger } from '../utils/logger.js';
 import { extractStoredContent } from '../utils/media.js';
 import { cancelAutocloseTimer } from './autoclose.service.js';
@@ -101,24 +99,31 @@ function buildRecordText(message: VisitorMessage): string {
   return message.text;
 }
 
-/** Записать в историю показанное сотрудникам; у сообщения лички есть номер в личке */
+/**
+ * Записать сообщение в историю с исходом показа сотрудникам: показано — DELIVERED и номер
+ * в теме, отказ Telegram — FAILED и причина. У сообщения лички есть номер в личке.
+ * Загруженный файл, который не дошёл до Telegram, остаётся без file_id: повторить его нельзя.
+ */
 async function saveRecord(
   visitorId: string,
   message: VisitorMessage,
-  shown: ShownMessage
+  shown: ShownMessage | { failure: unknown }
 ): Promise<MessageMap> {
   const { attachment } = message;
   // Файл из Telegram уже имеет file_id; загруженному его выдаёт Telegram при показе в теме
   const telegramFile = isUpload(attachment) ? undefined : attachment;
-  const data = {
+  const failed = 'failure' in shown;
+  const data: CreateWebMessageData = {
     userId: visitorId,
-    topicMessageId: shown.topicMessageId,
-    direction: 'USER_TO_SUPPORT' as const,
+    topicMessageId: failed ? undefined : shown.topicMessageId,
+    direction: 'USER_TO_SUPPORT',
     channel: message.channel,
     text: buildRecordText(message),
-    mediaFileId: shown.mediaFileId ?? telegramFile?.fileId,
+    mediaFileId: (failed ? undefined : shown.mediaFileId) ?? telegramFile?.fileId,
     mediaType: attachment?.mediaType,
     mediaDuration: telegramFile?.duration,
+    deliveryStatus: failed ? 'FAILED' : 'DELIVERED',
+    deliveryError: failed ? describeDeliveryError(shown.failure) : null,
   };
 
   if (message.telegramMessage) {
@@ -126,6 +131,31 @@ async function saveRecord(
   }
 
   return messageRepository.createWebMessage(data);
+}
+
+/**
+ * Показать сообщение сотрудникам; отказ Telegram оставляет в истории запись с отметкой
+ * FAILED и причиной — её можно отправить снова (resend.service), — и уходит вызывающему.
+ * Не удалось и записать отказ — журнал и Sentry, наружу всё равно исходный отказ.
+ */
+async function showOrRecordFailure(
+  desk: SupportDesk,
+  visitor: User,
+  topicId: number,
+  message: VisitorMessage
+): Promise<ShownMessage | null> {
+  try {
+    return await showToSupport(desk, visitor, topicId, message);
+  } catch (failure) {
+    try {
+      await saveRecord(visitor.id, message, { failure });
+    } catch (error) {
+      const context = { action: 'recordVisitorMessageFailure', userId: visitor.id, topicId };
+      logger.error({ error, ...context }, 'Failed to record undelivered visitor message');
+      captureError(error, context);
+    }
+    throw failure;
+  }
 }
 
 /**
@@ -145,7 +175,7 @@ export async function acceptVisitorMessage(
 ): Promise<AcceptResult> {
   const reopened = await reopenTicket(desk, visitor, topicId);
 
-  const shown = await showToSupport(desk, visitor, topicId, message);
+  const shown = await showOrRecordFailure(desk, visitor, topicId, message);
   if (!shown) {
     logger.warn(
       { userId: visitor.id, messageId: message.telegramMessage?.message_id },

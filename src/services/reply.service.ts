@@ -5,6 +5,7 @@ import type { SupportReply } from '../channels/index.js';
 import { captureError } from '../config/sentry.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import type { CreateWebMessageData } from '../db/repositories/message.repository.js';
+import { describeDeliveryError } from '../utils/delivery-error.js';
 import { logger } from '../utils/logger.js';
 import { extractStoredContent } from '../utils/media.js';
 
@@ -38,21 +39,8 @@ function buildRecordData(visitorId: string, reply: SupportReply): CreateWebMessa
     mediaFileId: reply.mediaFileId,
     mediaType: reply.mediaType,
     mediaDuration: reply.mediaDuration,
+    deliveryStatus: 'PENDING',
   };
-}
-
-/** Убрать запись ответа, который никто не получил: история не должна показывать недоставленное */
-async function discardRecord(record: MessageMap): Promise<void> {
-  try {
-    await messageRepository.deleteById(record.id);
-  } catch (error) {
-    logger.error({ error, recordId: record.id }, 'Failed to discard undelivered reply record');
-    captureError(error, {
-      action: 'discardReplyRecord',
-      recordId: record.id,
-      userId: record.userId,
-    });
-  }
 }
 
 /**
@@ -77,7 +65,10 @@ export type ChannelDeliveryResult =
 
 /** Итог доставки ответа: запись истории и исход по каждому каналу посетителя */
 export interface ReplyDeliveryResult {
-  /** Запись истории ответа; null — ответ не получил ни один канал */
+  /**
+   * Запись истории доставленного ответа; null — ответ не получил ни один канал (запись
+   * осталась в истории с отметкой FAILED и причиной) или каналов нет
+   */
   record: MessageMap | null;
   /** В порядке каналов посетителя: сначала личка, потом виджет */
   outcomes: ChannelDeliveryResult[];
@@ -118,11 +109,87 @@ async function deliverToChannel(
 }
 
 /**
+ * Причина отказа для отметки: по каждому каналу, который ответ не получил, — «КАНАЛ: причина».
+ * Ответ где-то доставлен — только отказавшие каналы; нигде — и те, кому нечего было показать.
+ */
+function describeFailedChannels(
+  outcomes: ChannelDeliveryResult[],
+  delivered: boolean
+): string | null {
+  const reasons = outcomes.flatMap((outcome) => {
+    if (outcome.status === 'failed') {
+      return [`${outcome.channel}: ${describeDeliveryError(outcome.error)}`];
+    }
+    if (outcome.status === 'notSent' && !delivered) {
+      return [`${outcome.channel}: nothing_to_show`];
+    }
+    return [];
+  });
+
+  return reasons.length > 0 ? reasons.join('; ') : null;
+}
+
+/**
+ * Записать исход доставки ответа — единственное место, где ставится отметка доставки
+ * ответа: DELIVERED, если ответ дошёл хотя бы в один канал, иначе FAILED; причина — по
+ * отказавшим каналам. Отказ базы здесь ответ не отменяет (он уже у посетителя): журнал,
+ * Sentry и запись как была.
+ */
+async function recordReplyOutcome(
+  record: MessageMap,
+  outcomes: ChannelDeliveryResult[],
+  delivered: boolean
+): Promise<MessageMap> {
+  try {
+    return await messageRepository.recordDelivery(record.id, {
+      deliveryStatus: delivered ? 'DELIVERED' : 'FAILED',
+      deliveryError: describeFailedChannels(outcomes, delivered),
+    });
+  } catch (error) {
+    const context = { action: 'recordReplyDelivery', recordId: record.id, userId: record.userId };
+    logger.error({ error, ...context }, 'Failed to record support reply delivery outcome');
+    captureError(error, context);
+    return record;
+  }
+}
+
+/** Итог отправки по готовой записи: запись с отметкой исхода и исход по каждому каналу */
+export interface RecordedReplyDelivery {
+  stored: MessageMap;
+  outcomes: ChannelDeliveryResult[];
+}
+
+/**
+ * Отправить ответ по уже созданной записи истории во все каналы посетителя и записать
+ * исход. Зовут доставка нового ответа и повторная отправка (resend.service).
+ */
+export async function deliverRecordedReply(
+  visitor: User,
+  reply: SupportReply,
+  created: MessageMap
+): Promise<RecordedReplyDelivery> {
+  let record = created;
+  const outcomes: ChannelDeliveryResult[] = [];
+
+  for (const channel of getVisitorChannels(visitor)) {
+    const outcome = await deliverToChannel(channel, visitor, reply, record);
+    outcomes.push(outcome);
+    if (outcome.status === 'delivered' && outcome.messageId !== undefined) {
+      record = await messageRepository.updateDmMessageId(record.id, outcome.messageId);
+    }
+  }
+
+  const delivered = outcomes.some((outcome) => outcome.status === 'delivered');
+  return { stored: await recordReplyOutcome(record, outcomes, delivered), outcomes };
+}
+
+/**
  * Доставить ответ сотрудника во все каналы посетителя: сначала личка, потом виджет.
  *
- * Запись истории одна на ответ: создаётся до отправки, каждый канал получает её;
- * номер сообщения, который вернул канал (личка), дописывается в неё. Ни один канал
- * не отправил — запись удаляется, record в итоге null.
+ * Запись истории одна на ответ: создаётся до отправки с отметкой PENDING, каждый канал
+ * получает её; номер сообщения, который вернул канал (личка), дописывается в неё. После
+ * отправки — отметка DELIVERED или FAILED с причиной; недоставленный ответ остаётся в
+ * истории, его можно отправить снова (resend.service), а record в итоге null.
  *
  * Каждый канал получает ответ независимо: отказ одного не мешает остальным и
  * возвращается исходом failed, а не исключением. Исключением заканчивается только
@@ -138,23 +205,10 @@ export async function deliverSupportReply(
     return { record: null, outcomes: [] };
   }
 
-  let record = await messageRepository.createWebMessage(buildRecordData(visitor.id, reply));
-  const outcomes: ChannelDeliveryResult[] = [];
-
-  for (const channel of channels) {
-    const outcome = await deliverToChannel(channel, visitor, reply, record);
-    outcomes.push(outcome);
-    if (outcome.status === 'delivered' && outcome.messageId !== undefined) {
-      record = await messageRepository.updateDmMessageId(record.id, outcome.messageId);
-    }
-  }
-
-  if (!outcomes.some((outcome) => outcome.status === 'delivered')) {
-    await discardRecord(record);
-    return { record: null, outcomes };
-  }
-
-  return { record, outcomes };
+  const created = await messageRepository.createWebMessage(buildRecordData(visitor.id, reply));
+  const { stored, outcomes } = await deliverRecordedReply(visitor, reply, created);
+  const delivered = outcomes.some((outcome) => outcome.status === 'delivered');
+  return { record: delivered ? stored : null, outcomes };
 }
 
 /**
