@@ -23,8 +23,28 @@ describe('return-path', () => {
       'projects/5',
       '/login',
       '/login?next=/projects',
+      '/login/',
+      '/./login',
+      '/.//evil.example',
+      '/.//x',
+      '/x/..//evil.example',
+      '/a/../..//x',
+      '/%2e//evil.example',
+      '/%2E%2E//evil.example',
+      '/x/%2e%2e//evil.example',
     ])('should fall back to the cabinet root for %s', (raw) => {
       expect(safeReturnPath(raw)).toBe('/')
+    })
+  })
+
+  describe('safeReturnPath with encoded slashes', () => {
+    it.each([
+      '/%2f%2fevil.example',
+      '/%2F%2Fevil.example',
+      '/.%2f%2fevil.example',
+      '/x/..%2f%2fevil.example',
+    ])('should never return a path starting with a double slash for %s', (raw) => {
+      expect(safeReturnPath(raw).startsWith('//')).toBe(false)
     })
   })
 

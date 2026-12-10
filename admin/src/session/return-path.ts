@@ -13,10 +13,16 @@ export function safeReturnPath(raw: string | null): string {
     return DEFAULT_RETURN_PATH
   }
   const url = new URL(raw, ORIGIN)
-  if (url.origin !== ORIGIN || url.pathname === '/login') {
+  // Проверяется итоговый путь: «/./» и «/x/../» перед двойной косой дают «//» только после разбора
+  if (url.origin !== ORIGIN || url.pathname.startsWith('//') || isLoginPath(url.pathname)) {
     return DEFAULT_RETURN_PATH
   }
   return url.pathname + url.search + url.hash
+}
+
+/** Экран входа: маршруты без учёта регистра и косой в конце */
+function isLoginPath(pathname: string): boolean {
+  return pathname.toLowerCase().replace(/\/+$/, '') === '/login'
 }
 
 /** Адрес экрана входа, который вернёт на path после входа */
