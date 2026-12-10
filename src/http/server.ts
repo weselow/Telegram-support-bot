@@ -11,6 +11,7 @@ import { mediaRoutes } from './routes/media.routes.js';
 import { widgetErrorsRoutes } from './routes/widget-errors.js';
 import { telegramWebhookRoute } from './routes/telegram-webhook.js';
 import { adminRoutes } from './routes/admin/index.js';
+import { adminStaticRoutes } from './admin-static.js';
 import { httpServerOptions } from './server-options.js';
 import { securityHeadersHook } from './middleware/security-headers.js';
 import { registerWebSocket } from './ws/websocket.js';
@@ -38,6 +39,9 @@ export async function startHttpServer(): Promise<FastifyInstance> {
     cacheControl: true,
     maxAge: 86400000, // 1 day in ms
   });
+
+  // Кабинет (admin/, собранный Vite): /admin/ и переходы внутри приложения
+  await server.register(adminStaticRoutes, { root: join(__dirname, '../../public/admin') });
 
   // Register routes
   await server.register(healthRoute);
