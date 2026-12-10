@@ -1,14 +1,23 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { GrammyError } from 'grammy';
 import type { Message } from 'grammy/types';
-import type { MessageMap, MediaType, User } from '../../generated/prisma/client.js';
-import { formatMessage, messages } from '../../config/messages.js';
+import type { MessageMap, MediaType, Project, User } from '../../generated/prisma/client.js';
+import { messages } from '../../config/messages.js';
 import type { SupportReply } from '../types.js';
 import { telegramVisitor } from '../telegram-visitor.js';
 
 // Бот проекта посетителя берётся из реестра; у каждого проекта свой
 vi.mock('../../bot/bot-registry.js', () => ({
   getProjectBot: vi.fn(),
+}));
+
+// Тексты посетителя читает настоящий visitor-texts.service: подменена только база
+vi.mock('../../db/repositories/project.repository.js', () => ({
+  projectRepository: { findById: vi.fn() },
+}));
+
+vi.mock('../../db/repositories/service-settings.repository.js', () => ({
+  serviceSettingsRepository: { get: vi.fn() },
 }));
 
 vi.mock('../../utils/logger.js', () => ({
@@ -226,6 +235,26 @@ const RECORD: MessageMap = {
   createdAt: new Date('2026-12-10T08:30:00Z'),
 };
 
+/** Проект без своих текстов: посетитель видит тексты из config/messages.json */
+const PROJECT: Project = {
+  id: 1,
+  accountId: 1,
+  name: 'Магазин',
+  publicKey: 'pk_00000000000000000000000000000001',
+  timezone: null,
+  allowAnyOrigin: false,
+  slaFirstReminderMinutes: null,
+  slaSecondReminderMinutes: null,
+  slaEscalationMinutes: null,
+  autocloseDays: null,
+  escalationTgUserId: null,
+  widgetSettings: null,
+  texts: null,
+  wizardSteps: null,
+  createdAt: new Date('2026-12-01T10:00:00Z'),
+  updatedAt: new Date('2026-12-01T10:00:00Z'),
+};
+
 function createApi(): TelegramApi {
   return {
     sendMessage: vi.fn(),
@@ -247,6 +276,7 @@ function createApi(): TelegramApi {
 describe('telegram-visitor', () => {
   let api: TelegramApi;
   let getProjectBot: Mock;
+  let findProject: Mock;
   let warn: Mock;
   let error: Mock;
 
@@ -256,6 +286,11 @@ describe('telegram-visitor', () => {
     api = createApi();
     getProjectBot = (await import('../../bot/bot-registry.js')).getProjectBot as Mock;
     getProjectBot.mockReturnValue({ api });
+    findProject = (await import('../../db/repositories/project.repository.js')).projectRepository
+      .findById as Mock;
+    findProject.mockResolvedValue(PROJECT);
+    const settingsRepo = await import('../../db/repositories/service-settings.repository.js');
+    (settingsRepo.serviceSettingsRepository.get as Mock).mockResolvedValue(null);
     const { logger } = await import('../../utils/logger.js');
     warn = logger.warn as Mock;
     error = logger.error as Mock;
@@ -833,8 +868,23 @@ describe('telegram-visitor', () => {
 
       expect(api.sendMessage).toHaveBeenCalledWith(
         123456,
-        formatMessage(messages.autoclose.client, { days: 5 })
+        messages.autoclose.client.replace('{days}', '5')
       );
+      expect(findProject).toHaveBeenCalledWith(2);
+    });
+
+    it('should take the autoclose text from the project of the visitor', async () => {
+      api.sendMessage.mockResolvedValue({ message_id: 21 });
+      findProject.mockResolvedValue({
+        ...PROJECT,
+        id: 2,
+        publicKey: 'pk_00000000000000000000000000000002',
+        texts: { 'autoclose.client': 'Тишина {days} дней — обращение закрыто.' },
+      });
+
+      await telegramVisitor.notifyAutoclosed?.({ ...VISITOR, projectId: 2 }, 5);
+
+      expect(api.sendMessage).toHaveBeenCalledWith(123456, 'Тишина 5 дней — обращение закрыто.');
     });
 
     it('should let the Telegram error through to the caller', async () => {

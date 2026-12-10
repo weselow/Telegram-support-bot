@@ -19,10 +19,3 @@ export const PROJECT_LIMIT_MAX = 100;
 export function projectLimitOf(account: { projectLimit: number | null }): number {
   return account.projectLimit ?? DEFAULT_PROJECT_LIMIT;
 }
-
-/**
- * Название магазина проекта №1 — подставляется в приветствие посетителя на место
- * {site}. Временно, до 9u9.5.8: пока приветствие берётся из config/messages.json,
- * а не из текстов проекта.
- */
-export const DEFAULT_PROJECT_SITE_NAME = 'Dellshop.ru';

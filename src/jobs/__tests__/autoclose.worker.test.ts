@@ -52,6 +52,11 @@ vi.mock('../../db/repositories/project.repository.js', () => ({
   projectRepository: { findById: vi.fn() },
 }));
 
+// Текст посетителю — из текстов проекта; читает настоящий visitor-texts.service
+vi.mock('../../db/repositories/service-settings.repository.js', () => ({
+  serviceSettingsRepository: { get: vi.fn() },
+}));
+
 vi.mock('../../db/repositories/event.repository.js', () => ({
   eventRepository: { create: vi.fn() },
 }));
@@ -177,6 +182,8 @@ describe('autoclose.worker', () => {
     findProject = (await import('../../db/repositories/project.repository.js'))
       .projectRepository.findById as Mock;
     findProject.mockResolvedValue(buildProject());
+    const settingsRepo = await import('../../db/repositories/service-settings.repository.js');
+    (settingsRepo.serviceSettingsRepository.get as Mock).mockResolvedValue(null);
     const eventRepo = await import('../../db/repositories/event.repository.js');
     (eventRepo.eventRepository.create as Mock).mockResolvedValue(undefined);
     sendToUser = (await import('../../http/ws/connection-manager.js')).sendToUser as Mock;
@@ -388,12 +395,31 @@ describe('autoclose.worker', () => {
 
       await runJob({ userId: 'user-1', topicId: TOPIC_ID, days: 5 });
 
+      // Срок — из задачи, а не из настроек проекта (у проекта 2 — 14 дней), хоть
+      // проект и читается: за текстами посетителя
       expect(topicText()).toBe(formatMessage(messages.autoclose.topic, { days: 5 }));
       expect(sendMessage).toHaveBeenCalledWith(
         777,
         formatMessage(messages.autoclose.client, { days: 5 })
       );
-      expect(findProject).not.toHaveBeenCalled();
+    });
+
+    it('should take the visitor text from the texts of the project of the ticket', async () => {
+      findById.mockResolvedValue(buildVisitor({ projectId: 2, tgUserId: 777n }));
+      findProject.mockResolvedValue(
+        buildProject({
+          id: 2,
+          autocloseDays: 14,
+          texts: { 'autoclose.client': 'В проекте закрываем тикет через {days} дней' },
+        })
+      );
+
+      await runJob({ userId: 'user-1', topicId: TOPIC_ID, days: 5 });
+
+      expect(findProject).toHaveBeenCalledWith(2);
+      expect(sendMessage).toHaveBeenCalledWith(777, 'В проекте закрываем тикет через 5 дней');
+      // Текст сотрудникам в тему — общий для всех проектов
+      expect(topicText()).toBe(formatMessage(messages.autoclose.topic, { days: 5 }));
     });
 
     it('should use the default number of days for a project without its own value', async () => {

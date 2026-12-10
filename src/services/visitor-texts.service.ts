@@ -1,6 +1,7 @@
 import { messages } from '../config/messages.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
 import { serviceSettingsRepository } from '../db/repositories/service-settings.repository.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * Ключи текстов для посетителя — точечные пути в config/messages.json. Владелец
@@ -22,6 +23,8 @@ export const VISITOR_TEXT_KEYS = [
   'webOnboarding.askPhone',
   'webToTelegram.welcome',
   'webToTelegram.askPhone',
+  'startLink.siteInvalid',
+  'startLink.webChatInvalid',
   'ticketCreated',
   'ticketCreateError',
   'deliveryFailed',
@@ -41,8 +44,9 @@ export const VISITOR_TEXT_KEYS = [
 export type VisitorTextKey = (typeof VISITOR_TEXT_KEYS)[number];
 
 /**
- * Подстановки, допустимые в текстах для посетителя. name, site, phone и days
- * передаёт вызывающий код, service и help приходят из service_settings.substitutions.
+ * Подстановки, допустимые в текстах для посетителя. site — название проекта,
+ * service и help приходят из service_settings.substitutions, name, phone и days
+ * передаёт вызывающий код.
  */
 export const VISITOR_PLACEHOLDERS = ['name', 'site', 'phone', 'days', 'service', 'help'] as const;
 
@@ -119,34 +123,83 @@ export function validateVisitorTemplate(text: string): string[] {
   return [...new Set(names.filter((name) => !isPlaceholder(name)))];
 }
 
+/** Метка на месте подстановки без значения; в текстах владельца такого знака нет */
+const DROPPED = '\u0000';
+
+/** Знак, вводивший подстановку (запятая, двоеточие, точка с запятой), с пробелами после него */
+const INTRODUCING_SIGN = /[,;:][ \t]*$/;
+
+/** Текст после подстановки начинается знаком конца предложения или таким же знаком */
+const SENTENCE_SIGN = /^[ \t]*[,.!?]/;
+
+/** Начало текста после подстановки: пробелы до края и знак, вводивший подстановку */
+const OPENING_GAP = /^\s*(?:[,;:][ \t]*)?/;
+
 /**
  * Текст для отправки: подстановки заменены значениями. Подстановка без значения
  * (и такая, которой нет в VISITOR_PLACEHOLDERS) уходит целиком — посетитель не
  * должен увидеть «{name}».
  *
- * После ушедшей подстановки остаётся то, что вело к ней: лишние пробелы и знак,
- * который её вводил. Это выравнивается во всём тексте: после замены уже не узнать,
- * что появилось «из-за подстановки», а написанное владельцем вручную эти правила
- * почти не задевают:
- * - двойные пробелы после слова схлопываются в один (отступы в начале строк
- *   остаются); пробел перед запятой, точкой, вопросом и восклицанием и перед
- *   переводом строки уходит. Сами переводы строк не трогаются: абзацы в текстах
- *   сделаны пустой строкой;
- * - запятая, двоеточие и точка с запятой уходят, если сразу за ними идёт запятая,
- *   точка, вопрос или восклицание или они стоят в начале текста: «Здравствуйте, !»
- *   → «Здравствуйте!», «, спасибо» → «спасибо». В конце текста знак остаётся
- *   («Обновили:»): иначе ушёл бы и заголовок вроде «Выберите пункт:».
- *   Двоеточие и точка с запятой в правый список не входят: так смайлы «:)» и «;)»
- *   остаются как написаны;
- * - пробелы по краям текста уходят.
+ * Правится только место ушедшей подстановки, остальной текст остаётся как
+ * написан, вплоть до двойных пробелов и пробела перед точкой («Подождите ...»).
+ * На месте ушедшей подстановки остаётся метка, и выравнивается лишь вокруг неё:
+ * - между словами остаётся один пробел: «Ваш номер {phone} сохранён» →
+ *   «Ваш номер сохранён»;
+ * - знак, вводивший подстановку, уходит, если за ней идёт запятая, точка,
+ *   вопрос или восклицание: «Здравствуйте, {name}!» → «Здравствуйте!». В конце
+ *   текста знак остаётся («Обновили:»): иначе ушёл бы и заголовок вроде
+ *   «Выберите пункт:»;
+ * - в начале текста ушедшая подстановка уносит пробелы до края и знак после
+ *   себя: «{name}, опишите проблему.» → «опишите проблему.»;
+ * - переводы строк остаются как написаны: абзацы в текстах сделаны пустой строкой.
  */
 export function renderVisitorText(template: string, vars: VisitorTextVars = {}): string {
-  return template
-    .replace(PLACEHOLDER_PATTERN, (_match, name: string) => placeholderValue(name, vars))
-    .replace(/([^\s]) {2,}/g, '$1 ')
-    .replace(/ (?=[,.!?]|\n)/g, '')
-    .replace(/^[,;:] +|[,;:] *(?=[,.!?])/g, '')
-    .trim();
+  let text = template.replace(PLACEHOLDER_PATTERN, (_match, name: string) => {
+    const value = placeholderValue(name, vars);
+    return value === '' ? DROPPED : value;
+  });
+
+  // Закрытие первого промежутка сдвигает остальные, поэтому каждый раз с начала
+  for (let at = text.indexOf(DROPPED); at !== -1; at = text.indexOf(DROPPED)) {
+    text = closeGap(text, at);
+  }
+
+  return text;
+}
+
+/**
+ * Закрыть промежуток на месте метки в позиции at: соединить текст до неё и
+ * после. На краю текста метка уносит пробелы до края, а в начале — и знак после
+ * себя.
+ */
+function closeGap(text: string, at: number): string {
+  const head = text.slice(0, at);
+  const tail = text.slice(at + 1);
+
+  if (head.trim() === '') {
+    return tail.replace(OPENING_GAP, '');
+  }
+  if (tail.trim() === '') {
+    return head.replace(/\s+$/, '');
+  }
+
+  // Введший знак лишний, когда за подстановкой идёт знак конца предложения
+  const signDropped = INTRODUCING_SIGN.test(head) && SENTENCE_SIGN.test(tail);
+  return joinGap(signDropped ? head.replace(INTRODUCING_SIGN, '') : head, tail);
+}
+
+/**
+ * Соединить текст до и после промежутка. Пробелы рядом с ним уходят, но между
+ * словами остаётся один. Перевод строки и знак конца предложения приклеиваются
+ * к слову перед ними.
+ */
+function joinGap(head: string, tail: string): string {
+  const hadSpace = /[ \t]$/.test(head) || /^[ \t]/.test(tail);
+  const left = head.replace(/[ \t]+$/, '');
+  const right = tail.replace(/^[ \t]+/, '');
+  const tight = left.endsWith('\n') || /^[\n,.!?]/.test(right);
+
+  return hadSpace && !tight ? `${left} ${right}` : left + right;
 }
 
 /** service и help из настроек сервиса; не строка или пусто — подстановки нет */
@@ -162,10 +215,47 @@ function serviceVars(substitutions: unknown): VisitorTextVars {
   };
 }
 
+/** Откуда взят шаблон: тексты проекта, тексты сервиса или config/messages.json */
+type TextLayer = 'project' | 'service' | 'file';
+
+/**
+ * Текст первого слоя, который после подстановки не опустел: проект → сервис →
+ * файл. Слой без текста пропускается молча, а опустевший после подстановки
+ * (например, из одной подстановки без значения) — с предупреждением: Telegram
+ * отвечает 400 на пустое сообщение, посетителю уходит текст следующего слоя.
+ */
+function renderLayers(
+  projectId: number,
+  key: VisitorTextKey,
+  layers: VisitorTextLayers,
+  vars: VisitorTextVars
+): string {
+  const templates: [TextLayer, string | undefined][] = [
+    ['project', layerText(layers.projectTexts, key)],
+    ['service', layerText(layers.serviceTexts, key)],
+    ['file', fileText(key)],
+  ];
+
+  let text = '';
+  for (const [layer, template] of templates) {
+    if (template === undefined) {
+      continue;
+    }
+    text = renderVisitorText(template, vars);
+    if (text.trim() !== '') {
+      return text;
+    }
+    logger.warn({ projectId, key, layer }, 'Visitor text is empty after substitution');
+  }
+
+  return text;
+}
+
 /**
  * Готовый текст для посетителя по ключу: тексты проекта и сервиса берутся из
- * базы, service и help — из настроек сервиса. Значения вызывающего главнее.
- * Проект не найден — исключение: это ошибка кода, а не посетителя.
+ * базы, site — название проекта, service и help — из настроек сервиса. Значения
+ * вызывающего главнее. Опустевший после подстановки слой сменяется следующим
+ * (renderLayers). Проект не найден — исключение: это ошибка кода, а не посетителя.
  */
 export async function getVisitorText(
   projectId: number,
@@ -179,9 +269,11 @@ export async function getVisitorText(
   if (project === null) {
     throw new Error(`Project #${String(projectId)} not found: visitor text "${key}"`);
   }
-  const template = resolveVisitorTemplate(key, {
-    projectTexts: project.texts,
-    serviceTexts: settings?.texts,
-  });
-  return renderVisitorText(template, { ...serviceVars(settings?.substitutions), ...vars });
+
+  return renderLayers(
+    projectId,
+    key,
+    { projectTexts: project.texts, serviceTexts: settings?.texts },
+    { site: project.name, ...serviceVars(settings?.substitutions), ...vars }
+  );
 }
