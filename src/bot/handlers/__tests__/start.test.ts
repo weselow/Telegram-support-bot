@@ -13,7 +13,7 @@ vi.mock('../../../services/onboarding.service.js', () => ({
 }));
 
 vi.mock('../../../http/routes/ask-support.js', () => ({
-  getRedirectData: vi.fn().mockResolvedValue(null),
+  getRedirectData: vi.fn().mockResolvedValue({ status: 'notFound' }),
 }));
 
 vi.mock('../../../services/web-chat.service.js', () => ({
@@ -24,8 +24,8 @@ vi.mock('../../../http/ws/connection-manager.js', () => ({
   sendToUser: vi.fn(),
 }));
 
-vi.mock('../../bot.js', () => ({
-  bot: { api: { sendMessage: vi.fn() } },
+vi.mock('../../bot-registry.js', () => ({
+  getProjectBot: vi.fn(() => ({ api: { sendMessage: vi.fn() } })),
 }));
 
 vi.mock('../../../config/sentry.js', () => ({
@@ -116,11 +116,15 @@ describe('startHandler', () => {
       const { logger } = await import('../../../utils/logger.js');
 
       vi.mocked(getRedirectData).mockResolvedValueOnce({
-        ip: '8.8.8.8',
-        sourceUrl: 'https://example.com',
-        city: 'Москва',
-        geoipResponse: null,
-        createdAt: '2025-12-27T12:00:00.000Z',
+        status: 'found',
+        data: {
+          projectId: PROJECT.projectId,
+          ip: '8.8.8.8',
+          sourceUrl: 'https://example.com',
+          city: 'Москва',
+          geoipResponse: null,
+          createdAt: '2025-12-27T12:00:00.000Z',
+        },
       });
 
       const ctxWithPayload: MockContext = {
@@ -136,7 +140,7 @@ describe('startHandler', () => {
 
       await startHandler(ctxWithPayload as unknown as BotContext);
 
-      expect(getRedirectData).toHaveBeenCalledWith('abc12345');
+      expect(getRedirectData).toHaveBeenCalledWith('abc12345', PROJECT.projectId);
       expect(logger.info).toHaveBeenCalledWith(
         expect.objectContaining({ ip: '8.8.8.8', city: 'Москва' }),
         'User arrived from website redirect',
@@ -158,7 +162,7 @@ describe('startHandler', () => {
       const { setOnboardingState } = await import('../../../services/onboarding.service.js');
       const { logger } = await import('../../../utils/logger.js');
 
-      vi.mocked(getRedirectData).mockResolvedValueOnce(null);
+      vi.mocked(getRedirectData).mockResolvedValueOnce({ status: 'notFound' });
 
       const ctxWithPayload: MockContext = {
         project: PROJECT,
@@ -173,7 +177,7 @@ describe('startHandler', () => {
 
       await startHandler(ctxWithPayload as unknown as BotContext);
 
-      expect(getRedirectData).toHaveBeenCalledWith('deadbeef');
+      expect(getRedirectData).toHaveBeenCalledWith('deadbeef', PROJECT.projectId);
       expect(logger.debug).toHaveBeenCalledWith(
         expect.objectContaining({ payload: 'deadbeef' }),
         'No redirect data found for payload',
@@ -183,6 +187,21 @@ describe('startHandler', () => {
         BigInt(123456),
         { step: 'awaiting_question' },
       );
+    });
+
+    it('should refuse a site link of another project and start no onboarding', async () => {
+      const { getRedirectData } = await import('../../../http/routes/ask-support.js');
+      const { setOnboardingState } = await import('../../../services/onboarding.service.js');
+      vi.mocked(getRedirectData).mockResolvedValueOnce({ status: 'otherProject' });
+      mockCtx.match = 'abc12345';
+
+      await startHandler(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply).toHaveBeenCalledTimes(1);
+      expect(mockCtx.reply).toHaveBeenCalledWith(
+        expect.stringContaining('Ссылка недействительна')
+      );
+      expect(setOnboardingState).not.toHaveBeenCalled();
     });
 
     it('should skip lookup for invalid payload format', async () => {
@@ -265,11 +284,14 @@ describe('startHandler', () => {
       const { setOnboardingState } = await import('../../../services/onboarding.service.js');
 
       vi.mocked(getRedirectData).mockResolvedValueOnce({
-        ip: '1.2.3.4',
-        sourceUrl: null,
-        city: null,
-        geoipResponse: null,
-        createdAt: '2025-12-27T12:00:00.000Z',
+        status: 'found',
+        data: {
+          ip: '1.2.3.4',
+          sourceUrl: null,
+          city: null,
+          geoipResponse: null,
+          createdAt: '2025-12-27T12:00:00.000Z',
+        },
       });
 
       const ctxWithPayload: MockContext = {
@@ -360,6 +382,31 @@ describe('startHandler', () => {
 
       await startHandler(linkCtx as unknown as BotContext);
 
+      expect(sendToUser).not.toHaveBeenCalled();
+    });
+
+    it('should check the link against the project of the bot', async () => {
+      const { processLinkToken } = await import('../../../services/web-chat.service.js');
+
+      await startHandler(linkCtx as unknown as BotContext);
+
+      expect(processLinkToken).toHaveBeenCalledWith(LINK_TOKEN, PROJECT.projectId, {
+        tgUserId: 123456n,
+        tgUsername: 'ivan',
+        tgFirstName: 'Иван',
+      });
+    });
+
+    it('should call the link invalid when it belongs to another project', async () => {
+      const { processLinkToken } = await import('../../../services/web-chat.service.js');
+      vi.mocked(processLinkToken).mockResolvedValue(null);
+
+      await startHandler(linkCtx as unknown as BotContext);
+
+      expect(linkCtx.reply).toHaveBeenCalledTimes(1);
+      expect(linkCtx.reply).toHaveBeenCalledWith(
+        expect.stringContaining('Ссылка недействительна')
+      );
       expect(sendToUser).not.toHaveBeenCalled();
     });
 
