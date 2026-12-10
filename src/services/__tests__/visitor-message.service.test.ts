@@ -305,7 +305,7 @@ describe('visitor-message.service', () => {
         mediaType: undefined,
         mediaDuration: undefined,
         deliveryStatus: 'FAILED',
-        deliveryError: 'Bad Request: message thread not found',
+        deliveryError: 'TOPIC: Bad Request: message thread not found',
       });
     });
 
@@ -328,7 +328,7 @@ describe('visitor-message.service', () => {
           mediaType: 'VOICE',
           mediaDuration: 7,
           deliveryStatus: 'FAILED',
-          deliveryError: 'Forbidden: bot was kicked',
+          deliveryError: 'TOPIC: Forbidden: bot was kicked',
         })
       );
     });

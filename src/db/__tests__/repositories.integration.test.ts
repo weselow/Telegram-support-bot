@@ -564,7 +564,7 @@ describe('Repositories Integration Tests', () => {
       expect(await messageRepository.claimForResend(record.id)).toBe(false);
     });
 
-    it('should hide an undelivered reply from the visitor history and keep the rest', async () => {
+    it('should hide undelivered messages of both sides from the visitor history and keep the rest', async () => {
       const failed = await createReply('FAILED');
       const delivered = await createReply('DELIVERED');
       const legacy = await createReply();
@@ -579,7 +579,8 @@ describe('Repositories Integration Tests', () => {
       const ids = (await messageRepository.getHistory(testUserId)).map((record) => record.id);
 
       expect(ids).not.toContain(failed.id);
-      expect(ids).toEqual(expect.arrayContaining([delivered.id, legacy.id, visitorFailed.id]));
+      expect(ids).not.toContain(visitorFailed.id);
+      expect(ids).toEqual(expect.arrayContaining([delivered.id, legacy.id]));
     });
   });
 

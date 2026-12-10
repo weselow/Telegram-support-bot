@@ -3,7 +3,7 @@ import type { MediaType, MessageChannel, MessageMap, User } from '../generated/p
 import { captureError } from '../config/sentry.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import type { CreateWebMessageData } from '../db/repositories/message.repository.js';
-import { describeDeliveryError } from '../utils/delivery-error.js';
+import { formatDeliveryError } from '../utils/delivery-error.js';
 import { logger } from '../utils/logger.js';
 import { extractStoredContent } from '../utils/media.js';
 import { cancelAutocloseTimer } from './autoclose.service.js';
@@ -123,7 +123,7 @@ async function saveRecord(
     mediaType: attachment?.mediaType,
     mediaDuration: telegramFile?.duration,
     deliveryStatus: failed ? 'FAILED' : 'DELIVERED',
-    deliveryError: failed ? describeDeliveryError(shown.failure) : null,
+    deliveryError: failed ? formatDeliveryError('TOPIC', shown.failure) : null,
   };
 
   if (message.telegramMessage) {

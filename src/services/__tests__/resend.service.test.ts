@@ -22,7 +22,8 @@ vi.mock('../message.service.js', () => ({
   showToSupport: vi.fn(),
 }));
 
-vi.mock('../reply.service.js', () => ({
+vi.mock('../reply.service.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../reply.service.js')>()),
   deliverRecordedReply: vi.fn(),
 }));
 
@@ -97,9 +98,12 @@ describe('resend.service', () => {
     it('should send an undelivered reply to the visitor again by the same record', async () => {
       findById.mockResolvedValue(failedReply);
       const stored = { ...failedReply, deliveryStatus: 'DELIVERED', deliveryError: null };
-      deliverRecordedReply.mockResolvedValue({ stored, outcomes: [] });
+      deliverRecordedReply.mockResolvedValue({
+        stored,
+        outcomes: [{ channel: 'TELEGRAM', status: 'delivered' }],
+      });
 
-      const result = await resendMessage('map-1');
+      const result = await resendMessage(7, 'map-1');
 
       expect(claimForResend).toHaveBeenCalledWith('map-1');
       expect(deliverRecordedReply).toHaveBeenCalledWith(
@@ -112,9 +116,12 @@ describe('resend.service', () => {
 
     it('should report a reply that failed again with the record marked undelivered', async () => {
       findById.mockResolvedValue(failedReply);
-      deliverRecordedReply.mockResolvedValue({ stored: failedReply, outcomes: [] });
+      deliverRecordedReply.mockResolvedValue({
+        stored: failedReply,
+        outcomes: [{ channel: 'TELEGRAM', status: 'failed', error: 'bot_not_running' }],
+      });
 
-      const result = await resendMessage('map-1');
+      const result = await resendMessage(7, 'map-1');
 
       expect(result).toEqual({ status: 'failed', record: failedReply });
     });
@@ -123,12 +130,12 @@ describe('resend.service', () => {
       findById.mockResolvedValue(failedReply);
       findVisitor.mockResolvedValue({ ...visitor, tgUserId: null, webSessionId: null });
 
-      const result = await resendMessage('map-1');
+      const result = await resendMessage(7, 'map-1');
 
       expect(deliverRecordedReply).not.toHaveBeenCalled();
       expect(recordDelivery).toHaveBeenCalledWith('map-1', {
         deliveryStatus: 'FAILED',
-        deliveryError: 'no_channel',
+        deliveryError: 'VISITOR: no_channel',
       });
       expect(result.status).toBe('failed');
     });
@@ -137,7 +144,7 @@ describe('resend.service', () => {
       findById.mockResolvedValue(failedVisitorMessage);
       showToSupport.mockResolvedValue({ topicMessageId: 900 });
 
-      const result = await resendMessage('map-2');
+      const result = await resendMessage(7, 'map-2');
 
       expect(showToSupport).toHaveBeenCalledWith(desk, visitor, 342, {
         channel: 'WEB',
@@ -163,7 +170,7 @@ describe('resend.service', () => {
       });
       showToSupport.mockResolvedValue({ topicMessageId: 901 });
 
-      await resendMessage('map-2');
+      await resendMessage(7, 'map-2');
 
       expect(showToSupport).toHaveBeenCalledWith(desk, visitor, 342, {
         channel: 'TELEGRAM',
@@ -176,11 +183,11 @@ describe('resend.service', () => {
       findById.mockResolvedValue(failedVisitorMessage);
       showToSupport.mockRejectedValue(new Error('Bad Request: message thread not found'));
 
-      const result = await resendMessage('map-2');
+      const result = await resendMessage(7, 'map-2');
 
       expect(recordDelivery).toHaveBeenCalledWith('map-2', {
         deliveryStatus: 'FAILED',
-        deliveryError: 'Bad Request: message thread not found',
+        deliveryError: 'TOPIC: Bad Request: message thread not found',
       });
       expect(result.status).toBe('failed');
     });
@@ -189,12 +196,12 @@ describe('resend.service', () => {
       findById.mockResolvedValue(failedVisitorMessage);
       getSupportDesk.mockReturnValue(null);
 
-      await resendMessage('map-2');
+      await resendMessage(7, 'map-2');
 
       expect(showToSupport).not.toHaveBeenCalled();
       expect(recordDelivery).toHaveBeenCalledWith('map-2', {
         deliveryStatus: 'FAILED',
-        deliveryError: 'bot_not_running',
+        deliveryError: 'TOPIC: no_support_desk',
       });
     });
 
@@ -202,11 +209,11 @@ describe('resend.service', () => {
       findById.mockResolvedValue(failedVisitorMessage);
       findVisitor.mockResolvedValue({ ...visitor, topicId: null });
 
-      await resendMessage('map-2');
+      await resendMessage(7, 'map-2');
 
       expect(recordDelivery).toHaveBeenCalledWith('map-2', {
         deliveryStatus: 'FAILED',
-        deliveryError: 'no_topic',
+        deliveryError: 'TOPIC: no_topic',
       });
     });
 
@@ -214,7 +221,7 @@ describe('resend.service', () => {
       findById.mockResolvedValue(failedReply);
       claimForResend.mockResolvedValue(false);
 
-      const result = await resendMessage('map-1');
+      const result = await resendMessage(7, 'map-1');
 
       expect(deliverRecordedReply).not.toHaveBeenCalled();
       expect(result).toEqual({ status: 'skipped', reason: 'not_failed' });
@@ -223,7 +230,7 @@ describe('resend.service', () => {
     it('should skip a message that is not marked undelivered', async () => {
       findById.mockResolvedValue({ ...failedReply, deliveryStatus: 'DELIVERED' });
 
-      const result = await resendMessage('map-1');
+      const result = await resendMessage(7, 'map-1');
 
       expect(claimForResend).not.toHaveBeenCalled();
       expect(result).toEqual({ status: 'skipped', reason: 'not_failed' });
@@ -232,15 +239,42 @@ describe('resend.service', () => {
     it('should skip a note for staff even if it is marked undelivered', async () => {
       findById.mockResolvedValue({ ...failedReply, isInternal: true });
 
-      const result = await resendMessage('map-1');
+      const result = await resendMessage(7, 'map-1');
 
       expect(result).toEqual({ status: 'skipped', reason: 'not_failed' });
+    });
+
+    it('should not find a message of another project', async () => {
+      findById.mockResolvedValue(failedReply);
+      findVisitor.mockResolvedValue({ ...visitor, projectId: 8 });
+
+      const result = await resendMessage(7, 'map-1');
+
+      expect(claimForResend).not.toHaveBeenCalled();
+      expect(deliverRecordedReply).not.toHaveBeenCalled();
+      expect(result).toEqual({ status: 'skipped', reason: 'not_found' });
+    });
+
+    it('should keep a reply undelivered when no channel had anything to show again', async () => {
+      findById.mockResolvedValue(failedReply);
+      deliverRecordedReply.mockResolvedValue({
+        stored: { ...failedReply, deliveryStatus: 'PENDING', deliveryError: null },
+        outcomes: [{ channel: 'TELEGRAM', status: 'notSent' }],
+      });
+
+      const result = await resendMessage(7, 'map-1');
+
+      expect(recordDelivery).toHaveBeenCalledWith('map-1', {
+        deliveryStatus: 'FAILED',
+        deliveryError: 'TELEGRAM: nothing_to_show',
+      });
+      expect(result.status).toBe('failed');
     });
 
     it('should skip an unknown message', async () => {
       findById.mockResolvedValue(null);
 
-      expect(await resendMessage('missing')).toEqual({ status: 'skipped', reason: 'not_found' });
+      expect(await resendMessage(7, 'missing')).toEqual({ status: 'skipped', reason: 'not_found' });
     });
 
     it('should skip a message that cannot be rebuilt from history without claiming it', async () => {
@@ -250,7 +284,7 @@ describe('resend.service', () => {
         mediaType: 'DOCUMENT',
       });
 
-      const result = await resendMessage('map-2');
+      const result = await resendMessage(7, 'map-2');
 
       expect(claimForResend).not.toHaveBeenCalled();
       expect(result).toEqual({ status: 'skipped', reason: 'not_restorable' });

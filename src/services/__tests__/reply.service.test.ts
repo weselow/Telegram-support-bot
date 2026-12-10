@@ -22,6 +22,7 @@ vi.mock('../../db/repositories/message.repository.js', () => ({
     createWebMessage: vi.fn(),
     updateDmMessageId: vi.fn(),
     recordDelivery: vi.fn(),
+    deleteById: vi.fn(),
   },
 }));
 
@@ -45,6 +46,7 @@ describe('reply.service', () => {
   let createWebMessage: Mock;
   let updateDmMessageId: Mock;
   let recordDelivery: Mock;
+  let deleteById: Mock;
   let captureError: Mock;
   let logError: Mock;
 
@@ -97,6 +99,7 @@ describe('reply.service', () => {
     createWebMessage = repo.messageRepository.createWebMessage as Mock;
     updateDmMessageId = repo.messageRepository.updateDmMessageId as Mock;
     recordDelivery = repo.messageRepository.recordDelivery as Mock;
+    deleteById = repo.messageRepository.deleteById as Mock;
     captureError = sentry.captureError as Mock;
     logError = (await import('../../utils/logger.js')).logger.error as Mock;
 
@@ -258,16 +261,14 @@ describe('reply.service', () => {
       );
     });
 
-    it('should mark the record undelivered when no channel sent the reply', async () => {
+    it('should drop the record without an undelivered mark when no channel had anything to show', async () => {
       telegramDeliver.mockResolvedValue({ delivered: false });
       webDeliver.mockResolvedValue({ delivered: false });
 
       const result = await deliverSupportReply(linkedVisitor, textReply);
 
-      expect(recordDelivery).toHaveBeenCalledWith(
-        'map-1',
-        expect.objectContaining({ deliveryStatus: 'FAILED' })
-      );
+      expect(recordDelivery).not.toHaveBeenCalled();
+      expect(deleteById).toHaveBeenCalledWith('map-1');
       expect(result).toEqual({
         record: null,
         outcomes: [
@@ -642,6 +643,16 @@ describe('reply.service', () => {
         deliveryStatus: 'FAILED',
         deliveryError: 'WEB: Socket closed',
       });
+    });
+
+    it('should leave the record unmarked when no channel had anything to show', async () => {
+      webDeliver.mockResolvedValue({ delivered: false });
+
+      const result = await deliverRecordedReply(webVisitor, textReply, record);
+
+      expect(recordDelivery).not.toHaveBeenCalled();
+      expect(deleteById).not.toHaveBeenCalled();
+      expect(result).toEqual({ stored: record, outcomes: [{ channel: 'WEB', status: 'notSent' }] });
     });
   });
 

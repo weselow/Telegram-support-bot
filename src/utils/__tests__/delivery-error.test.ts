@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { GrammyError } from 'grammy';
-import { describeDeliveryError } from '../delivery-error.js';
+import {
+  describeDeliveryError,
+  formatDeliveryError,
+  joinDeliveryErrors,
+} from '../delivery-error.js';
 
 describe('delivery-error', () => {
   describe('describeDeliveryError', () => {
@@ -25,6 +29,35 @@ describe('delivery-error', () => {
 
     it('should cut a very long reason', () => {
       expect(describeDeliveryError(new Error('x'.repeat(2000)))).toHaveLength(500);
+    });
+  });
+
+  describe('formatDeliveryError', () => {
+    it('should put the place before the Telegram description', () => {
+      const error = new GrammyError(
+        'Call to sendMessage failed',
+        { ok: false, error_code: 403, description: 'Forbidden: bot was kicked' },
+        'sendMessage',
+        {}
+      );
+
+      expect(formatDeliveryError('TOPIC', error)).toBe('TOPIC: Forbidden: bot was kicked');
+    });
+
+    it('should put the place before a refusal code', () => {
+      expect(formatDeliveryError('VISITOR', 'no_channel')).toBe('VISITOR: no_channel');
+    });
+  });
+
+  describe('joinDeliveryErrors', () => {
+    it('should join the reasons of several places', () => {
+      expect(joinDeliveryErrors(['TELEGRAM: bot_not_running', 'WEB: Socket closed'])).toBe(
+        'TELEGRAM: bot_not_running; WEB: Socket closed'
+      );
+    });
+
+    it('should give no reason when nothing failed', () => {
+      expect(joinDeliveryErrors([])).toBeNull();
     });
   });
 });

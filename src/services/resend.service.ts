@@ -3,11 +3,16 @@ import { getSupportDesk } from '../bot/bot-registry.js';
 import { getVisitorChannels } from '../channels/index.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import { userRepository } from '../db/repositories/user.repository.js';
-import { describeDeliveryError } from '../utils/delivery-error.js';
+import {
+  formatDeliveryError,
+  joinDeliveryErrors,
+  type DeliveryErrorCode,
+  type DeliveryPlace,
+} from '../utils/delivery-error.js';
 import { logger } from '../utils/logger.js';
 import { restoreSendableContent, type StoredContent } from '../utils/media.js';
 import { showToSupport } from './message.service.js';
-import { deliverRecordedReply } from './reply.service.js';
+import { deliverRecordedReply, hasNothingToShow } from './reply.service.js';
 
 /**
  * Повторная отправка одного недоставленного сообщения — общее место для кнопки в переписке
@@ -29,24 +34,45 @@ interface ResendSkipped {
   reason: 'not_found' | 'not_failed' | 'not_restorable';
 }
 
-function markFailed(record: MessageMap, reason: string): Promise<MessageMap> {
+/** reason — причина в формате formatDeliveryError / joinDeliveryErrors */
+function markFailed(record: MessageMap, reason: string | null): Promise<MessageMap> {
   return messageRepository.recordDelivery(record.id, {
     deliveryStatus: 'FAILED',
     deliveryError: reason,
   });
 }
 
-/** Ответ сотрудника — снова во все каналы посетителя; отметку ставит сервис доставки ответа */
+function markRefused(
+  record: MessageMap,
+  place: DeliveryPlace,
+  code: DeliveryErrorCode
+): Promise<MessageMap> {
+  return markFailed(record, formatDeliveryError(place, code));
+}
+
+/**
+ * Ответ сотрудника — снова во все каналы посетителя; отметку ставит сервис доставки ответа.
+ * Всем каналам нечего показать — запись остаётся «не доставлено» с этой причиной: она уже
+ * была отказом, а повтор её не исправил.
+ */
 async function resendReply(
   record: MessageMap,
   visitor: User,
   content: StoredContent
 ): Promise<MessageMap> {
   if (getVisitorChannels(visitor).length === 0) {
-    return markFailed(record, 'no_channel');
+    return markRefused(record, 'VISITOR', 'no_channel');
   }
 
-  const { stored } = await deliverRecordedReply(visitor, content, record);
+  const { stored, outcomes } = await deliverRecordedReply(visitor, content, record);
+  if (hasNothingToShow(outcomes)) {
+    return markFailed(
+      record,
+      joinDeliveryErrors(
+        outcomes.map((outcome) => formatDeliveryError(outcome.channel, 'nothing_to_show'))
+      )
+    );
+  }
   return stored;
 }
 
@@ -61,10 +87,10 @@ async function resendVisitorMessage(
 ): Promise<MessageMap> {
   const desk = getSupportDesk(visitor.projectId);
   if (!desk) {
-    return markFailed(record, 'bot_not_running');
+    return markRefused(record, 'TOPIC', 'no_support_desk');
   }
   if (visitor.topicId === null) {
-    return markFailed(record, 'no_topic');
+    return markRefused(record, 'TOPIC', 'no_topic');
   }
 
   const attachment =
@@ -83,7 +109,7 @@ async function resendVisitorMessage(
       attachment,
     });
     if (!shown) {
-      return await markFailed(record, 'nothing_to_show');
+      return await markRefused(record, 'TOPIC', 'nothing_to_show');
     }
     return await messageRepository.recordDelivery(record.id, {
       deliveryStatus: 'DELIVERED',
@@ -95,16 +121,21 @@ async function resendVisitorMessage(
       { error, recordId: record.id, userId: visitor.id },
       'Resend to support topic failed'
     );
-    return markFailed(record, describeDeliveryError(error));
+    return markFailed(record, formatDeliveryError('TOPIC', error));
   }
 }
 
-/** Сообщение и его посетитель, если сообщение можно повторить; иначе причина пропуска */
+/**
+ * Сообщение проекта и его посетитель, если сообщение можно повторить; иначе причина
+ * пропуска. Сообщение чужого проекта — not_found, о его состоянии ничего не говорится.
+ */
 async function loadResendable(
+  projectId: number,
   recordId: string
 ): Promise<{ record: MessageMap; visitor: User; content: StoredContent } | ResendSkipped> {
   const record = await messageRepository.findById(recordId);
-  if (!record) {
+  const visitor = record ? await userRepository.findById(record.userId) : null;
+  if (!record || visitor?.projectId !== projectId) {
     return { status: 'skipped', reason: 'not_found' };
   }
   if (record.isInternal || record.deliveryStatus !== 'FAILED') {
@@ -115,23 +146,20 @@ async function loadResendable(
   if (!content) {
     return { status: 'skipped', reason: 'not_restorable' };
   }
-
-  const visitor = await userRepository.findById(record.userId);
-  if (!visitor) {
-    return { status: 'skipped', reason: 'not_found' };
-  }
   return { record, visitor, content };
 }
 
 /**
  * Отправить снова одно сообщение с отметкой «не доставлено»: ответ сотрудника — посетителю,
  * сообщение посетителя — в тему. Исход записывается в ту же запись истории.
- * Исключение — только отказ базы; тогда отметка может остаться «доставляется».
+ * projectId — проект, от имени которого просят повтор: сообщение другого проекта не
+ * отправляется (not_found). Исключение — только отказ базы; тогда отметка может остаться
+ * «доставляется».
  */
-export async function resendMessage(recordId: string): Promise<ResendResult> {
-  const loaded = await loadResendable(recordId);
+export async function resendMessage(projectId: number, recordId: string): Promise<ResendResult> {
+  const loaded = await loadResendable(projectId, recordId);
   if ('status' in loaded) {
-    logger.info({ recordId, reason: loaded.reason }, 'Message resend skipped');
+    logger.info({ projectId, recordId, reason: loaded.reason }, 'Message resend skipped');
     return loaded;
   }
 

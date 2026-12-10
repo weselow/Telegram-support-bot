@@ -103,6 +103,11 @@ export const messageRepository = {
     });
   },
 
+  /** Удалить запись ответа, который нечего показать ни в одном канале посетителя */
+  async deleteById(id: string): Promise<void> {
+    await prisma.messageMap.delete({ where: { id } });
+  },
+
   /**
    * Взять недоставленное сообщение на повторную отправку: «не доставлено» → «доставляется»
    * одним запросом. false — сообщение уже доставлено или его отправляет кто-то другой:
@@ -152,8 +157,10 @@ export const messageRepository = {
 
   /**
    * История переписки для посетителя. Заметки для своих в неё не попадают никогда,
-   * ответ сотрудника, который посетитель не получил (FAILED), — тоже: покажется после
-   * повторной отправки. Записи без отметки (NULL) сделаны до её появления — их видно.
+   * недоставленные сообщения (FAILED) обеих сторон — тоже: ответ, который посетитель не
+   * получил, и его собственное сообщение, которое сотрудники не увидели (виджет при отправке
+   * уже сказал ему «не отправлено»). Покажутся после удачной повторной отправки. Записи без
+   * отметки (NULL) сделаны до её появления — их видно.
    */
   async getHistory(userId: string, options: GetHistoryOptions = {}): Promise<MessageMap[]> {
     const { limit = 50, before, after } = options;
@@ -161,11 +168,7 @@ export const messageRepository = {
     const where: Prisma.MessageMapWhereInput = {
       userId,
       isInternal: false,
-      OR: [
-        { direction: 'USER_TO_SUPPORT' },
-        { deliveryStatus: null },
-        { deliveryStatus: { not: 'FAILED' } },
-      ],
+      OR: [{ deliveryStatus: null }, { deliveryStatus: { not: 'FAILED' } }],
     };
 
     if (before) {

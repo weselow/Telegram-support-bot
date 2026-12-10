@@ -5,7 +5,7 @@ import type { SupportReply } from '../channels/index.js';
 import { captureError } from '../config/sentry.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import type { CreateWebMessageData } from '../db/repositories/message.repository.js';
-import { describeDeliveryError } from '../utils/delivery-error.js';
+import { formatDeliveryError, joinDeliveryErrors } from '../utils/delivery-error.js';
 import { logger } from '../utils/logger.js';
 import { extractStoredContent } from '../utils/media.js';
 
@@ -109,8 +109,9 @@ async function deliverToChannel(
 }
 
 /**
- * Причина отказа для отметки: по каждому каналу, который ответ не получил, — «КАНАЛ: причина».
- * Ответ где-то доставлен — только отказавшие каналы; нигде — и те, кому нечего было показать.
+ * Причина отказа для отметки (формат — formatDeliveryError): по каждому каналу, который
+ * ответ не получил. Ответ где-то доставлен — только отказавшие каналы; нигде — и те, кому
+ * нечего было показать.
  */
 function describeFailedChannels(
   outcomes: ChannelDeliveryResult[],
@@ -118,15 +119,15 @@ function describeFailedChannels(
 ): string | null {
   const reasons = outcomes.flatMap((outcome) => {
     if (outcome.status === 'failed') {
-      return [`${outcome.channel}: ${describeDeliveryError(outcome.error)}`];
+      return [formatDeliveryError(outcome.channel, outcome.error)];
     }
     if (outcome.status === 'notSent' && !delivered) {
-      return [`${outcome.channel}: nothing_to_show`];
+      return [formatDeliveryError(outcome.channel, 'nothing_to_show')];
     }
     return [];
   });
 
-  return reasons.length > 0 ? reasons.join('; ') : null;
+  return joinDeliveryErrors(reasons);
 }
 
 /**
@@ -160,8 +161,18 @@ export interface RecordedReplyDelivery {
 }
 
 /**
+ * Ни один канал не доставил и ни один не отказал: всем нечего показать (опрос, кубик).
+ * Это не отказ — отметку «не доставлено» такой ответ не получает.
+ */
+export function hasNothingToShow(outcomes: ChannelDeliveryResult[]): boolean {
+  return outcomes.length > 0 && outcomes.every((outcome) => outcome.status === 'notSent');
+}
+
+/**
  * Отправить ответ по уже созданной записи истории во все каналы посетителя и записать
- * исход. Зовут доставка нового ответа и повторная отправка (resend.service).
+ * исход. Зовут доставка нового ответа и повторная отправка (resend.service). Всем каналам
+ * нечего показать (hasNothingToShow) — исход не записывается, запись возвращается как была:
+ * что с ней делать, решает вызывающий.
  */
 export async function deliverRecordedReply(
   visitor: User,
@@ -179,6 +190,9 @@ export async function deliverRecordedReply(
     }
   }
 
+  if (hasNothingToShow(outcomes)) {
+    return { stored: record, outcomes };
+  }
   const delivered = outcomes.some((outcome) => outcome.status === 'delivered');
   return { stored: await recordReplyOutcome(record, outcomes, delivered), outcomes };
 }
@@ -189,7 +203,8 @@ export async function deliverRecordedReply(
  * Запись истории одна на ответ: создаётся до отправки с отметкой PENDING, каждый канал
  * получает её; номер сообщения, который вернул канал (личка), дописывается в неё. После
  * отправки — отметка DELIVERED или FAILED с причиной; недоставленный ответ остаётся в
- * истории, его можно отправить снова (resend.service), а record в итоге null.
+ * истории, его можно отправить снова (resend.service), а record в итоге null. Ответ, который
+ * нечего показать ни в одном канале, — не отказ: запись удаляется, record null.
  *
  * Каждый канал получает ответ независимо: отказ одного не мешает остальным и
  * возвращается исходом failed, а не исключением. Исключением заканчивается только
@@ -207,6 +222,12 @@ export async function deliverSupportReply(
 
   const created = await messageRepository.createWebMessage(buildRecordData(visitor.id, reply));
   const { stored, outcomes } = await deliverRecordedReply(visitor, reply, created);
+  if (hasNothingToShow(outcomes)) {
+    // Не отказ и не ответ, который можно повторить: запись в истории не нужна
+    await messageRepository.deleteById(created.id);
+    logger.warn({ userId: visitor.id }, 'Support reply has nothing to show, not delivered');
+    return { record: null, outcomes };
+  }
   const delivered = outcomes.some((outcome) => outcome.status === 'delivered');
   return { record: delivered ? stored : null, outcomes };
 }
