@@ -36,7 +36,7 @@ export function AppShell() {
         </div>
         <div className="side-menu" id="side-menu">
           {projectId !== undefined && <ProjectMenu projectId={projectId} />}
-          <MenuGroup title="Аккаунт" items={ACCOUNT_SECTIONS} />
+          <MenuGroup title="Аккаунт" items={ACCOUNT_SECTIONS} exact />
           <ServiceMenu />
           <AccountFoot />
         </div>
@@ -77,15 +77,17 @@ interface MenuGroupProps {
   items: readonly NavItem[]
   title?: string
   ariaLabel?: string
+  /** Пункт отмечен только на своём адресе, а не на вложенных (/projects и /projects/5) */
+  exact?: boolean
 }
 
-function MenuGroup({ items, title, ariaLabel }: MenuGroupProps) {
+function MenuGroup({ items, title, ariaLabel, exact = false }: MenuGroupProps) {
   return (
     <>
       {title && <div className="nav-group">{title}</div>}
       <nav className="nav" aria-label={ariaLabel ?? title}>
         {items.map((item) => (
-          <NavLink key={item.path} to={item.path}>
+          <NavLink key={item.path} to={item.path} end={exact}>
             {item.label}
           </NavLink>
         ))}

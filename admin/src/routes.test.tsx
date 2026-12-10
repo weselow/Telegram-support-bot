@@ -92,6 +92,8 @@ describe('routes', () => {
       'Настройки',
     ])
     expect(links[1]).toHaveAttribute('href', '/projects/5/tickets')
+    expect(links[0]).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Все проекты' })).not.toHaveAttribute('aria-current')
   })
 
   it.each([
