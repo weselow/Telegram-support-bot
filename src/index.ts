@@ -1,6 +1,6 @@
 import './config/sentry.js';
 import { logger } from './utils/logger.js';
-import { startBots, stopBots } from './bot/bot-registry.js';
+import { setWebhooks, startBots, stopBots } from './bot/bot-registry.js';
 import { connectDatabase, disconnectDatabase } from './db/client.js';
 import { startWorkers, stopWorkers } from './jobs/index.js';
 import { startHttpServer, stopHttpServer } from './http/server.js';
@@ -15,18 +15,22 @@ async function main(): Promise<void> {
   startWorkers();
   logger.info('Job workers started');
 
-  // Боты — до HTTP: первое же обновление по webhook должно найти своего бота
+  // Реестр ботов — до HTTP: первое же обновление по webhook должно найти своего
+  // бота; webhook — после: Telegram сразу шлёт накопленное, и отказ отложил бы его
   await startBots();
 
   await startHttpServer();
+
+  await setWebhooks();
 }
 
 async function shutdown(): Promise<void> {
   logger.info('Shutting down gracefully...');
 
   try {
-    await stopBots();
+    // Сначала перестать принимать обновления, потом дать ботам доработать принятые
     await stopHttpServer();
+    await stopBots();
     await stopWorkers();
     await disconnectDatabase();
     logger.info('Graceful shutdown complete');

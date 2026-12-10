@@ -1,4 +1,5 @@
-import { API_CONSTANTS, Bot, GrammyError, type Api } from 'grammy';
+import { API_CONSTANTS, Bot, BotError, GrammyError, type Api } from 'grammy';
+import type { Update } from 'grammy/types';
 import type { TelegramConnection } from '../generated/prisma/client.js';
 import { env } from '../config/env.js';
 import { captureError } from '../config/sentry.js';
@@ -15,8 +16,18 @@ const ALLOWED_UPDATES = API_CONSTANTS.DEFAULT_UPDATE_TYPES;
 /** Ответ getMe, по которому токен отозван: 401 — отозван, 404 — такого токена нет */
 const REVOKED_TOKEN_CODES = new Set([401, 404]);
 
-/** Сколько ждать getMe при запуске: дольше — Telegram недоступен, бот пропускается */
-const GET_ME_TIMEOUT_MS = 15_000;
+/** Срок вызовов Telegram при запуске (getMe, getWebhookInfo, setWebhook): дольше — недоступен */
+const STARTUP_CALL_TIMEOUT_MS = 15_000;
+
+/**
+ * Сколько при остановке ждать, пока боты доработают принятые обновления.
+ * Меньше 10 с — срока, после которого docker stop убивает процесс: иначе
+ * предупреждение о брошенных обновлениях не успело бы попасть в журнал.
+ */
+const DRAIN_TIMEOUT_MS = 8_000;
+
+/** Сигнал отмены в том виде, в каком его принимают методы Api grammy */
+type ApiSignal = Parameters<Api['getMe']>[0];
 
 /** Бот проекта, запущенный в этом процессе */
 export interface ProjectBot {
@@ -31,8 +42,22 @@ interface ConnectionContext {
   connectionId: string;
 }
 
-const botsByProject = new Map<number, ProjectBot>();
-const botsByConnection = new Map<string, ProjectBot>();
+/**
+ * Очередь принятых по webhook обновлений бота: обрабатываются по одному, в
+ * порядке прихода, как при опросе, — сообщения ложатся в тему по порядку, а
+ * правка не обгоняет исходное сообщение.
+ */
+interface UpdateQueue {
+  tail: Promise<void>;
+  pending: number;
+}
+
+interface RegisteredBot extends ProjectBot {
+  queue: UpdateQueue;
+}
+
+const botsByProject = new Map<number, RegisteredBot>();
+const botsByConnection = new Map<string, RegisteredBot>();
 
 /** Бот проекта; null — проекта нет в реестре (нет связки, токен отозван, бот не запустился) */
 export function getProjectBot(projectId: number): Bot | null {
@@ -54,7 +79,7 @@ function connectionContext(connection: TelegramConnection): ConnectionContext {
   return { projectId: connection.projectId, connectionId: connection.id };
 }
 
-function requireProjectBot(projectId: number): ProjectBot {
+function requireProjectBot(projectId: number): RegisteredBot {
   const entry = botsByProject.get(projectId);
   if (!entry) {
     throw new Error(`Bot of project ${String(projectId)} is not running`);
@@ -101,11 +126,20 @@ async function handleInitFailure(error: unknown, context: ConnectionContext): Pr
 }
 
 /**
- * Сигнал отмены getMe по сроку. Типы grammy описывают сигнал старой библиотекой
+ * Вызов Telegram со сроком: по его истечении запрос отменяется и отказывает
+ * ошибкой HttpError. Типы grammy описывают сигнал старой библиотекой
  * abort-controller; встроенный сигнал Node подходит ему по делу, но не по типу.
  */
-function getMeDeadline(): Parameters<Api['getMe']>[0] {
-  return AbortSignal.timeout(GET_ME_TIMEOUT_MS) as unknown as Parameters<Api['getMe']>[0];
+async function withDeadline<T>(call: (signal: ApiSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, STARTUP_CALL_TIMEOUT_MS);
+  try {
+    return await call(controller.signal as unknown as ApiSignal);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function launchBot(connection: TelegramConnection): Promise<ProjectBot | null> {
@@ -120,14 +154,19 @@ async function launchBot(connection: TelegramConnection): Promise<ProjectBot | n
   try {
     // Не instance.init(): он повторяет сетевые ошибки без предела, и запуск
     // повис бы на одном недоступном боте
-    instance.botInfo = await instance.api.getMe(getMeDeadline());
+    instance.botInfo = await withDeadline((signal) => instance.api.getMe(signal));
   } catch (error) {
     await handleInitFailure(error, context);
     return null;
   }
   registerHandlers(instance);
 
-  const entry: ProjectBot = { ...context, webhookSecret: connection.webhookSecret, bot: instance };
+  const entry: RegisteredBot = {
+    ...context,
+    webhookSecret: connection.webhookSecret,
+    bot: instance,
+    queue: { tail: Promise.resolve(), pending: 0 },
+  };
   botsByProject.set(entry.projectId, entry);
   botsByConnection.set(entry.connectionId, entry);
   logger.info(
@@ -160,15 +199,18 @@ export async function ensureWebhook(projectId: number): Promise<void> {
   const entry = requireProjectBot(projectId);
   const context = { projectId, connectionId: entry.connectionId };
   const url = webhookUrl(entry.connectionId);
-  const info = await entry.bot.api.getWebhookInfo();
+  const info = await withDeadline((signal) => entry.bot.api.getWebhookInfo(signal));
   if (info.url === url && hasAllowedUpdates(info.allowed_updates)) {
     logger.info(context, 'Webhook already set');
     return;
   }
-  await entry.bot.api.setWebhook(url, {
-    secret_token: entry.webhookSecret,
-    allowed_updates: ALLOWED_UPDATES,
-  });
+  await withDeadline((signal) =>
+    entry.bot.api.setWebhook(
+      url,
+      { secret_token: entry.webhookSecret, allowed_updates: ALLOWED_UPDATES },
+      signal
+    )
+  );
   logger.info({ ...context, replaced: info.url !== '' }, 'Webhook set');
 }
 
@@ -204,10 +246,78 @@ function startPolling(entry: ProjectBot): void {
 }
 
 /**
- * Запускает ботов всех рабочих связок. Бот, который не поднялся, пропускается —
- * процесс живёт ради остальных проектов. Опрос — режим локальной разработки,
- * поэтому только для одного бота: больше связок значит, что опросом запустили
- * базу с чужими ботами, а опрос снимает их webhook.
+ * Ошибка обработки обновления — в тот же разбор, что и при опросе: обработчик
+ * bot.catch. Если и он отказал, ошибка уходит в журнал и Sentry отсюда. В
+ * журнал идёт исходная ошибка, не BotError: в той лежит контекст с токеном бота.
+ */
+function isBotError(error: unknown): error is BotError {
+  return error instanceof BotError;
+}
+
+async function reportUpdateError(entry: RegisteredBot, update: Update, error: unknown) {
+  let failure = error;
+  if (isBotError(failure)) {
+    try {
+      await entry.bot.errorHandler(failure);
+      return;
+    } catch (handlerFailure) {
+      failure = handlerFailure;
+    }
+  }
+  const cause = isBotError(failure) ? failure.error : failure;
+  const context = {
+    projectId: entry.projectId,
+    connectionId: entry.connectionId,
+    updateId: update.update_id,
+  };
+  logger.error({ ...context, error: cause }, 'Could not handle webhook update');
+  captureError(cause, { action: 'handleWebhookUpdate', ...context });
+}
+
+async function handleQueuedUpdate(entry: RegisteredBot, update: Update): Promise<void> {
+  const startedAt = Date.now();
+  try {
+    await entry.bot.handleUpdate(update);
+    logger.info(
+      {
+        projectId: entry.projectId,
+        connectionId: entry.connectionId,
+        updateId: update.update_id,
+        duration_ms: Date.now() - startedAt,
+      },
+      'Webhook update handled'
+    );
+  } catch (error) {
+    await reportUpdateError(entry, update, error);
+  }
+}
+
+/**
+ * Ставит обновление из webhook в очередь бота его связки. false — связка не
+ * запущена или приложение работает опросом. Отказ обработки до вызывающего не
+ * доходит: он разбирается в очереди, а очередь идёт дальше.
+ */
+export function enqueueUpdate(connectionId: string, update: Update): boolean {
+  const entry = env.BOT_UPDATES_MODE === 'webhook' ? botsByConnection.get(connectionId) : undefined;
+  if (!entry) {
+    return false;
+  }
+  const queue = entry.queue;
+  queue.pending += 1;
+  queue.tail = queue.tail
+    .then(() => handleQueuedUpdate(entry, update))
+    .finally(() => {
+      queue.pending -= 1;
+    });
+  return true;
+}
+
+/**
+ * Запускает ботов всех рабочих связок, параллельно. Бот, который не поднялся,
+ * пропускается — процесс живёт ради остальных проектов. Опрос — режим
+ * локальной разработки, поэтому только для одного бота: больше связок значит,
+ * что опросом запустили базу с чужими ботами, а опрос снимает их webhook.
+ * Webhook ставит setWebhooks — после того, как HTTP начнёт слушать.
  */
 export async function startBots(): Promise<void> {
   const connections = await telegramConnectionRepository.findStartable();
@@ -223,15 +333,48 @@ export async function startBots(): Promise<void> {
   );
   if (mode === 'polling') {
     started.forEach(startPolling);
-  } else {
-    await Promise.all(started.map(ensureWebhookAtStart));
   }
   logger.info({ mode, connections: connections.length, started: started.length }, 'Bots started');
 }
 
-/** Опрос останавливается; webhook остаётся — Telegram подержит обновления до запуска */
+/**
+ * Ставит webhook всем запущенным ботам, параллельно. Звать, когда HTTP уже
+ * слушает: Telegram сразу шлёт накопленные обновления, и отказ отложил бы их.
+ */
+export async function setWebhooks(): Promise<void> {
+  if (env.BOT_UPDATES_MODE !== 'webhook') {
+    return;
+  }
+  await Promise.all([...botsByProject.values()].map(ensureWebhookAtStart));
+}
+
+/** true — очереди опустели до срока */
+async function drainQueues(entries: RegisteredBot[]): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<false>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(false);
+    }, DRAIN_TIMEOUT_MS);
+  });
+  const drained = Promise.all(entries.map((entry) => entry.queue.tail)).then(() => true);
+  try {
+    return await Promise.race([drained, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Звать после остановки HTTP: новых обновлений уже нет. Принятые
+ * дорабатываются в пределах срока; опрос останавливается; webhook остаётся —
+ * Telegram подержит обновления до запуска.
+ */
 export async function stopBots(): Promise<void> {
   const entries = [...botsByProject.values()];
+  if (!(await drainQueues(entries))) {
+    const dropped = entries.reduce((sum, entry) => sum + entry.queue.pending, 0);
+    logger.warn({ dropped }, 'Stopped before all webhook updates were handled');
+  }
   await Promise.all(
     entries.filter((entry) => entry.bot.isRunning()).map((entry) => entry.bot.stop())
   );

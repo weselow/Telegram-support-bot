@@ -47,6 +47,7 @@ import { startBots, stopBots } from '../../../bot/bot-registry.js';
 import { telegramConnectionRepository } from '../../../db/repositories/telegram-connection.repository.js';
 import { privateMessageHandler } from '../../../bot/handlers/message.js';
 import { logger } from '../../../utils/logger.js';
+import { captureError } from '../../../config/sentry.js';
 
 const FIRST_ID = '11111111-1111-4111-8111-111111111111';
 const SECOND_ID = '22222222-2222-4222-8222-222222222222';
@@ -160,10 +161,95 @@ describe('telegram-webhook', () => {
 
       expect(first.statusCode).toBe(200);
       expect(second.statusCode).toBe(200);
-      expect(received).toEqual([
-        { botId: 1, text: 'первому' },
-        { botId: 2, text: 'второму' },
-      ]);
+      await vi.waitFor(() => {
+        expect(received).toEqual([
+          { botId: 1, text: 'первому' },
+          { botId: 2, text: 'второму' },
+        ]);
+      });
+    });
+
+    it('should answer 200 before the update is handled and keep the order', async () => {
+      let release: () => void = () => undefined;
+      const slow = new Promise<void>((done) => {
+        release = done;
+      });
+      vi.mocked(privateMessageHandler).mockImplementation(async (ctx: Context) => {
+        if (ctx.message?.text === 'долгое') {
+          await slow;
+        }
+        received.push({ botId: ctx.me.id, text: ctx.message?.text });
+      });
+
+      const first = await post(FIRST_ID, FIRST_SECRET, privateMessage(106, 'долгое'));
+      const second = await post(FIRST_ID, FIRST_SECRET, privateMessage(107, 'следом'));
+
+      expect(first.statusCode).toBe(200);
+      expect(second.statusCode).toBe(200);
+      expect(received).toEqual([]);
+      release();
+      await vi.waitFor(() => {
+        expect(received.map((item) => item.text)).toEqual(['долгое', 'следом']);
+      });
+    });
+
+    it('should answer 200 to a failing update, report it once and go on', async () => {
+      const failure = new Error('handler failed');
+      vi.mocked(privateMessageHandler).mockRejectedValueOnce(failure);
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        const failed = await post(FIRST_ID, FIRST_SECRET, privateMessage(108, 'упадёт'));
+        const next = await post(FIRST_ID, FIRST_SECRET, privateMessage(109, 'дойдёт'));
+
+        expect(failed.statusCode).toBe(200);
+        expect(next.statusCode).toBe(200);
+        await vi.waitFor(() => {
+          expect(received).toEqual([{ botId: 1, text: 'дойдёт' }]);
+        });
+        await new Promise((done) => setImmediate(done));
+        expect(captureError).toHaveBeenCalledTimes(1);
+        expect(captureError).toHaveBeenCalledWith(failure, {
+          updateId: 108,
+          action: 'unknownError',
+        });
+        expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain('1:token');
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+    });
+
+    it('should check the secret before reading the body', async () => {
+      const response = await fastify.inject({
+        method: 'POST',
+        url: `/telegram/webhook/${FIRST_ID}`,
+        headers: {
+          'content-type': 'application/json',
+          'x-telegram-bot-api-secret-token': SECOND_SECRET,
+        },
+        payload: '{not json',
+      });
+
+      expect(response.statusCode).toBe(401);
+    });
+
+    it('should reject a body that is not an update', async () => {
+      const response = await post(FIRST_ID, FIRST_SECRET, { hello: 'world' });
+
+      expect(response.statusCode).toBe(400);
+      expect(privateMessageHandler).not.toHaveBeenCalled();
+    });
+
+    it('should reject a connection id that is not a uuid without logging it', async () => {
+      const junk = 'not-a-uuid-' + 'x'.repeat(40);
+
+      const response = await post(junk, FIRST_SECRET, privateMessage(110, 'мусор'));
+
+      expect(response.statusCode).toBe(401);
+      expect(response.body).toBe('');
+      expect(logger.warn).toHaveBeenCalledWith('Webhook for malformed connection id rejected');
+      expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(junk);
     });
 
     it('should reject a secret of another bot with a bare 401 and not log the secret', async () => {

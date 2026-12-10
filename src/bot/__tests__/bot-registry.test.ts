@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { Api, Bot, GrammyError, HttpError } from 'grammy';
-import type { UserFromGetMe } from 'grammy/types';
+import { Api, Bot, GrammyError, HttpError, type BotError, type Context } from 'grammy';
+import type { Update, UserFromGetMe } from 'grammy/types';
 
 const { env } = vi.hoisted(() => ({
   env: {
@@ -32,10 +32,12 @@ vi.mock('../bot.js', () => ({
 }));
 
 import {
+  enqueueUpdate,
   ensureWebhook,
   findWebhookTarget,
   getProjectBot,
   removeWebhook,
+  setWebhooks,
   startBots,
   stopBots,
 } from '../bot-registry.js';
@@ -125,6 +127,46 @@ function answerGetMe(failures: Record<string, Error> = {}): void {
   });
 }
 
+/** getMe, который не отвечает, пока его не отменят по сроку */
+function hangUntilAborted(signal: AbortSignal | undefined): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => {
+      reject(new HttpError('Network request failed!', signal.reason));
+    });
+  });
+}
+
+function privateMessage(updateId: number): Update {
+  return {
+    update_id: updateId,
+    message: {
+      message_id: updateId,
+      date: 1765350000,
+      chat: { id: 555, type: 'private', first_name: 'Посетитель' },
+      from: { id: 555, is_bot: false, first_name: 'Посетитель' },
+      text: `сообщение ${String(updateId)}`,
+    },
+  };
+}
+
+interface Deferred {
+  promise: Promise<void>;
+  resolve: () => void;
+}
+
+function deferred(): Deferred {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** Ждёт, пока отработают обещания и проснутся события процесса (unhandledRejection) */
+function settle(): Promise<void> {
+  return new Promise((done) => setImmediate(done));
+}
+
 describe('bot-registry', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -148,6 +190,7 @@ describe('bot-registry', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     await stopBots();
     vi.restoreAllMocks();
   });
@@ -194,7 +237,10 @@ describe('bot-registry', () => {
     );
 
     it.each([
-      ['a network failure', new HttpError('Network request for getMe failed!', new Error('ETIMEDOUT'))],
+      [
+        'a network failure',
+        new HttpError('Network request for getMe failed!', new Error('ETIMEDOUT')),
+      ],
       ['a Telegram server error', apiError(502, 'Bad Gateway')],
     ])('should skip the bot without marking it revoked on %s', async (_name, failure) => {
       answerGetMe({ '1:token': failure });
@@ -243,21 +289,59 @@ describe('bot-registry', () => {
       });
     });
 
+    it('should not touch webhooks before HTTP is up', async () => {
+      await startBots();
+
+      expect(Api.prototype.getWebhookInfo).not.toHaveBeenCalled();
+      expect(Api.prototype.setWebhook).not.toHaveBeenCalled();
+    });
+
+    it('should skip a bot whose getMe hangs, after the deadline and without marking it', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(Api.prototype, 'getMe').mockImplementation(function (
+        this: Api,
+        signal?: Parameters<Api['getMe']>[0]
+      ) {
+        if (this.token === '1:token') {
+          return hangUntilAborted(signal as AbortSignal | undefined);
+        }
+        return Promise.resolve(botInfo(2));
+      });
+
+      const started = startBots();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(started).resolves.toBeUndefined();
+
+      expect(getProjectBot(1)).toBeNull();
+      expect(getProjectBot(2)).not.toBeNull();
+      expect(telegramConnectionRepository.update).not.toHaveBeenCalled();
+      expect(captureError).toHaveBeenCalledWith(expect.any(HttpError), {
+        action: 'startProjectBot',
+        projectId: 1,
+        connectionId: FIRST_ID,
+      });
+    });
+  });
+
+  describe('setWebhooks', () => {
     it('should set the webhook of every started bot in webhook mode', async () => {
       await startBots();
+      await setWebhooks();
 
       expect(Api.prototype.setWebhook).toHaveBeenCalledTimes(2);
       expect(Api.prototype.setWebhook).toHaveBeenCalledWith(
         `https://support.example.com/telegram/webhook/${FIRST_ID}`,
-        { secret_token: 'secret-1', allowed_updates: DEFAULT_UPDATES }
+        { secret_token: 'secret-1', allowed_updates: DEFAULT_UPDATES },
+        expect.any(AbortSignal)
       );
     });
 
     it('should keep running when the webhook cannot be set', async () => {
       const failure = apiError(400, 'Bad Request: bad webhook');
       vi.mocked(Api.prototype.setWebhook).mockRejectedValue(failure);
+      await startBots();
 
-      await expect(startBots()).resolves.toBeUndefined();
+      await expect(setWebhooks()).resolves.toBeUndefined();
 
       expect(getProjectBot(1)).not.toBeNull();
       expect(captureError).toHaveBeenCalledWith(failure, {
@@ -267,6 +351,42 @@ describe('bot-registry', () => {
       });
     });
 
+    it.each(['getWebhookInfo', 'setWebhook'] as const)(
+      'should give up on a hanging %s after the deadline',
+      async (method) => {
+        await startBots();
+        vi.useFakeTimers();
+        vi.spyOn(Api.prototype, method).mockImplementation((...args: unknown[]) =>
+          hangUntilAborted(args.at(-1) as AbortSignal | undefined)
+        );
+
+        const setting = setWebhooks();
+        await vi.advanceTimersByTimeAsync(15_000);
+        await expect(setting).resolves.toBeUndefined();
+
+        expect(captureError).toHaveBeenCalledWith(expect.any(HttpError), {
+          action: 'ensureWebhook',
+          projectId: 1,
+          connectionId: FIRST_ID,
+        });
+      }
+    );
+
+    it('should leave webhooks alone in polling mode', async () => {
+      env.BOT_UPDATES_MODE = 'polling';
+      vi.mocked(telegramConnectionRepository.findStartable).mockResolvedValue([
+        connection(1, FIRST_ID),
+      ]);
+      vi.spyOn(Bot.prototype, 'start').mockResolvedValue(undefined);
+      await startBots();
+
+      await setWebhooks();
+
+      expect(Api.prototype.getWebhookInfo).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('startBots in polling mode', () => {
     it('should refuse polling with more than one connection', async () => {
       env.BOT_UPDATES_MODE = 'polling';
 
@@ -340,7 +460,8 @@ describe('bot-registry', () => {
 
       expect(Api.prototype.setWebhook).toHaveBeenCalledWith(
         `https://support.example.com/telegram/webhook/${FIRST_ID}`,
-        { secret_token: 'secret-1', allowed_updates: DEFAULT_UPDATES }
+        { secret_token: 'secret-1', allowed_updates: DEFAULT_UPDATES },
+        expect.any(AbortSignal)
       );
     });
 
@@ -359,7 +480,167 @@ describe('bot-registry', () => {
     });
   });
 
+  describe('enqueueUpdate', () => {
+    let handled: number[];
+    let handleUpdate: ReturnType<typeof vi.fn<(ctx: Context) => Promise<void>>>;
+    let onBotError: ReturnType<typeof vi.fn<(error: BotError) => void>>;
+
+    beforeEach(async () => {
+      handled = [];
+      handleUpdate = vi.fn((ctx: Context) => {
+        handled.push(ctx.update.update_id);
+        return Promise.resolve();
+      });
+      onBotError = vi.fn();
+      vi.mocked(registerHandlers).mockImplementation((instance) => {
+        instance.use((ctx) => handleUpdate(ctx));
+        instance.catch(onBotError);
+      });
+      await startBots();
+    });
+
+    it('should hand an update to the bot of its connection', async () => {
+      expect(enqueueUpdate(SECOND_ID, privateMessage(201))).toBe(true);
+
+      await vi.waitFor(() => {
+        expect(handled).toEqual([201]);
+      });
+      expect(vi.mocked(handleUpdate).mock.calls[0]?.[0].me.id).toBe(2);
+    });
+
+    it('should refuse an update of a connection that is not running', () => {
+      expect(enqueueUpdate('33333333-3333-4333-8333-333333333333', privateMessage(1))).toBe(false);
+    });
+
+    it('should refuse updates when the app polls', () => {
+      env.BOT_UPDATES_MODE = 'polling';
+
+      expect(enqueueUpdate(FIRST_ID, privateMessage(1))).toBe(false);
+    });
+
+    it('should handle updates of one bot one at a time, in order of arrival', async () => {
+      const first = deferred();
+      const order: string[] = [];
+      handleUpdate.mockImplementation(async (ctx: Context) => {
+        order.push(`start ${String(ctx.update.update_id)}`);
+        if (ctx.update.update_id === 101) {
+          await first.promise;
+        }
+        order.push(`end ${String(ctx.update.update_id)}`);
+      });
+
+      enqueueUpdate(FIRST_ID, privateMessage(101));
+      enqueueUpdate(FIRST_ID, privateMessage(102));
+      await settle();
+      expect(order).toEqual(['start 101']);
+
+      first.resolve();
+      await vi.waitFor(() => {
+        expect(order).toEqual(['start 101', 'end 101', 'start 102', 'end 102']);
+      });
+    });
+
+    it('should pass a handler failure to the bot error handler and go on', async () => {
+      const failure = new Error('handler failed');
+      handleUpdate.mockRejectedValueOnce(failure);
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        enqueueUpdate(FIRST_ID, privateMessage(101));
+        enqueueUpdate(FIRST_ID, privateMessage(102));
+
+        await vi.waitFor(() => {
+          expect(handled).toEqual([102]);
+        });
+        await settle();
+        expect(onBotError).toHaveBeenCalledTimes(1);
+        expect(onBotError.mock.calls[0]?.[0].error).toBe(failure);
+        expect(onBotError.mock.calls[0]?.[0].ctx.update.update_id).toBe(101);
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+    });
+
+    it('should report a failing error handler without the bot token', async () => {
+      const failure = new Error('handler failed');
+      handleUpdate.mockRejectedValueOnce(failure);
+      onBotError.mockImplementation((error: BotError) => {
+        throw error;
+      });
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        enqueueUpdate(FIRST_ID, privateMessage(101));
+        enqueueUpdate(FIRST_ID, privateMessage(102));
+
+        await vi.waitFor(() => {
+          expect(handled).toEqual([102]);
+        });
+        await settle();
+        expect(captureError).toHaveBeenCalledWith(failure, {
+          action: 'handleWebhookUpdate',
+          projectId: 1,
+          connectionId: FIRST_ID,
+          updateId: 101,
+        });
+        expect(logger.error).toHaveBeenCalledWith(
+          { projectId: 1, connectionId: FIRST_ID, updateId: 101, error: failure },
+          'Could not handle webhook update'
+        );
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+    });
+  });
+
   describe('stopBots', () => {
+    it('should wait for queued updates before forgetting the bots', async () => {
+      const slow = deferred();
+      let finished = false;
+      vi.mocked(registerHandlers).mockImplementation((instance) => {
+        instance.use(async () => {
+          await slow.promise;
+          finished = true;
+        });
+      });
+      await startBots();
+      enqueueUpdate(FIRST_ID, privateMessage(101));
+
+      const stopping = stopBots();
+      await settle();
+      expect(finished).toBe(false);
+      slow.resolve();
+      await stopping;
+
+      expect(finished).toBe(true);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('should stop waiting after the limit and report the dropped updates', async () => {
+      const never = deferred();
+      vi.mocked(registerHandlers).mockImplementation((instance) => {
+        instance.use(() => never.promise);
+      });
+      await startBots();
+      enqueueUpdate(FIRST_ID, privateMessage(101));
+      enqueueUpdate(FIRST_ID, privateMessage(102));
+      enqueueUpdate(SECOND_ID, privateMessage(201));
+      vi.useFakeTimers();
+
+      const stopping = stopBots();
+      await vi.advanceTimersByTimeAsync(8_000);
+      await stopping;
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        { dropped: 3 },
+        'Stopped before all webhook updates were handled'
+      );
+      expect(getProjectBot(1)).toBeNull();
+      never.resolve();
+    });
+
     it('should keep webhooks in place and forget the bots', async () => {
       await startBots();
 
