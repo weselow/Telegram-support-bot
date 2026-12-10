@@ -199,7 +199,12 @@ describe('message', () => {
       expect(onboardingService.setOnboardingState).toHaveBeenCalledWith(BigInt(123456), {
         step: 'awaiting_question',
       });
-      expect(mockCtx.reply).toHaveBeenCalledWith(messages.welcome);
+      // До 9u9.5.8 название магазина в приветствие подставляет константа проекта: посетитель
+      // должен видеть тот же текст, что и раньше
+      expect(mockCtx.reply).toHaveBeenCalledWith(
+        'Здравствуйте! Это поддержка Dellshop.ru. Напишите вопрос — обычно отвечаем за 15 минут. ' +
+          'Можно отправить фото, видео или голосовое сообщение.'
+      );
       expect(acceptVisitorMessage).not.toHaveBeenCalled();
     });
 

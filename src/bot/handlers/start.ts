@@ -1,5 +1,6 @@
 import type { Context } from 'grammy';
-import { messages } from '../../config/messages.js';
+import { messages, formatMessage } from '../../config/messages.js';
+import { DEFAULT_PROJECT_SITE_NAME } from '../../constants/project.js';
 import { getRedirectData } from '../../http/routes/ask-support.js';
 import { setOnboardingState, type OnboardingState } from '../../services/onboarding.service.js';
 import { processLinkToken } from '../../services/web-chat.service.js';
@@ -59,7 +60,7 @@ export async function startHandler(ctx: Context): Promise<void> {
   // Start onboarding flow
   await setOnboardingState(BigInt(tgUserId), onboardingState);
 
-  await ctx.reply(messages.welcome);
+  await ctx.reply(formatMessage(messages.welcome, { site: DEFAULT_PROJECT_SITE_NAME }));
 }
 
 async function handleLinkToken(ctx: Context, token: string): Promise<void> {

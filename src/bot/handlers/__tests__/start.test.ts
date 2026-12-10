@@ -75,12 +75,10 @@ describe('startHandler', () => {
     );
   });
 
-  it('should mention support in welcome', async () => {
+  it('should name the store of the default project in welcome', async () => {
     await startHandler(mockCtx as unknown as Context);
 
-    expect(mockCtx.reply).toHaveBeenCalledWith(
-      expect.stringContaining('поддержка')
-    );
+    expect(mockCtx.reply).toHaveBeenCalledWith(expect.stringContaining('поддержка Dellshop.ru.'));
   });
 
   it('should start onboarding', async () => {
