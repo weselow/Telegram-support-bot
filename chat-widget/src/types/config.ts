@@ -28,6 +28,9 @@ export interface WidgetConfig {
   /** Base URL for static assets (CSS) */
   baseUrl: string
 
+  /** Public project key (data-key); sent as the key url parameter to every server address */
+  key?: string
+
   /** Design variant: modal, drawer, or auto */
   variant: WidgetVariant
 

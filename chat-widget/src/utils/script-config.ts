@@ -53,6 +53,7 @@ function parseDataAttributes(script: HTMLScriptElement): PartialWidgetConfig {
   if (data.wsUrl) config.wsUrl = data.wsUrl
   if (data.baseUrl) config.baseUrl = data.baseUrl
   if (data.theme === 'default' || data.theme === 'chatgpt') config.themePreset = data.theme
+  if (data.key) config.key = data.key
 
   return config
 }

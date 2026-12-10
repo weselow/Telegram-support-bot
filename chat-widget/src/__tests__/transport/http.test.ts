@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { HttpClient, ChatHttpError, RateLimitError } from '../../transport/http'
+import { HttpClient, ChatHttpError, RateLimitError, PRESENCE_TIMEOUT_MS } from '../../transport/http'
 
 // Mock error logger to prevent side effects
 vi.mock('../../utils/error-logger', () => ({
@@ -354,6 +354,126 @@ describe('HttpClient', () => {
       await expect(client.getHistory()).rejects.toThrow(ChatHttpError)
       // Should be 3 calls: original, init, retry - no more
       expect(mockFetch).toHaveBeenCalledTimes(3)
+    })
+  })
+})
+
+describe('HttpClient with a project key', () => {
+  const KEY = 'pk_' + 'a'.repeat(32)
+  let client: HttpClient
+
+  beforeEach(() => {
+    client = new HttpClient('https://api.example.com', KEY)
+    mockFetch.mockReset()
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should pass the key in the url of every request', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+
+    await client.init()
+    await client.getBotInfo()
+
+    expect(mockFetch.mock.calls[0]?.[0]).toBe(`https://api.example.com/api/chat/init?key=${KEY}`)
+    expect(mockFetch.mock.calls[1]?.[0]).toBe(`https://api.example.com/api/chat/bot-info?key=${KEY}`)
+  })
+
+  it('should add the key after the history parameters', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+
+    await client.getHistory({ limit: 50 })
+
+    expect(mockFetch.mock.calls[0]?.[0]).toBe(
+      `https://api.example.com/api/chat/history?limit=50&key=${KEY}`
+    )
+  })
+
+  it('should upload a file to the url with the key', async () => {
+    const open = vi.fn()
+    class FakeXhr {
+      upload = { addEventListener: vi.fn() }
+      withCredentials = false
+      addEventListener = vi.fn()
+      open = open
+      send = vi.fn()
+    }
+    vi.stubGlobal('XMLHttpRequest', FakeXhr)
+
+    void client.uploadFile(new File(['x'], 'a.txt'))
+
+    expect(open).toHaveBeenCalledWith('POST', `https://api.example.com/api/chat/upload?key=${KEY}`)
+    vi.unstubAllGlobals()
+    vi.stubGlobal('fetch', mockFetch)
+  })
+
+  describe('reportPresence', () => {
+    it('should send a simple POST without body and Content-Type to the presence url', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: true, status: 204 })
+
+      const result = await client.reportPresence()
+
+      expect(result).toBe('ok')
+      expect(mockFetch).toHaveBeenCalledWith(`https://api.example.com/api/chat/presence?key=${KEY}`, {
+        method: 'POST',
+        signal: expect.any(AbortSignal)
+      })
+    })
+
+    it('should give up and report a failure when the answer does not come in time', async () => {
+      vi.useFakeTimers()
+      mockFetch.mockImplementationOnce(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'))
+            })
+          })
+      )
+
+      const pending = client.reportPresence()
+      await vi.advanceTimersByTimeAsync(PRESENCE_TIMEOUT_MS)
+
+      expect(await pending).toBe('failed')
+      vi.useRealTimers()
+    })
+
+    it('should report an unknown key on 404 WIDGET_KEY_UNKNOWN', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        json: () =>
+          Promise.resolve({
+            success: false,
+            error: { code: 'WIDGET_KEY_UNKNOWN', message: 'Unknown widget key' }
+          })
+      })
+
+      expect(await client.reportPresence()).toBe('key-unknown')
+    })
+
+    it('should not take another 404 for an unknown key', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        json: () => Promise.reject(new Error('not json'))
+      })
+
+      expect(await client.reportPresence()).toBe('failed')
+    })
+
+    it('should report a failure on a refused origin', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 403, json: () => Promise.resolve({}) })
+
+      expect(await client.reportPresence()).toBe('failed')
+    })
+
+    it('should report a failure instead of throwing on a network error', async () => {
+      mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+      expect(await client.reportPresence()).toBe('failed')
     })
   })
 })

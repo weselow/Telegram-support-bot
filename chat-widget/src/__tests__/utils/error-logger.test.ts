@@ -587,4 +587,23 @@ describe('ErrorLogger', () => {
       expect(body.errors[2].message).toBe('Error 3')
     })
   })
+
+  describe('project key', () => {
+    it('should send errors to the url with the project key', async () => {
+      const { errorLogger } = errorLoggerModule
+      mockFetch.mockResolvedValue({ ok: true })
+      errorLogger.init({
+        apiUrl: 'https://api.example.com',
+        key: 'pk_' + 'a'.repeat(32),
+        batchIntervalMs: 50
+      })
+
+      errorLogger.logError('Test error')
+      await new Promise(r => setTimeout(r, 100))
+
+      expect(mockFetch.mock.calls[0]?.[0]).toBe(
+        'https://api.example.com/api/widget/errors?key=pk_' + 'a'.repeat(32)
+      )
+    })
+  })
 })
