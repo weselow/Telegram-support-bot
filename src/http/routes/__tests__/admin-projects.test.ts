@@ -38,7 +38,7 @@ vi.mock('../../../db/repositories/project.repository.js', () => ({
 vi.mock('../../../db/repositories/project-domain.repository.js', () => ({
   projectDomainRepository: { findByProjectId: vi.fn() },
 }));
-vi.mock('../../../bot/bot-registry.js', () => ({ stopProjectBot: vi.fn() }));
+vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn(), stopProjectBot: vi.fn() }));
 vi.mock('../../../services/bot-info.service.js', () => ({ forgetProjectBotInfo: vi.fn() }));
 vi.mock('../../utils/widget-project.js', () => ({ forgetWidgetProject: vi.fn() }));
 vi.mock('../../../db/repositories/user.repository.js', () => ({

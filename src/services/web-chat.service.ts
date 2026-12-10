@@ -64,8 +64,9 @@ export interface FileUploadResult {
   timestamp: string;
 }
 
-function mapMessageToChat(msg: MessageMap): ChatMessage {
-  const media = buildMediaUrls(msg);
+/** Сообщение для виджета; адреса вложений подписаны для проекта посетителя */
+function mapMessageToChat(msg: MessageMap, projectId: number): ChatMessage {
+  const media = buildMediaUrls(msg, projectId);
 
   return {
     id: msg.id,
@@ -321,7 +322,7 @@ export async function getHistory(
   }
 
   return {
-    messages: resultMessages.map(mapMessageToChat),
+    messages: resultMessages.map((msg) => mapMessageToChat(msg, user.projectId)),
     hasMore,
     oldestId: resultMessages[resultMessages.length - 1]?.id,
   };
@@ -365,7 +366,7 @@ export async function sendMessage(
 
   logger.info({ userId: user.id, messageId: message.id }, 'Web message sent to topic');
 
-  return mapMessageToChat(message);
+  return mapMessageToChat(message, user.projectId);
 }
 
 /**

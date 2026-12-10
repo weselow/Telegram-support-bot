@@ -30,6 +30,11 @@
 .table tr.highlight td { background: var(--surface-wash); }
 .table tr.highlight td:first-child { box-shadow: inset 3px 0 0 var(--color-royal-signal); }
 
+/* Число проектов аккаунта: «2 из [поле]», кнопка «Сохранить» — рядом */
+.limit-cell { display: inline-flex; align-items: center; gap: 6px; }
+.limit-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.limit-field .input { width: 4.5em; }
+
 .note-cell { max-width: 320px; overflow-wrap: break-word; white-space: pre-line; }
 
 @media (max-width: 860px) {

@@ -130,6 +130,30 @@ export const messageRepository = {
     });
   },
 
+  /**
+   * Сообщение с вложением, которое видит посетитель: обращение проекта, не
+   * заметка для своих — её файл посетителю не отдаётся. Сессию проверила
+   * подпись адреса: подписанную ссылку сервер выдаёт только владельцу сессии.
+   */
+  async findByMediaFileIdForVisitor(
+    mediaFileId: string,
+    projectId: number
+  ): Promise<MessageMap | null> {
+    return prisma.messageMap.findFirst({
+      where: { mediaFileId, isInternal: false, user: { projectId } },
+    });
+  },
+
+  /** Сообщение с вложением в любом обращении проекта, заметки тоже — для владельца проекта */
+  async findByMediaFileIdInProject(
+    mediaFileId: string,
+    projectId: number
+  ): Promise<MessageMap | null> {
+    return prisma.messageMap.findFirst({
+      where: { mediaFileId, user: { projectId } },
+    });
+  },
+
   async findById(id: string): Promise<MessageMap | null> {
     return prisma.messageMap.findUnique({
       where: { id },

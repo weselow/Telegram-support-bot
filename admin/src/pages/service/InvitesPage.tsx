@@ -4,13 +4,17 @@ import {
   decideAccess,
   getServiceAccounts,
   inviteByUsername,
+  setProjectLimit,
   type AccessAction,
+  type ServiceAccount,
   type ServiceAccounts,
 } from '../../api/invites'
 import { useSession } from '../../session/session-context'
 import {
   decisionText,
+  INVALID_PROJECT_LIMIT_TEXT,
   invitationText,
+  projectLimitText,
   refusalText,
   REFUSALS_WITH_ROW,
   type RowPlace,
@@ -102,6 +106,24 @@ export function InvitesPage() {
     setBusyId(null)
   }
 
+  const saveLimit = async (person: ServiceAccount, limit: number | null) => {
+    setNotice(null)
+    setHighlight(null)
+    if (limit !== null && Number.isNaN(limit)) {
+      setNotice({ tone: 'bad', text: INVALID_PROJECT_LIMIT_TEXT })
+      return
+    }
+    setBusyId(person.id)
+    try {
+      const result = await setProjectLimit(person.id, limit)
+      setNotice({ tone: 'ok', text: projectLimitText(personLabel(person), result, person.projectCount) })
+    } catch (error) {
+      setNotice({ tone: 'bad', text: refusalText(error, personLabel(person)) })
+    }
+    await refresh()
+    setBusyId(null)
+  }
+
   const invite = async (username: string): Promise<boolean> => {
     const who = `@${username.trim().replace(/^@/, '')}`
     setNotice(null)
@@ -162,10 +184,12 @@ export function InvitesPage() {
           />
           <AccountsCard
             accounts={listing.data.accounts}
+            defaultProjectLimit={listing.data.defaultProjectLimit}
             myAccountId={myAccountId}
             highlight={highlight}
             busyId={busyId}
             onDecide={(person, action) => void decide(person, action)}
+            onSetLimit={(person, limit) => void saveLimit(person, limit)}
           />
         </>
       )}

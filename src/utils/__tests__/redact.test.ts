@@ -15,6 +15,19 @@ function fetchFailure(): Error {
 
 describe('redact', () => {
   describe('redactBotTokens', () => {
+    it('should hide the signature of a media address and keep the rest', () => {
+      const sig = 'qqqqqqqqqqqqqqqqqqqqA1_-zzzzzzzzzzzzzzzzzzz';
+
+      expect(redactBotTokens(`GET /api/media/AgAD?p=3&e=1765500000&s=${sig} failed`)).toBe(
+        'GET /api/media/AgAD?p=3&e=1765500000&s=[redacted] failed'
+      );
+      expect(redactBotTokens(`s=${sig}&p=3`)).toBe('s=[redacted]&p=3');
+    });
+
+    it('should not touch a short s parameter', () => {
+      expect(redactBotTokens('/search?s=hello')).toBe('/search?s=hello');
+    });
+
     it('should hide the token in a Bot API address and keep the rest', () => {
       const text = `request to https://api.telegram.org/bot${TOKEN}/getMe failed`;
 

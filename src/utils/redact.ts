@@ -1,5 +1,6 @@
 /**
- * Вычистка токенов ботов Telegram из того, что уходит в журнал и в Sentry.
+ * Вычистка токенов ботов Telegram (и подписей адресов вложений) из того, что
+ * уходит в журнал и в Sentry.
  * Токен попадает в текст ошибок вместе с адресом запроса к Bot API
  * (https://api.telegram.org/bot<токен>/getMe): так пишет ошибки fetch, которые
  * grammy кладёт внутрь HttpError. Токены хранятся в базе зашифрованными — в
@@ -23,6 +24,13 @@ const BOT_URL_TOKEN = /(\/|%2[Ff])bot\d+(?::|%3[Aa])[^/\s?#"'%]+/g;
 const BARE_TOKEN = /(?:(?<![A-Za-z0-9])|(?<=bot))\d{5,}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g;
 
 /**
+ * Подпись адреса вложения (/api/media/<fileId>?p=…&e=…&s=<подпись>, src/utils/media-url.ts):
+ * HMAC-SHA256 в base64url — ровно 43 знака. С ней файл открывается сутки, в Sentry
+ * (адрес запроса, query_string) ей не место.
+ */
+const MEDIA_SIGNATURE = /((?:^|[?&])s=)[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g;
+
+/**
  * Поля, значение которых не пишется никогда: у Api grammy токен лежит в поле
  * token, секрет webhook связки — в webhookSecret и под похожими именами.
  */
@@ -32,7 +40,10 @@ const SECRET_KEYS = new Set(['token', 'secret', 'secretToken', 'webhookSecret', 
 const MAX_DEPTH = 8;
 
 export function redactBotTokens(text: string): string {
-  return text.replace(BOT_URL_TOKEN, `$1bot${REDACTED}`).replace(BARE_TOKEN, REDACTED);
+  return text
+    .replace(BOT_URL_TOKEN, `$1bot${REDACTED}`)
+    .replace(BARE_TOKEN, REDACTED)
+    .replace(MEDIA_SIGNATURE, `$1${REDACTED}`);
 }
 
 function redactEntries(
