@@ -1,4 +1,4 @@
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import { messages, formatMessage } from '../../config/messages.js';
 import { DEFAULT_PROJECT_SITE_NAME } from '../../constants/project.js';
 import { getRedirectData } from '../../http/routes/ask-support.js';
@@ -10,7 +10,7 @@ import { logger } from '../../utils/logger.js';
 const SHORT_ID_PATTERN = /^[0-9a-f]{8}$/i;
 const LINK_TOKEN_PATTERN = /^link_[0-9a-f]{32}$/i;
 
-export async function startHandler(ctx: Context): Promise<void> {
+export async function startHandler(ctx: BotContext): Promise<void> {
   const tgUserId = ctx.from?.id;
 
   if (!tgUserId) {
@@ -63,7 +63,7 @@ export async function startHandler(ctx: Context): Promise<void> {
   await ctx.reply(formatMessage(messages.welcome, { site: DEFAULT_PROJECT_SITE_NAME }));
 }
 
-async function handleLinkToken(ctx: Context, token: string): Promise<void> {
+async function handleLinkToken(ctx: BotContext, token: string): Promise<void> {
   const tgUserId = ctx.from?.id;
   const tgUsername = ctx.from?.username ?? null;
   const tgFirstName = ctx.from?.first_name ?? 'User';

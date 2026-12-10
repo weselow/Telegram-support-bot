@@ -1,5 +1,5 @@
 import { InlineKeyboard, Keyboard } from 'grammy';
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import type {
   InlineKeyboardMarkup,
   Message,
@@ -55,7 +55,7 @@ export function buildChangePhoneKeyboard(): InlineKeyboardMarkup | ReplyKeyboard
  * Handle onboarding flow for private messages.
  * Returns true if message was handled by onboarding, false otherwise.
  */
-export async function handleOnboarding(ctx: Context): Promise<boolean> {
+export async function handleOnboarding(ctx: BotContext): Promise<boolean> {
   if (!ctx.from || !ctx.message) {
     return false;
   }
@@ -86,7 +86,7 @@ export async function handleOnboarding(ctx: Context): Promise<boolean> {
   return false;
 }
 
-async function handlePhoneSkip(ctx: Context, tgUserId: bigint): Promise<void> {
+async function handlePhoneSkip(ctx: BotContext, tgUserId: bigint): Promise<void> {
   await ctx.reply(messages.onboarding.phoneSkipped, {
     reply_markup: { remove_keyboard: true },
   });
@@ -103,7 +103,7 @@ async function handlePhoneSkip(ctx: Context, tgUserId: bigint): Promise<void> {
  * Сбой не отменяет уже созданное обращение: пользователю предлагаем повторить
  * сообщение, а онбординг продолжается.
  */
-async function mirrorQuestionToTopic(ctx: Context, message: Message, user: User): Promise<void> {
+async function mirrorQuestionToTopic(ctx: BotContext, message: Message, user: User): Promise<void> {
   if (!user.topicId) {
     logger.warn({ userId: user.id }, 'Onboarding question not mirrored: user has no topic');
     return;
@@ -133,7 +133,7 @@ async function mirrorQuestionToTopic(ctx: Context, message: Message, user: User)
  * посетителя — тогда возвращается уже открытое обращение.
  */
 async function openTelegramTicket(
-  ctx: Context,
+  ctx: BotContext,
   from: TelegramUser,
   message: Message,
   state: OnboardingState,
@@ -161,8 +161,21 @@ async function openTelegramTicket(
   return visitor;
 }
 
+/**
+ * Группы поддержки у проекта нет — обращение открыть негде. Посетитель слышит
+ * то же, что при любом отказе открытия; онбординг сбрасывается, как и там.
+ */
+async function refuseWithoutSupportGroup(ctx: BotContext, tgUserId: bigint): Promise<void> {
+  logger.warn(
+    { projectId: ctx.project.projectId, tgUserId: String(tgUserId) },
+    'Project has no support group, ticket not opened'
+  );
+  await ctx.reply(messages.ticketCreateError);
+  await clearOnboardingState(tgUserId);
+}
+
 async function handleAwaitingQuestion(
-  ctx: Context,
+  ctx: BotContext,
   tgUserId: bigint,
   state: OnboardingState,
 ): Promise<void> {
@@ -170,6 +183,11 @@ async function handleAwaitingQuestion(
   const from = ctx.from;
   const message = ctx.message;
   if (!from || !message) {
+    return;
+  }
+
+  if (ctx.project.groupId === null) {
+    await refuseWithoutSupportGroup(ctx, tgUserId);
     return;
   }
 
@@ -222,7 +240,7 @@ async function handleAwaitingQuestion(
 /**
  * Handle contact message during onboarding
  */
-export async function handleOnboardingContact(ctx: Context): Promise<boolean> {
+export async function handleOnboardingContact(ctx: BotContext): Promise<boolean> {
   if (!ctx.message?.contact || !ctx.from) {
     return false;
   }
@@ -275,7 +293,7 @@ export async function handleOnboardingContact(ctx: Context): Promise<boolean> {
 /**
  * Handle callback queries during onboarding
  */
-export async function handleOnboardingCallback(ctx: Context): Promise<boolean> {
+export async function handleOnboardingCallback(ctx: BotContext): Promise<boolean> {
   if (!ctx.callbackQuery?.data || !ctx.from) {
     return false;
   }

@@ -1,4 +1,4 @@
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import { GrammyError } from 'grammy';
 import { findUserByTgId } from '../../services/ticket.service.js';
 import {
@@ -14,7 +14,7 @@ import { DEFAULT_PROJECT_SITE_NAME } from '../../constants/project.js';
 import { logger } from '../../utils/logger.js';
 import { captureError, addBreadcrumb } from '../../config/sentry.js';
 
-export async function privateMessageHandler(ctx: Context): Promise<void> {
+export async function privateMessageHandler(ctx: BotContext): Promise<void> {
   if (!ctx.from || !ctx.message) {
     return;
   }
@@ -53,6 +53,11 @@ export async function privateMessageHandler(ctx: Context): Promise<void> {
     // Start onboarding and send welcome
     await setOnboardingState(tgUserId, { step: 'awaiting_question' });
     await ctx.reply(formatMessage(messages.welcome, { site: DEFAULT_PROJECT_SITE_NAME }));
+    return;
+  }
+
+  if (ctx.project.groupId === null) {
+    await refuseWithoutSupportGroup(ctx, user.id);
     return;
   }
 
@@ -95,12 +100,25 @@ export async function privateMessageHandler(ctx: Context): Promise<void> {
 }
 
 /**
+ * Группу поддержки у проекта отвязали: сообщение некуда показать сотрудникам.
+ * Как и при потерянной группе — «технические проблемы», а не «не доставлено»:
+ * повтор не поможет, пока владелец не привяжет группу.
+ */
+async function refuseWithoutSupportGroup(ctx: BotContext, userId: string): Promise<void> {
+  logger.warn(
+    { projectId: ctx.project.projectId, userId },
+    'Project has no support group, visitor message not accepted'
+  );
+  await ctx.reply(messages.technicalError);
+}
+
+/**
  * Просьба подтвердить телефон после переоткрытия. Сообщение посетителя к этому
  * моменту уже показано сотрудникам и записано, поэтому сбой здесь не должен
  * превращаться в «не доставлено»: посетитель отправил бы его ещё раз.
  */
 async function askPhoneConfirmation(
-  ctx: Context,
+  ctx: BotContext,
   user: { id: string; phone: string | null }
 ): Promise<void> {
   try {

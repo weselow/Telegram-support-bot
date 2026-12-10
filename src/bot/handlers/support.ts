@@ -1,4 +1,4 @@
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import { GrammyError } from 'grammy';
 import type { Message } from 'grammy/types';
 import type { SupportReply } from '../../channels/types.js';
@@ -35,7 +35,7 @@ interface StaffNotice {
 
 /** Написать сотруднику в тему; отказ отправки уходит в журнал и в Sentry, обработчик не падает */
 async function replyInTopic(
-  ctx: Context,
+  ctx: BotContext,
   topicId: number,
   userId: string,
   notice: StaffNotice
@@ -97,7 +97,7 @@ function failedChannels(outcomes: ChannelDeliveryResult[]): ChannelDeliveryFailu
  * «бот заблокирован» — показать его: сотруднику сразу понятно, в чём дело.
  */
 async function notifyNothingDelivered(
-  ctx: Context,
+  ctx: BotContext,
   topicId: number,
   userId: string,
   failures: ChannelDeliveryFailure[]
@@ -117,7 +117,7 @@ async function notifyNothingDelivered(
  * предупредить сотрудника, таймеры и статус не трогать.
  */
 async function handleDeliveryResult(
-  ctx: Context,
+  ctx: BotContext,
   user: User,
   topicId: number,
   delivery: ReplyDeliveryResult
@@ -176,7 +176,7 @@ async function buildSupportReply(userId: string, message: Message): Promise<Supp
   return record ? { ...reply, replyTo: record } : reply;
 }
 
-export async function supportMessageHandler(ctx: Context): Promise<void> {
+export async function supportMessageHandler(ctx: BotContext): Promise<void> {
   if (!ctx.from || !ctx.message) {
     return;
   }

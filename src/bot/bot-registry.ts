@@ -6,6 +6,7 @@ import { captureError } from '../config/sentry.js';
 import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
 import { logger } from '../utils/logger.js';
 import { registerHandlers } from './bot.js';
+import type { BotContext, ProjectScope } from './context.js';
 
 /** Входной путь webhook; в конце — номер связки (uuid), его не перебрать */
 export const WEBHOOK_PATH = '/telegram/webhook/';
@@ -48,7 +49,7 @@ export interface ProjectBot {
   projectId: number;
   connectionId: string;
   webhookSecret: string;
-  bot: Bot;
+  bot: Bot<BotContext>;
 }
 
 interface ConnectionContext {
@@ -78,7 +79,7 @@ const botsByProject = new Map<number, RegisteredBot>();
 const botsByConnection = new Map<string, RegisteredBot>();
 
 /** Бот проекта; null — проекта нет в реестре (нет связки, токен отозван, бот не запустился) */
-export function getProjectBot(projectId: number): Bot | null {
+export function getProjectBot(projectId: number): Bot<BotContext> | null {
   return botsByProject.get(projectId)?.bot ?? null;
 }
 
@@ -95,6 +96,17 @@ export function findWebhookTarget(connectionId: string): ProjectBot | null {
 
 function connectionContext(connection: TelegramConnection): ConnectionContext {
   return { projectId: connection.projectId, connectionId: connection.id };
+}
+
+/**
+ * Проект бота для его обработчиков. Номер группы Telegram помещается в number
+ * без потерь (до 52 значащих бит). Группа берётся на момент запуска бота.
+ */
+function projectScope(connection: TelegramConnection): ProjectScope {
+  return {
+    ...connectionContext(connection),
+    groupId: connection.groupId === null ? null : Number(connection.groupId),
+  };
 }
 
 function requireProjectBot(projectId: number): RegisteredBot {
@@ -196,7 +208,7 @@ async function launchBot(connection: TelegramConnection): Promise<ProjectBot | n
     return null;
   }
 
-  const instance = new Bot(token);
+  const instance = new Bot<BotContext>(token);
   const startedAt = Date.now();
   try {
     // Не instance.init(): он повторяет сетевые ошибки без предела, и запуск
@@ -206,7 +218,7 @@ async function launchBot(connection: TelegramConnection): Promise<ProjectBot | n
     await handleInitFailure(error, context);
     return null;
   }
-  registerHandlers(instance, context);
+  registerHandlers(instance, projectScope(connection));
 
   const entry: RegisteredBot = {
     ...context,
@@ -310,7 +322,7 @@ function startPolling(entry: ProjectBot): void {
  * bot.catch. Если и он отказал, ошибка уходит в журнал и Sentry отсюда. В
  * журнал идёт исходная ошибка, не BotError: в той лежит контекст с токеном бота.
  */
-function isBotError(error: unknown): error is BotError {
+function isBotError(error: unknown): error is BotError<BotContext> {
   return error instanceof BotError;
 }
 
