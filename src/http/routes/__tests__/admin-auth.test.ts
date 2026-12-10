@@ -316,6 +316,7 @@ describe('admin-auth', () => {
             name: 'Иван',
             status: 'APPROVED',
             lastLoginAt: '2026-12-10T10:00:00.000Z',
+            requestSite: null,
           },
           role: 'owner',
         },

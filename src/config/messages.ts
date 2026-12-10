@@ -103,6 +103,15 @@ const messagesSchema = z.object({
     phoneConfirmed: z.string(),
   }),
 
+  serviceBot: z.object({
+    approved: z.string(),
+    rejected: z.string(),
+    blocked: z.string(),
+    unblocked: z.string(),
+    newApplication: z.string(),
+    noNote: z.string(),
+  }),
+
   buttons: z.object({
     phoneConfirm: z.string(),
     phoneChange: z.string(),

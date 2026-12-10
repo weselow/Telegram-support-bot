@@ -1,6 +1,9 @@
 import type { Account, AccountStatus } from '../../generated/prisma/client.js';
 import { prisma } from '../client.js';
 
+/** Аккаунт с числом его проектов — для списка владельца сервиса */
+export type AccountWithProjectCount = Account & { _count: { projects: number } };
+
 export interface CreateAccountData {
   tgUserId?: bigint | null | undefined;
   tgUsername?: string | null | undefined;
@@ -66,6 +69,70 @@ export const accountRepository = {
 
   async updateStatus(id: number, status: AccountStatus): Promise<Account> {
     return prisma.account.update({ where: { id }, data: { status } });
+  },
+
+  /**
+   * Смена статуса, только если он всё ещё прежний: два владельца сервиса,
+   * решившие одновременно, не перезапишут друг друга. false — статус уже другой
+   * или аккаунта нет.
+   */
+  async changeStatus(id: number, from: AccountStatus, to: AccountStatus): Promise<boolean> {
+    const result = await prisma.account.updateMany({
+      where: { id, status: from },
+      data: { status: to },
+    });
+    return result.count > 0;
+  },
+
+  /** Поданные заявки: ожидающие аккаунты с адресом сайта, новые сверху */
+  async findApplications(): Promise<Account[]> {
+    return prisma.account.findMany({
+      where: { status: 'PENDING', requestSite: { not: null } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  },
+
+  /** Допущенные и заблокированные, включая приглашения без номера, с числом проектов */
+  async findWithAccess(): Promise<AccountWithProjectCount[]> {
+    return prisma.account.findMany({
+      where: { status: { in: ['APPROVED', 'BLOCKED'] } },
+      orderBy: { id: 'asc' },
+      include: { _count: { select: { projects: true } } },
+    });
+  },
+
+  /**
+   * Вошедший хоть раз аккаунт (с Telegram-номером) с этим @именем. Имя могло
+   * перейти к другому человеку, поэтому их бывает несколько — берётся самый
+   * свежий по времени правки.
+   */
+  async findLatestSignedInByTgUsername(tgUsername: string): Promise<Account | null> {
+    return prisma.account.findFirst({
+      where: { tgUsername: normalizeTgUsername(tgUsername), tgUserId: { not: null } },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    });
+  },
+
+  /**
+   * Заявка ожидающего аккаунта: адрес сайта и пара слов. Пишется, только пока
+   * аккаунт ждёт решения. Итог: first — подана впервые, again — перезаписана,
+   * null — аккаунт уже не ждёт (допущен, отклонён или удалён).
+   */
+  async saveApplication(
+    id: number,
+    site: string,
+    note: string | null
+  ): Promise<'first' | 'again' | null> {
+    const data = { requestSite: site, requestNote: note };
+    const first = await prisma.account.updateMany({
+      where: { id, status: 'PENDING', requestSite: null },
+      data,
+    });
+    if (first.count > 0) {
+      return 'first';
+    }
+    const again = await prisma.account.updateMany({ where: { id, status: 'PENDING' }, data });
+    return again.count > 0 ? 'again' : null;
   },
 
   /** Отметка входа в админку */
