@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { requireAdminSession } from '../../utils/admin-session.js';
+import { requireServiceOwner } from '../../utils/service-owner.js';
 import { adminAuthRoutes } from './auth.js';
+import { adminApplicationRoute, adminServiceRoutes } from './invites.js';
 import { adminMeRoute } from './me.js';
 import { adminProjectRoutes } from './projects.js';
 
@@ -9,6 +11,8 @@ import { adminProjectRoutes } from './projects.js';
  * закрытой части, где каждый запрос проходит requireAdminSession. Новый
  * маршрут, которому нужен вошедший владелец, регистрируется в signedIn; заявку
  * (PENDING) он пустит, только если объявит config: { allowPending: true }.
+ * Разделы владельца сервиса (/api/admin/service/*) — в своей области внутри
+ * закрытой части: за requireAdminSession ещё requireServiceOwner.
  */
 export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.decorateRequest('adminSession', null);
@@ -18,9 +22,14 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     void reply.header('cache-control', 'no-store');
   });
   adminAuthRoutes(fastify);
-  await fastify.register(function signedIn(scope: FastifyInstance) {
+  await fastify.register(async function signedIn(scope: FastifyInstance) {
     scope.addHook('preHandler', requireAdminSession);
     adminMeRoute(scope);
+    adminApplicationRoute(scope);
     void scope.register(adminProjectRoutes);
+    await scope.register(function serviceOwnerOnly(service: FastifyInstance) {
+      service.addHook('preHandler', requireServiceOwner);
+      adminServiceRoutes(service);
+    });
   });
 }

@@ -1,6 +1,10 @@
 import type { Account } from '../generated/prisma/client.js';
 import { env } from '../config/env.js';
-import { accountRepository, normalizeTgUsername } from '../db/repositories/account.repository.js';
+import {
+  accountRepository,
+  normalizeTgUsername,
+  type TelegramProfile,
+} from '../db/repositories/account.repository.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -54,11 +58,15 @@ async function claimInvitedAccount(user: TelegramLoginUser, tgUserId: bigint) {
   return accountRepository.updateTgUserId(invited.id, tgUserId);
 }
 
+/** Имя и @имя, с которыми человек входит сейчас; нет — null */
+function profileOf(user: TelegramLoginUser): TelegramProfile {
+  return { tgUsername: user.username ?? null, name: displayName(user) || null };
+}
+
 async function createAccount(user: TelegramLoginUser, tgUserId: bigint): Promise<Account> {
   const account = await accountRepository.create({
     tgUserId,
-    tgUsername: user.username ?? null,
-    name: displayName(user) || null,
+    ...profileOf(user),
     status: isServiceOwner(tgUserId) ? 'APPROVED' : 'PENDING',
   });
   logger.info({ accountId: account.id, status: account.status }, 'Account created on first login');
@@ -81,8 +89,11 @@ async function approveServiceOwner(account: Account): Promise<Account> {
 }
 
 /**
- * Аккаунт того, кто подтвердил вход. Заблокированный возвращается как есть —
- * не впускать его решает вызывающий; остальным отмечается время входа.
+ * Аккаунт того, кто подтвердил вход. Имя и @имя переписываются из Telegram при
+ * каждом входе — записанное имя не должно оставаться за тем, кто его сменил
+ * (по нему ищет приглашение владелец сервиса). Заблокированный возвращается
+ * без отметки входа — не впускать его решает вызывающий; остальным отмечается
+ * время входа.
  */
 export async function resolveLoginAccount(user: TelegramLoginUser): Promise<Account> {
   const tgUserId = BigInt(user.id);
@@ -91,8 +102,9 @@ export async function resolveLoginAccount(user: TelegramLoginUser): Promise<Acco
     (await claimInvitedAccount(user, tgUserId)) ??
     (await createAccount(user, tgUserId));
   const account = await approveServiceOwner(found);
+  const profile = profileOf(user);
   if (account.status === 'BLOCKED') {
-    return account;
+    return accountRepository.updateProfile(account.id, profile);
   }
-  return accountRepository.recordLogin(account.id);
+  return accountRepository.recordLogin(account.id, profile);
 }

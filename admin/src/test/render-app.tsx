@@ -30,6 +30,8 @@ export function meOf(role: Me['role'], status: Me['account']['status'] = 'APPROV
       name: 'Виктор Сергеев',
       status,
       lastLoginAt: null,
+      requestSite: null,
+      requestNote: null,
     },
     role,
   }

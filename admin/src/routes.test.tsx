@@ -22,8 +22,10 @@ describe('routes', () => {
 
     renderApp('/projects')
 
-    expect(await screen.findByRole('heading', { name: 'Заявка рассматривается' })).toBeInTheDocument()
-    expect(screen.getByText(/Вы вошли как Виктор Сергеев/)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Сервис пока открыт по приглашениям' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Вы вошли как Виктор Сергеев\./)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
   })
 

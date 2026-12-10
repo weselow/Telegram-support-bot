@@ -28,6 +28,7 @@ vi.mock('../../../db/repositories/account.repository.js', () => ({
     updateTgUserId: vi.fn(),
     updateStatus: vi.fn(),
     recordLogin: vi.fn(),
+    updateProfile: vi.fn(),
   },
 }));
 

@@ -21,6 +21,7 @@ vi.mock('../../db/repositories/account.repository.js', async (importOriginal) =>
       updateTgUserId: vi.fn(),
       updateStatus: vi.fn(),
       recordLogin: vi.fn(),
+      updateProfile: vi.fn(),
     },
   };
 });
@@ -81,8 +82,35 @@ describe('admin-account.service', () => {
 
       expect(accountRepository.findByTgUserId).toHaveBeenCalledWith(555n);
       expect(accountRepository.findInvitationByTgUsername).not.toHaveBeenCalled();
-      expect(accountRepository.recordLogin).toHaveBeenCalledWith(4);
+      expect(accountRepository.recordLogin).toHaveBeenCalledWith(4, {
+        tgUsername: 'someone',
+        name: 'Иван',
+      });
       expect(result.lastLoginAt).toEqual(LOGGED_IN_AT);
+    });
+
+    it('should rewrite a changed @name and name from Telegram on every login', async () => {
+      vi.mocked(accountRepository.findByTgUserId).mockResolvedValue(
+        account({ id: 4, tgUsername: 'old_name', name: 'Старое имя' })
+      );
+
+      await resolveLoginAccount({ id: 555, username: 'New_Name', firstName: 'Иван', lastName: 'Петров' });
+
+      expect(accountRepository.recordLogin).toHaveBeenCalledWith(4, {
+        tgUsername: 'New_Name',
+        name: 'Иван Петров',
+      });
+    });
+
+    it('should drop the recorded @name when the person no longer has one', async () => {
+      vi.mocked(accountRepository.findByTgUserId).mockResolvedValue(account({ id: 4 }));
+
+      await resolveLoginAccount({ id: 555, firstName: 'Иван' });
+
+      expect(accountRepository.recordLogin).toHaveBeenCalledWith(4, {
+        tgUsername: null,
+        name: 'Иван',
+      });
     });
 
     it('should claim the invited account found by @name in lower case', async () => {
@@ -98,7 +126,10 @@ describe('admin-account.service', () => {
       expect(accountRepository.findInvitationByTgUsername).toHaveBeenCalledWith('invited_one');
       expect(accountRepository.updateTgUserId).toHaveBeenCalledWith(9, 555n);
       expect(accountRepository.create).not.toHaveBeenCalled();
-      expect(accountRepository.recordLogin).toHaveBeenCalledWith(9);
+      expect(accountRepository.recordLogin).toHaveBeenCalledWith(9, {
+        tgUsername: 'Invited_One',
+        name: 'Пётр',
+      });
     });
 
     it('should file an application when no invitation carries the @name', async () => {
@@ -127,7 +158,7 @@ describe('admin-account.service', () => {
         name: 'Анна Петрова',
         status: 'PENDING',
       });
-      expect(accountRepository.recordLogin).toHaveBeenCalledWith(12);
+      expect(accountRepository.recordLogin).toHaveBeenCalledWith(12, expect.anything());
     });
 
     it('should not search by @name when the user has none', async () => {
@@ -168,7 +199,7 @@ describe('admin-account.service', () => {
           { accountId: 7, previousStatus: status },
           'Service owner account approved on login'
         );
-        expect(accountRepository.recordLogin).toHaveBeenCalledWith(7);
+        expect(accountRepository.recordLogin).toHaveBeenCalledWith(7, expect.anything());
       }
     );
 
@@ -186,11 +217,18 @@ describe('admin-account.service', () => {
       vi.mocked(accountRepository.findByTgUserId).mockResolvedValue(
         account({ id: 4, status: 'BLOCKED' })
       );
+      vi.mocked(accountRepository.updateProfile).mockResolvedValue(
+        account({ id: 4, status: 'BLOCKED', tgUsername: 'renamed' })
+      );
 
-      const result = await resolveLoginAccount({ id: 555, firstName: 'Иван' });
+      const result = await resolveLoginAccount({ id: 555, username: 'renamed', firstName: 'Иван' });
 
       expect(result.status).toBe('BLOCKED');
       expect(accountRepository.recordLogin).not.toHaveBeenCalled();
+      expect(accountRepository.updateProfile).toHaveBeenCalledWith(4, {
+        tgUsername: 'renamed',
+        name: 'Иван',
+      });
     });
   });
 });
