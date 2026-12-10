@@ -7,6 +7,8 @@ vi.mock('../../jobs/queues.js', () => ({
   cancelSlaJob: vi.fn(),
 }));
 
+vi.mock('../../config/sentry.js', () => ({ captureError: vi.fn() }));
+
 vi.mock('../../utils/logger.js', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -128,13 +130,44 @@ describe('sla.service', () => {
       );
     });
 
-    it('should schedule nothing and return false when the project cannot be read', async () => {
-      findProject.mockRejectedValue(new Error('database is down'));
+    it('should schedule the default terms and report the error when the project cannot be read', async () => {
+      scheduleSlaJob.mockResolvedValue('job');
+      const failure = new Error('database is down');
+      findProject.mockRejectedValue(failure);
 
       const result = await startSlaTimers('user-1', 100);
 
-      expect(result).toBe(false);
-      expect(scheduleSlaJob).not.toHaveBeenCalled();
+      expect(result).toBe(true);
+      expect(scheduleSlaJob).toHaveBeenCalledTimes(3);
+      expect(scheduleSlaJob).toHaveBeenCalledWith(
+        { userId: 'user-1', topicId: 100, level: 'first' },
+        10 * MINUTE
+      );
+      expect(scheduleSlaJob).toHaveBeenCalledWith(
+        { userId: 'user-1', topicId: 100, level: 'second' },
+        30 * MINUTE
+      );
+      expect(scheduleSlaJob).toHaveBeenCalledWith(
+        { userId: 'user-1', topicId: 100, level: 'escalation' },
+        120 * MINUTE
+      );
+      const { logger } = await import('../../utils/logger.js');
+      const { captureError } = await import('../../config/sentry.js');
+      expect(logger.error).toHaveBeenCalled();
+      expect(captureError).toHaveBeenCalledWith(
+        failure,
+        expect.objectContaining({ action: 'startSlaTimers', userId: 'user-1' })
+      );
+    });
+
+    it('should schedule the default terms when the user cannot be read', async () => {
+      scheduleSlaJob.mockResolvedValue('job');
+      findUser.mockRejectedValue(new Error('database is down'));
+
+      const result = await startSlaTimers('user-1', 100);
+
+      expect(result).toBe(true);
+      expect(scheduleSlaJob).toHaveBeenCalledTimes(3);
     });
 
     it('should schedule nothing and return false for an unknown user', async () => {

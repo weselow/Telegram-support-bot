@@ -14,6 +14,8 @@ vi.mock('../../config/env.js', () => ({
   },
 }));
 
+vi.mock('../../config/sentry.js', () => ({ captureError: vi.fn() }));
+
 vi.mock('../../utils/logger.js', () => ({
   logger: {
     info: vi.fn(),
@@ -338,6 +340,23 @@ describe('topic.service', () => {
 
       expect(findProject).toHaveBeenCalledWith(2);
       expect(sentCardText()).toMatch(/📅 Создан: .*\(UTC\+5\)/);
+    });
+
+    it('should send the card in the default timezone and report the error when the project cannot be read', async () => {
+      const failure = new Error('database is down');
+      findProject.mockRejectedValue(failure);
+
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(sentCardText()).toMatch(/📅 Создан: .*\(UTC\+4\)/);
+      expect(startSlaTimers).toHaveBeenCalledTimes(1);
+      const { logger } = await import('../../utils/logger.js');
+      const { captureError } = await import('../../config/sentry.js');
+      expect(logger.warn).toHaveBeenCalled();
+      expect(captureError).toHaveBeenCalledWith(
+        failure,
+        expect.objectContaining({ action: 'openSupportTicket.cardTimeZone', projectId: 1 })
+      );
     });
 
     it('should show a web visitor on the card by a neutral name', async () => {

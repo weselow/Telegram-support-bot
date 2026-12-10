@@ -3,6 +3,7 @@ import { userRepository } from '../db/repositories/user.repository.js';
 import { resolveProjectSettings, defaultSettings, isValidTimeZone } from '../config/settings.js';
 import type { Settings } from '../config/settings.js';
 import { logger } from '../utils/logger.js';
+import { captureError } from '../config/sentry.js';
 
 /**
  * Сроки напоминаний, срок автозакрытия и часовой пояс проекта: своё значение
@@ -39,4 +40,40 @@ export async function getSettingsForUser(userId: string): Promise<Settings> {
   }
 
   return getProjectSettings(user.projectId);
+}
+
+/**
+ * Настройки для постановки таймеров: сбой чтения посетителя или проекта в базе не
+ * должен стоить обращению напоминаний, поэтому при сбое берутся значения по умолчанию
+ * из config/settings.json, а сбой уходит в журнал и в Sentry. Посетителя, которого
+ * нет в базе, это не касается — такая ошибка пробрасывается, как в getSettingsForUser.
+ */
+export async function getSettingsForUserOrDefaults(
+  userId: string,
+  action: string
+): Promise<Settings> {
+  const fallback = (error: unknown): Settings => {
+    logger.error(
+      { error, userId, action },
+      'Cannot read project settings, default settings used'
+    );
+    captureError(error, { action, userId });
+    return defaultSettings;
+  };
+
+  let user;
+  try {
+    user = await userRepository.findById(userId);
+  } catch (error) {
+    return fallback(error);
+  }
+  if (!user) {
+    throw new Error(`User ${userId} not found, cannot read project settings`);
+  }
+
+  try {
+    return await getProjectSettings(user.projectId);
+  } catch (error) {
+    return fallback(error);
+  }
 }

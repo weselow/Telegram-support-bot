@@ -1,15 +1,16 @@
 import { scheduleSlaJob, cancelSlaJob } from '../jobs/queues.js';
 import { logger } from '../utils/logger.js';
 import { slaDelays } from '../config/settings.js';
-import { getSettingsForUser } from './project-settings.service.js';
+import { getSettingsForUserOrDefaults } from './project-settings.service.js';
 
 export async function startSlaTimers(userId: string, topicId: number): Promise<boolean> {
   logger.info({ userId, topicId }, 'Starting SLA timers');
 
   try {
     // Сроки проекта берутся сейчас, в момент постановки: смена настроек проекта
-    // не двигает задачи, уже стоящие в очереди
-    const timings = slaDelays(await getSettingsForUser(userId));
+    // не двигает задачи, уже стоящие в очереди. Сбой чтения настроек — сроки по умолчанию,
+    // напоминание не теряется
+    const timings = slaDelays(await getSettingsForUserOrDefaults(userId, 'startSlaTimers'));
     await Promise.all([
       scheduleSlaJob({ userId, topicId, level: 'first' }, timings.firstMs),
       scheduleSlaJob({ userId, topicId, level: 'second' }, timings.secondMs),

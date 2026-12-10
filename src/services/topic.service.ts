@@ -6,6 +6,8 @@ import { userRepository } from '../db/repositories/user.repository.js';
 import { acquireLock, releaseLock } from './lock.service.js';
 import { startSlaTimers } from './sla.service.js';
 import { getProjectSettings } from './project-settings.service.js';
+import { defaultSettings } from '../config/settings.js';
+import { captureError } from '../config/sentry.js';
 import { logger } from '../utils/logger.js';
 import { formatDateTime } from '../utils/datetime.js';
 import { toDisplayUrl } from '../utils/display-url.js';
@@ -177,6 +179,21 @@ export interface OpenSupportTicketResult {
   created: boolean;
 }
 
+/**
+ * Часовой пояс для времени на карточке. Он нужен только для показа, а тема уже создана:
+ * сбой чтения проекта не должен оставить её без карточки и таймеров, поэтому берётся зона
+ * по умолчанию.
+ */
+async function getCardTimeZone(projectId: number): Promise<string> {
+  try {
+    return (await getProjectSettings(projectId)).timezone;
+  } catch (error) {
+    logger.warn({ error, projectId }, 'Cannot read project time zone, default one used for card');
+    captureError(error, { action: 'openSupportTicket.cardTimeZone', projectId });
+    return defaultSettings.timezone;
+  }
+}
+
 /** Тема, карточка с запомненным номером и таймеры SLA — без блокировки */
 async function createSupportTicket(
   api: Api,
@@ -190,7 +207,7 @@ async function createSupportTicket(
   const topicId = topic.message_thread_id;
   const saved = await options.saveTopic(topicId);
 
-  const { timezone } = await getProjectSettings(saved.projectId);
+  const timezone = await getCardTimeZone(saved.projectId);
   const cardMessageId = await sendTicketCard(
     api,
     topicId,

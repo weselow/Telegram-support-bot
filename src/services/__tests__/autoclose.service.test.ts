@@ -6,6 +6,8 @@ vi.mock('../../jobs/queues.js', () => ({
   cancelAutocloseJob: vi.fn(),
 }));
 
+vi.mock('../../config/sentry.js', () => ({ captureError: vi.fn() }));
+
 vi.mock('../../utils/logger.js', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -77,8 +79,24 @@ describe('autoclose.service', () => {
       expect(await startAutocloseTimer('user-1', 100)).toBe(true);
     });
 
-    it('should return false and schedule nothing when the project cannot be read', async () => {
-      findProject.mockRejectedValue(new Error('database is down'));
+    it('should schedule the default term and report the error when the project cannot be read', async () => {
+      const failure = new Error('database is down');
+      findProject.mockRejectedValue(failure);
+
+      expect(await startAutocloseTimer('user-1', 100)).toBe(true);
+
+      expect(scheduleAutocloseJob).toHaveBeenCalledWith({ userId: 'user-1', topicId: 100 }, 7 * DAY);
+      const { logger } = await import('../../utils/logger.js');
+      const { captureError } = await import('../../config/sentry.js');
+      expect(logger.error).toHaveBeenCalled();
+      expect(captureError).toHaveBeenCalledWith(
+        failure,
+        expect.objectContaining({ action: 'startAutocloseTimer', userId: 'user-1' })
+      );
+    });
+
+    it('should return false and schedule nothing for an unknown user', async () => {
+      findUser.mockResolvedValue(null);
 
       expect(await startAutocloseTimer('user-1', 100)).toBe(false);
       expect(scheduleAutocloseJob).not.toHaveBeenCalled();
