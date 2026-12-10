@@ -381,10 +381,6 @@ export type WebLinkTokenUncheckedUpdateManyWithoutUserNestedInput = {
   deleteMany?: Prisma.WebLinkTokenScalarWhereInput | Prisma.WebLinkTokenScalarWhereInput[]
 }
 
-export type NullableDateTimeFieldUpdateOperationsInput = {
-  set?: Date | string | null
-}
-
 export type WebLinkTokenCreateWithoutUserInput = {
   id?: string
   token: string

@@ -1,4 +1,5 @@
 import type {
+  Prisma,
   MessageMap,
   MessageDirection,
   MessageChannel,
@@ -78,6 +79,10 @@ export const messageRepository = {
     });
   },
 
+  /**
+   * Запись по сообщению в теме — для ответа и правки у посетителя.
+   * Заметка для своих не находится: иначе её правка или ответ на неё ушли бы посетителю.
+   */
   async findByTopicMessageId(userId: string, topicMessageId: number): Promise<MessageMap | null> {
     return prisma.messageMap.findUnique({
       where: {
@@ -85,6 +90,7 @@ export const messageRepository = {
           userId,
           topicMessageId,
         },
+        isInternal: false,
       },
     });
   },
@@ -105,10 +111,11 @@ export const messageRepository = {
     });
   },
 
+  /** История переписки для посетителя. Заметки для своих в неё не попадают никогда. */
   async getHistory(userId: string, options: GetHistoryOptions = {}): Promise<MessageMap[]> {
     const { limit = 50, before, after } = options;
 
-    const where: { userId: string; id?: { lt?: string; gt?: string } } = { userId };
+    const where: Prisma.MessageMapWhereInput = { userId, isInternal: false };
 
     if (before) {
       where.id = { lt: before };

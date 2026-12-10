@@ -30,6 +30,43 @@ enum MessageDirection {
   SUPPORT_TO_USER
 }
 
+// Состояние аккаунта владельца проекта: заявка / допущен / заблокирован
+enum AccountStatus {
+  PENDING
+  APPROVED
+  BLOCKED
+}
+
+// Состояние связки проекта с Telegram
+enum TelegramConnectionStatus {
+  ACTIVE // работает
+  TOKEN_REVOKED // токен бота отозван
+  GROUP_LOST // бот потерял группу или права в ней
+}
+
+// Важность записи журнала проекта
+enum ProjectEventSeverity {
+  INFO
+  WARNING
+  ERROR
+}
+
+// Вид записи журнала проекта
+enum ProjectEventKind {
+  BOT
+  GROUP
+  WIDGET
+  DELIVERY
+  SETTINGS
+}
+
+// Состояние доставки сообщения
+enum DeliveryStatus {
+  PENDING // доставляется
+  DELIVERED // доставлено
+  FAILED // не доставлено, причина — в delivery_error
+}
+
 // Канал сообщения (Web или Telegram)
 enum MessageChannel {
   TELEGRAM
@@ -48,35 +85,192 @@ enum MediaType {
   VIDEO_NOTE
 }
 
-// Пользователь/Тикет (один пользователь = один тикет навсегда)
+// Аккаунт владельца проектов. Входит в админку через Telegram.
+model Account {
+  id         Int           @id @default(autoincrement())
+  // Telegram-номер владельца. NULL — ещё не известен (аккаунт №1 до переноса из окружения)
+  tgUserId   BigInt?       @unique @map("tg_user_id")
+  // @имя в Telegram: нижний регистр, без @. По нему находится приглашённый до первого входа
+  tgUsername String?       @map("tg_username")
+  name       String?
+  status     AccountStatus @default(PENDING)
+
+  // Заявка на доступ: адрес сайта и пара слов о себе
+  requestSite String? @map("request_site")
+  requestNote String? @map("request_note")
+
+  lastLoginAt  DateTime? @map("last_login_at")
+  // Предел числа проектов. NULL — предел по умолчанию (константа в коде)
+  projectLimit Int?      @map("project_limit")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  projects Project[]
+
+  @@index([tgUsername])
+  @@map("accounts")
+}
+
+// Проект — один сайт (или группа сайтов) владельца со своим ботом и группой.
+// Пустые настройки (NULL) означают значения сервиса по умолчанию.
+model Project {
+  id        Int    @id @default(autoincrement())
+  accountId Int    @map("account_id")
+  name      String
+  // Публичный ключ проекта — идёт в строку вставки виджета: 'pk_' и 32 шестнадцатеричных знака
+  publicKey String @unique @map("public_key")
+
+  // Часовой пояс (IANA) для времени в карточке и сообщениях
+  timezone String?
+
+  // Сроки: напоминания SLA (минуты) и автозакрытие (дни)
+  slaFirstReminderMinutes  Int? @map("sla_first_reminder_minutes")
+  slaSecondReminderMinutes Int? @map("sla_second_reminder_minutes")
+  slaEscalationMinutes     Int? @map("sla_escalation_minutes")
+  autocloseDays            Int? @map("autoclose_days")
+
+  // Получатель «сообщения старшему» при эскалации. NULL — владелец аккаунта
+  escalationTgUserId BigInt? @map("escalation_tg_user_id")
+
+  // Вид виджета, изменённые тексты для посетителя, отметки шагов мастера подключения
+  widgetSettings Json? @map("widget_settings")
+  texts          Json?
+  wizardSteps    Json? @map("wizard_steps")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  account            Account             @relation(fields: [accountId], references: [id])
+  domains            ProjectDomain[]
+  telegramConnection TelegramConnection?
+  events             ProjectEvent[]
+  users              User[]
+
+  @@index([accountId])
+  @@map("projects")
+}
+
+// Домены, с которых виджет проекта принимает посетителей
+model ProjectDomain {
+  id        String   @id @default(uuid())
+  projectId Int      @map("project_id")
+  domain    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, domain])
+  @@index([domain])
+  @@map("project_domains")
+}
+
+// Связка проекта с Telegram: бот и группа поддержки. Одна на проект.
+model TelegramConnection {
+  id                    String                   @id @default(uuid())
+  projectId             Int                      @unique @map("project_id")
+  botId                 BigInt                   @unique @map("bot_id")
+  botUsername           String                   @map("bot_username")
+  // Отображаемое имя бота — показывается и тогда, когда Telegram уже не отвечает
+  botName               String?                  @map("bot_name")
+  // Токен бота только в зашифрованном виде
+  botTokenEncrypted     String                   @map("bot_token_encrypted")
+  webhookSecret         String                   @map("webhook_secret")
+  // Группа поддержки. NULL — группа ещё не привязана (или проект без группы)
+  groupId               BigInt?                  @unique @map("group_id")
+  // Название группы, когда и кем она привязана — для экрана, когда группа недоступна
+  groupTitle            String?                  @map("group_title")
+  groupLinkedAt         DateTime?                @map("group_linked_at")
+  groupLinkedByTgUserId BigInt?                  @map("group_linked_by_tg_user_id")
+  status                TelegramConnectionStatus @default(ACTIVE)
+  // Когда состояние сменилось последний раз («бот не видит группу с 14:02»)
+  statusChangedAt       DateTime?                @map("status_changed_at")
+  // Код привязки группы командой /connect и срок его жизни
+  linkCode              String?                  @unique @map("link_code")
+  linkCodeExpiresAt     DateTime?                @map("link_code_expires_at")
+  createdAt             DateTime                 @default(now()) @map("created_at")
+  updatedAt             DateTime                 @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("telegram_connections")
+}
+
+// Журнал проекта для владельца. Хранится 30 дней; повторы сворачиваются в одну запись.
+model ProjectEvent {
+  id             String               @id @default(uuid())
+  projectId      Int                  @map("project_id")
+  severity       ProjectEventSeverity
+  kind           ProjectEventKind
+  // Вид ошибки или события — по нему сворачиваются повторы
+  code           String
+  // Текст для владельца (наш, не сырой ответ Telegram)
+  message        String
+  // Обращение, к которому относится запись
+  userId         String?              @map("user_id")
+  repeatCount    Int                  @default(1) @map("repeat_count")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  lastOccurredAt DateTime             @default(now()) @map("last_occurred_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, lastOccurredAt])
+  @@index([lastOccurredAt])
+  @@map("project_events")
+}
+
+// Настройки сервиса целиком — ровно одна строка (id = 1)
+model ServiceSettings {
+  id            Int      @id @default(1)
+  // Тексты по умолчанию, изменённые владельцем сервиса
+  texts         Json?
+  // Значения общих подстановок в текстах
+  substitutions Json?
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("service_settings")
+}
+
+// Пользователь/Тикет (один пользователь = один тикет навсегда в пределах проекта)
 model User {
-  id            String       @id @default(uuid())
+  id        String @id @default(uuid())
+  projectId Int    @map("project_id")
 
   // Telegram идентификация (nullable для web-only пользователей)
-  tgUserId      BigInt?      @unique @map("tg_user_id")
-  tgUsername    String?      @map("tg_username")
-  tgFirstName   String?      @map("tg_first_name")
+  tgUserId    BigInt? @map("tg_user_id")
+  tgUsername  String? @map("tg_username")
+  tgFirstName String? @map("tg_first_name")
 
   // Web идентификация (nullable для telegram-only пользователей)
-  webSessionId  String?      @unique @map("web_session_id")
+  webSessionId String? @unique @map("web_session_id")
 
   // Топик и статус
-  topicId       Int?         @unique @map("topic_id")
+  topicId       Int?         @map("topic_id")
   cardMessageId Int?         @map("card_message_id")
   status        TicketStatus @default(NEW)
 
   // Дополнительные данные
-  phone         String?
-  sourceUrl     String?      @map("source_url")
-  sourceCity    String?      @map("source_city")
-  sourceIp      String?      @map("source_ip")
-  createdAt     DateTime     @default(now()) @map("created_at")
-  updatedAt     DateTime     @updatedAt @map("updated_at")
+  phone      String?
+  sourceUrl  String? @map("source_url")
+  sourceCity String? @map("source_city")
+  sourceIp   String? @map("source_ip")
 
-  events     TicketEvent[]
-  messages   MessageMap[]
-  linkTokens WebLinkToken[]
+  // Лиды: когда появился контакт (телефон или Telegram) и когда владелец отметил лид обработанным
+  contactReceivedAt DateTime? @map("contact_received_at")
+  leadHandledAt     DateTime? @map("lead_handled_at")
 
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  project       Project        @relation(fields: [projectId], references: [id])
+  events        TicketEvent[]
+  messages      MessageMap[]
+  linkTokens    WebLinkToken[]
+  projectEvents ProjectEvent[]
+
+  @@unique([projectId, tgUserId])
+  @@unique([projectId, topicId])
   @@map("users")
 }
 
@@ -99,24 +293,34 @@ model TicketEvent {
 
 // Связь сообщений DM/Web <-> топик
 model MessageMap {
-  id             String           @id @default(uuid())
-  userId         String           @map("user_id")
+  id     String @id @default(uuid())
+  userId String @map("user_id")
 
   // ID сообщений (dmMessageId nullable для web-сообщений)
-  dmMessageId    Int?             @map("dm_message_id")
-  topicMessageId Int?             @map("topic_message_id")
+  dmMessageId    Int? @map("dm_message_id")
+  topicMessageId Int? @map("topic_message_id")
 
   // Метаданные
-  direction      MessageDirection
-  channel        MessageChannel   @default(TELEGRAM)
-  text           String?          // Контент для web-сообщений
+  direction MessageDirection
+  channel   MessageChannel   @default(TELEGRAM)
+  text      String? // Контент для web-сообщений
 
   // Медиа (Telegram file_id для проксирования через /api/media/:fileId)
-  mediaFileId    String?          @map("media_file_id")
-  mediaType      MediaType?       @map("media_type")
-  mediaDuration  Int?             @map("media_duration") // Для голосовых сообщений (секунды)
+  mediaFileId   String?    @map("media_file_id")
+  mediaType     MediaType? @map("media_type")
+  mediaDuration Int?       @map("media_duration") // Для голосовых сообщений (секунды)
 
-  createdAt      DateTime         @default(now()) @map("created_at")
+  // Доставка. NULL — запись сделана до появления отметки доставки
+  deliveryStatus DeliveryStatus? @map("delivery_status")
+  deliveryError  String?         @map("delivery_error")
+
+  // Заметка для своих (// или #internal): посетителю не показывается никогда
+  isInternal     Boolean @default(false) @map("is_internal")
+  // Сотрудник, написавший ответ или заметку
+  authorTgUserId BigInt? @map("author_tg_user_id")
+  authorName     String? @map("author_name")
+
+  createdAt DateTime @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

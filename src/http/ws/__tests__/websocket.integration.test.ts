@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } 
 import Fastify, { type FastifyInstance } from 'fastify';
 import WebSocket from 'ws';
 import type { ServerMessage } from '../types.js';
+import { DEFAULT_PROJECT_ID } from '../../../constants/project.js';
 
 // Create shared test prisma instance
 const { testPrisma: prisma } = await vi.hoisted(async () => {
@@ -81,6 +82,7 @@ describe('WebSocket Integration', () => {
     // Create test user in real database
     const user = await prisma.user.create({
       data: {
+        projectId: DEFAULT_PROJECT_ID,
         webSessionId: testSessionId,
         status: 'NEW',
         topicId: 100,
@@ -129,7 +131,9 @@ describe('WebSocket Integration', () => {
     status: 'NEW' | 'IN_PROGRESS' | 'WAITING_CLIENT' | 'CLOSED';
     topicId: number;
   }) {
-    const user = await prisma.user.create({ data });
+    const user = await prisma.user.create({
+      data: { ...data, projectId: DEFAULT_PROJECT_ID },
+    });
     await prisma.messageMap.create({
       data: {
         userId: user.id,
@@ -484,6 +488,7 @@ describe('WebSocket Integration', () => {
     it('should not forward typing=false', async () => {
       const testUser = await prisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           webSessionId: '550e8400-e29b-41d4-a716-446655440017',
           status: 'NEW',
           topicId: 117,
@@ -563,6 +568,7 @@ describe('WebSocket Integration', () => {
     it('should handle pong message', async () => {
       const testUser = await prisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           webSessionId: '550e8400-e29b-41d4-a716-446655440018',
           status: 'NEW',
           topicId: 118,

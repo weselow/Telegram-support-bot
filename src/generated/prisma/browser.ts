@@ -18,6 +18,36 @@ export { Prisma }
 export * as $Enums from './enums.js'
 export * from './enums.js';
 /**
+ * Model Account
+ * 
+ */
+export type Account = Prisma.AccountModel
+/**
+ * Model Project
+ * 
+ */
+export type Project = Prisma.ProjectModel
+/**
+ * Model ProjectDomain
+ * 
+ */
+export type ProjectDomain = Prisma.ProjectDomainModel
+/**
+ * Model TelegramConnection
+ * 
+ */
+export type TelegramConnection = Prisma.TelegramConnectionModel
+/**
+ * Model ProjectEvent
+ * 
+ */
+export type ProjectEvent = Prisma.ProjectEventModel
+/**
+ * Model ServiceSettings
+ * 
+ */
+export type ServiceSettings = Prisma.ServiceSettingsModel
+/**
  * Model User
  * 
  */

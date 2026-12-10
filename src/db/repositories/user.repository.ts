@@ -1,5 +1,6 @@
-import type { User, TicketStatus } from '../../generated/prisma/client.js';
+import type { Prisma, User, TicketStatus } from '../../generated/prisma/client.js';
 import { prisma } from '../client.js';
+import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 
 export interface CreateUserData {
   tgUserId: bigint;
@@ -17,22 +18,39 @@ export interface CreateWebUserData {
   sourceIp?: string | undefined;
 }
 
+/**
+ * Обновить посетителя, у которого появился контакт (телефон или Telegram).
+ * Время появления контакта пишется только первый раз — повторный контакт его не сдвигает.
+ */
+async function updateWithContact(id: string, data: Prisma.UserUpdateInput): Promise<User> {
+  const [, user] = await prisma.$transaction([
+    prisma.user.updateMany({
+      where: { id, contactReceivedAt: null },
+      data: { contactReceivedAt: new Date() },
+    }),
+    prisma.user.update({ where: { id }, data }),
+  ]);
+  return user;
+}
+
 export const userRepository = {
   async findByTgUserId(tgUserId: bigint): Promise<User | null> {
     return prisma.user.findUnique({
-      where: { tgUserId },
+      where: { projectId_tgUserId: { projectId: DEFAULT_PROJECT_ID, tgUserId } },
     });
   },
 
   async create(data: CreateUserData): Promise<User> {
     return prisma.user.create({
       data: {
+        projectId: DEFAULT_PROJECT_ID,
         tgUserId: data.tgUserId,
         tgUsername: data.tgUsername,
         tgFirstName: data.tgFirstName,
         topicId: data.topicId,
         sourceUrl: data.sourceUrl ?? null,
         sourceCity: data.sourceCity ?? null,
+        contactReceivedAt: new Date(),
       },
     });
   },
@@ -59,15 +77,12 @@ export const userRepository = {
 
   async findByTopicId(topicId: number): Promise<User | null> {
     return prisma.user.findUnique({
-      where: { topicId },
+      where: { projectId_topicId: { projectId: DEFAULT_PROJECT_ID, topicId } },
     });
   },
 
   async updatePhone(id: string, phone: string): Promise<User> {
-    return prisma.user.update({
-      where: { id },
-      data: { phone },
-    });
+    return updateWithContact(id, { phone });
   },
 
   async updateSourceUrl(id: string, sourceUrl: string): Promise<User> {
@@ -87,6 +102,7 @@ export const userRepository = {
   async createWebUser(data: CreateWebUserData): Promise<User> {
     return prisma.user.create({
       data: {
+        projectId: DEFAULT_PROJECT_ID,
         webSessionId: data.webSessionId,
         sourceUrl: data.sourceUrl ?? null,
         sourceCity: data.sourceCity ?? null,
@@ -101,14 +117,7 @@ export const userRepository = {
     tgUsername: string | null,
     tgFirstName: string
   ): Promise<User> {
-    return prisma.user.update({
-      where: { id: userId },
-      data: {
-        tgUserId,
-        tgUsername,
-        tgFirstName,
-      },
-    });
+    return updateWithContact(userId, { tgUserId, tgUsername, tgFirstName });
   },
 
   async linkWebSession(userId: string, webSessionId: string): Promise<User> {

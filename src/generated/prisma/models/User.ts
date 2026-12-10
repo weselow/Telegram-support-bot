@@ -27,12 +27,14 @@ export type AggregateUser = {
 }
 
 export type UserAvgAggregateOutputType = {
+  projectId: number | null
   tgUserId: number | null
   topicId: number | null
   cardMessageId: number | null
 }
 
 export type UserSumAggregateOutputType = {
+  projectId: number | null
   tgUserId: bigint | null
   topicId: number | null
   cardMessageId: number | null
@@ -40,6 +42,7 @@ export type UserSumAggregateOutputType = {
 
 export type UserMinAggregateOutputType = {
   id: string | null
+  projectId: number | null
   tgUserId: bigint | null
   tgUsername: string | null
   tgFirstName: string | null
@@ -51,12 +54,15 @@ export type UserMinAggregateOutputType = {
   sourceUrl: string | null
   sourceCity: string | null
   sourceIp: string | null
+  contactReceivedAt: Date | null
+  leadHandledAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
 
 export type UserMaxAggregateOutputType = {
   id: string | null
+  projectId: number | null
   tgUserId: bigint | null
   tgUsername: string | null
   tgFirstName: string | null
@@ -68,12 +74,15 @@ export type UserMaxAggregateOutputType = {
   sourceUrl: string | null
   sourceCity: string | null
   sourceIp: string | null
+  contactReceivedAt: Date | null
+  leadHandledAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
 
 export type UserCountAggregateOutputType = {
   id: number
+  projectId: number
   tgUserId: number
   tgUsername: number
   tgFirstName: number
@@ -85,6 +94,8 @@ export type UserCountAggregateOutputType = {
   sourceUrl: number
   sourceCity: number
   sourceIp: number
+  contactReceivedAt: number
+  leadHandledAt: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -92,12 +103,14 @@ export type UserCountAggregateOutputType = {
 
 
 export type UserAvgAggregateInputType = {
+  projectId?: true
   tgUserId?: true
   topicId?: true
   cardMessageId?: true
 }
 
 export type UserSumAggregateInputType = {
+  projectId?: true
   tgUserId?: true
   topicId?: true
   cardMessageId?: true
@@ -105,6 +118,7 @@ export type UserSumAggregateInputType = {
 
 export type UserMinAggregateInputType = {
   id?: true
+  projectId?: true
   tgUserId?: true
   tgUsername?: true
   tgFirstName?: true
@@ -116,12 +130,15 @@ export type UserMinAggregateInputType = {
   sourceUrl?: true
   sourceCity?: true
   sourceIp?: true
+  contactReceivedAt?: true
+  leadHandledAt?: true
   createdAt?: true
   updatedAt?: true
 }
 
 export type UserMaxAggregateInputType = {
   id?: true
+  projectId?: true
   tgUserId?: true
   tgUsername?: true
   tgFirstName?: true
@@ -133,12 +150,15 @@ export type UserMaxAggregateInputType = {
   sourceUrl?: true
   sourceCity?: true
   sourceIp?: true
+  contactReceivedAt?: true
+  leadHandledAt?: true
   createdAt?: true
   updatedAt?: true
 }
 
 export type UserCountAggregateInputType = {
   id?: true
+  projectId?: true
   tgUserId?: true
   tgUsername?: true
   tgFirstName?: true
@@ -150,6 +170,8 @@ export type UserCountAggregateInputType = {
   sourceUrl?: true
   sourceCity?: true
   sourceIp?: true
+  contactReceivedAt?: true
+  leadHandledAt?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -243,6 +265,7 @@ export type UserGroupByArgs<ExtArgs extends runtime.Types.Extensions.InternalArg
 
 export type UserGroupByOutputType = {
   id: string
+  projectId: number
   tgUserId: bigint | null
   tgUsername: string | null
   tgFirstName: string | null
@@ -254,6 +277,8 @@ export type UserGroupByOutputType = {
   sourceUrl: string | null
   sourceCity: string | null
   sourceIp: string | null
+  contactReceivedAt: Date | null
+  leadHandledAt: Date | null
   createdAt: Date
   updatedAt: Date
   _count: UserCountAggregateOutputType | null
@@ -283,6 +308,7 @@ export type UserWhereInput = {
   OR?: Prisma.UserWhereInput[]
   NOT?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
   id?: Prisma.StringFilter<"User"> | string
+  projectId?: Prisma.IntFilter<"User"> | number
   tgUserId?: Prisma.BigIntNullableFilter<"User"> | bigint | number | null
   tgUsername?: Prisma.StringNullableFilter<"User"> | string | null
   tgFirstName?: Prisma.StringNullableFilter<"User"> | string | null
@@ -294,15 +320,20 @@ export type UserWhereInput = {
   sourceUrl?: Prisma.StringNullableFilter<"User"> | string | null
   sourceCity?: Prisma.StringNullableFilter<"User"> | string | null
   sourceIp?: Prisma.StringNullableFilter<"User"> | string | null
+  contactReceivedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
+  leadHandledAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"User"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"User"> | Date | string
+  project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
   events?: Prisma.TicketEventListRelationFilter
   messages?: Prisma.MessageMapListRelationFilter
   linkTokens?: Prisma.WebLinkTokenListRelationFilter
+  projectEvents?: Prisma.ProjectEventListRelationFilter
 }
 
 export type UserOrderByWithRelationInput = {
   id?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   tgUsername?: Prisma.SortOrderInput | Prisma.SortOrder
   tgFirstName?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -314,38 +345,50 @@ export type UserOrderByWithRelationInput = {
   sourceUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   sourceCity?: Prisma.SortOrderInput | Prisma.SortOrder
   sourceIp?: Prisma.SortOrderInput | Prisma.SortOrder
+  contactReceivedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  leadHandledAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  project?: Prisma.ProjectOrderByWithRelationInput
   events?: Prisma.TicketEventOrderByRelationAggregateInput
   messages?: Prisma.MessageMapOrderByRelationAggregateInput
   linkTokens?: Prisma.WebLinkTokenOrderByRelationAggregateInput
+  projectEvents?: Prisma.ProjectEventOrderByRelationAggregateInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
   id?: string
-  tgUserId?: bigint | number
   webSessionId?: string
-  topicId?: number
+  projectId_tgUserId?: Prisma.UserProjectIdTgUserIdCompoundUniqueInput
+  projectId_topicId?: Prisma.UserProjectIdTopicIdCompoundUniqueInput
   AND?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
   OR?: Prisma.UserWhereInput[]
   NOT?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
+  projectId?: Prisma.IntFilter<"User"> | number
+  tgUserId?: Prisma.BigIntNullableFilter<"User"> | bigint | number | null
   tgUsername?: Prisma.StringNullableFilter<"User"> | string | null
   tgFirstName?: Prisma.StringNullableFilter<"User"> | string | null
+  topicId?: Prisma.IntNullableFilter<"User"> | number | null
   cardMessageId?: Prisma.IntNullableFilter<"User"> | number | null
   status?: Prisma.EnumTicketStatusFilter<"User"> | $Enums.TicketStatus
   phone?: Prisma.StringNullableFilter<"User"> | string | null
   sourceUrl?: Prisma.StringNullableFilter<"User"> | string | null
   sourceCity?: Prisma.StringNullableFilter<"User"> | string | null
   sourceIp?: Prisma.StringNullableFilter<"User"> | string | null
+  contactReceivedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
+  leadHandledAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"User"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"User"> | Date | string
+  project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
   events?: Prisma.TicketEventListRelationFilter
   messages?: Prisma.MessageMapListRelationFilter
   linkTokens?: Prisma.WebLinkTokenListRelationFilter
-}, "id" | "tgUserId" | "webSessionId" | "topicId">
+  projectEvents?: Prisma.ProjectEventListRelationFilter
+}, "id" | "webSessionId" | "projectId_tgUserId" | "projectId_topicId">
 
 export type UserOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   tgUsername?: Prisma.SortOrderInput | Prisma.SortOrder
   tgFirstName?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -357,6 +400,8 @@ export type UserOrderByWithAggregationInput = {
   sourceUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   sourceCity?: Prisma.SortOrderInput | Prisma.SortOrder
   sourceIp?: Prisma.SortOrderInput | Prisma.SortOrder
+  contactReceivedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  leadHandledAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.UserCountOrderByAggregateInput
@@ -371,6 +416,7 @@ export type UserScalarWhereWithAggregatesInput = {
   OR?: Prisma.UserScalarWhereWithAggregatesInput[]
   NOT?: Prisma.UserScalarWhereWithAggregatesInput | Prisma.UserScalarWhereWithAggregatesInput[]
   id?: Prisma.StringWithAggregatesFilter<"User"> | string
+  projectId?: Prisma.IntWithAggregatesFilter<"User"> | number
   tgUserId?: Prisma.BigIntNullableWithAggregatesFilter<"User"> | bigint | number | null
   tgUsername?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   tgFirstName?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
@@ -382,6 +428,8 @@ export type UserScalarWhereWithAggregatesInput = {
   sourceUrl?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   sourceCity?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   sourceIp?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
+  contactReceivedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
+  leadHandledAt?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"User"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"User"> | Date | string
 }
@@ -399,15 +447,20 @@ export type UserCreateInput = {
   sourceUrl?: string | null
   sourceCity?: string | null
   sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  project: Prisma.ProjectCreateNestedOneWithoutUsersInput
   events?: Prisma.TicketEventCreateNestedManyWithoutUserInput
   messages?: Prisma.MessageMapCreateNestedManyWithoutUserInput
   linkTokens?: Prisma.WebLinkTokenCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateInput = {
   id?: string
+  projectId: number
   tgUserId?: bigint | number | null
   tgUsername?: string | null
   tgFirstName?: string | null
@@ -419,11 +472,14 @@ export type UserUncheckedCreateInput = {
   sourceUrl?: string | null
   sourceCity?: string | null
   sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   events?: Prisma.TicketEventUncheckedCreateNestedManyWithoutUserInput
   messages?: Prisma.MessageMapUncheckedCreateNestedManyWithoutUserInput
   linkTokens?: Prisma.WebLinkTokenUncheckedCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserUpdateInput = {
@@ -439,15 +495,20 @@ export type UserUpdateInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  project?: Prisma.ProjectUpdateOneRequiredWithoutUsersNestedInput
   events?: Prisma.TicketEventUpdateManyWithoutUserNestedInput
   messages?: Prisma.MessageMapUpdateManyWithoutUserNestedInput
   linkTokens?: Prisma.WebLinkTokenUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  projectId?: Prisma.IntFieldUpdateOperationsInput | number
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tgFirstName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -459,15 +520,19 @@ export type UserUncheckedUpdateInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   events?: Prisma.TicketEventUncheckedUpdateManyWithoutUserNestedInput
   messages?: Prisma.MessageMapUncheckedUpdateManyWithoutUserNestedInput
   linkTokens?: Prisma.WebLinkTokenUncheckedUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateManyInput = {
   id?: string
+  projectId: number
   tgUserId?: bigint | number | null
   tgUsername?: string | null
   tgFirstName?: string | null
@@ -479,6 +544,8 @@ export type UserCreateManyInput = {
   sourceUrl?: string | null
   sourceCity?: string | null
   sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -496,12 +563,15 @@ export type UserUpdateManyMutationInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
 export type UserUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  projectId?: Prisma.IntFieldUpdateOperationsInput | number
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tgFirstName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -513,12 +583,40 @@ export type UserUncheckedUpdateManyInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
+export type UserListRelationFilter = {
+  every?: Prisma.UserWhereInput
+  some?: Prisma.UserWhereInput
+  none?: Prisma.UserWhereInput
+}
+
+export type UserOrderByRelationAggregateInput = {
+  _count?: Prisma.SortOrder
+}
+
+export type UserNullableScalarRelationFilter = {
+  is?: Prisma.UserWhereInput | null
+  isNot?: Prisma.UserWhereInput | null
+}
+
+export type UserProjectIdTgUserIdCompoundUniqueInput = {
+  projectId: number
+  tgUserId: bigint | number
+}
+
+export type UserProjectIdTopicIdCompoundUniqueInput = {
+  projectId: number
+  topicId: number
+}
+
 export type UserCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
   tgUsername?: Prisma.SortOrder
   tgFirstName?: Prisma.SortOrder
@@ -530,11 +628,14 @@ export type UserCountOrderByAggregateInput = {
   sourceUrl?: Prisma.SortOrder
   sourceCity?: Prisma.SortOrder
   sourceIp?: Prisma.SortOrder
+  contactReceivedAt?: Prisma.SortOrder
+  leadHandledAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
 
 export type UserAvgOrderByAggregateInput = {
+  projectId?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
   topicId?: Prisma.SortOrder
   cardMessageId?: Prisma.SortOrder
@@ -542,6 +643,7 @@ export type UserAvgOrderByAggregateInput = {
 
 export type UserMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
   tgUsername?: Prisma.SortOrder
   tgFirstName?: Prisma.SortOrder
@@ -553,12 +655,15 @@ export type UserMaxOrderByAggregateInput = {
   sourceUrl?: Prisma.SortOrder
   sourceCity?: Prisma.SortOrder
   sourceIp?: Prisma.SortOrder
+  contactReceivedAt?: Prisma.SortOrder
+  leadHandledAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
 
 export type UserMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
   tgUsername?: Prisma.SortOrder
   tgFirstName?: Prisma.SortOrder
@@ -570,11 +675,14 @@ export type UserMinOrderByAggregateInput = {
   sourceUrl?: Prisma.SortOrder
   sourceCity?: Prisma.SortOrder
   sourceIp?: Prisma.SortOrder
+  contactReceivedAt?: Prisma.SortOrder
+  leadHandledAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
 
 export type UserSumOrderByAggregateInput = {
+  projectId?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
   topicId?: Prisma.SortOrder
   cardMessageId?: Prisma.SortOrder
@@ -585,36 +693,66 @@ export type UserScalarRelationFilter = {
   isNot?: Prisma.UserWhereInput
 }
 
-export type StringFieldUpdateOperationsInput = {
-  set?: string
+export type UserCreateNestedManyWithoutProjectInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutProjectInput, Prisma.UserUncheckedCreateWithoutProjectInput> | Prisma.UserCreateWithoutProjectInput[] | Prisma.UserUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutProjectInput | Prisma.UserCreateOrConnectWithoutProjectInput[]
+  createMany?: Prisma.UserCreateManyProjectInputEnvelope
+  connect?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
 }
 
-export type NullableBigIntFieldUpdateOperationsInput = {
-  set?: bigint | number | null
-  increment?: bigint | number
-  decrement?: bigint | number
-  multiply?: bigint | number
-  divide?: bigint | number
+export type UserUncheckedCreateNestedManyWithoutProjectInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutProjectInput, Prisma.UserUncheckedCreateWithoutProjectInput> | Prisma.UserCreateWithoutProjectInput[] | Prisma.UserUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutProjectInput | Prisma.UserCreateOrConnectWithoutProjectInput[]
+  createMany?: Prisma.UserCreateManyProjectInputEnvelope
+  connect?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
 }
 
-export type NullableStringFieldUpdateOperationsInput = {
-  set?: string | null
+export type UserUpdateManyWithoutProjectNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutProjectInput, Prisma.UserUncheckedCreateWithoutProjectInput> | Prisma.UserCreateWithoutProjectInput[] | Prisma.UserUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutProjectInput | Prisma.UserCreateOrConnectWithoutProjectInput[]
+  upsert?: Prisma.UserUpsertWithWhereUniqueWithoutProjectInput | Prisma.UserUpsertWithWhereUniqueWithoutProjectInput[]
+  createMany?: Prisma.UserCreateManyProjectInputEnvelope
+  set?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
+  disconnect?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
+  delete?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
+  connect?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
+  update?: Prisma.UserUpdateWithWhereUniqueWithoutProjectInput | Prisma.UserUpdateWithWhereUniqueWithoutProjectInput[]
+  updateMany?: Prisma.UserUpdateManyWithWhereWithoutProjectInput | Prisma.UserUpdateManyWithWhereWithoutProjectInput[]
+  deleteMany?: Prisma.UserScalarWhereInput | Prisma.UserScalarWhereInput[]
 }
 
-export type NullableIntFieldUpdateOperationsInput = {
-  set?: number | null
-  increment?: number
-  decrement?: number
-  multiply?: number
-  divide?: number
+export type UserUncheckedUpdateManyWithoutProjectNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutProjectInput, Prisma.UserUncheckedCreateWithoutProjectInput> | Prisma.UserCreateWithoutProjectInput[] | Prisma.UserUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutProjectInput | Prisma.UserCreateOrConnectWithoutProjectInput[]
+  upsert?: Prisma.UserUpsertWithWhereUniqueWithoutProjectInput | Prisma.UserUpsertWithWhereUniqueWithoutProjectInput[]
+  createMany?: Prisma.UserCreateManyProjectInputEnvelope
+  set?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
+  disconnect?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
+  delete?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
+  connect?: Prisma.UserWhereUniqueInput | Prisma.UserWhereUniqueInput[]
+  update?: Prisma.UserUpdateWithWhereUniqueWithoutProjectInput | Prisma.UserUpdateWithWhereUniqueWithoutProjectInput[]
+  updateMany?: Prisma.UserUpdateManyWithWhereWithoutProjectInput | Prisma.UserUpdateManyWithWhereWithoutProjectInput[]
+  deleteMany?: Prisma.UserScalarWhereInput | Prisma.UserScalarWhereInput[]
+}
+
+export type UserCreateNestedOneWithoutProjectEventsInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutProjectEventsInput, Prisma.UserUncheckedCreateWithoutProjectEventsInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutProjectEventsInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneWithoutProjectEventsNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutProjectEventsInput, Prisma.UserUncheckedCreateWithoutProjectEventsInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutProjectEventsInput
+  upsert?: Prisma.UserUpsertWithoutProjectEventsInput
+  disconnect?: Prisma.UserWhereInput | boolean
+  delete?: Prisma.UserWhereInput | boolean
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutProjectEventsInput, Prisma.UserUpdateWithoutProjectEventsInput>, Prisma.UserUncheckedUpdateWithoutProjectEventsInput>
 }
 
 export type EnumTicketStatusFieldUpdateOperationsInput = {
   set?: $Enums.TicketStatus
-}
-
-export type DateTimeFieldUpdateOperationsInput = {
-  set?: Date | string
 }
 
 export type UserCreateNestedOneWithoutEventsInput = {
@@ -659,6 +797,209 @@ export type UserUpdateOneRequiredWithoutLinkTokensNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutLinkTokensInput, Prisma.UserUpdateWithoutLinkTokensInput>, Prisma.UserUncheckedUpdateWithoutLinkTokensInput>
 }
 
+export type UserCreateWithoutProjectInput = {
+  id?: string
+  tgUserId?: bigint | number | null
+  tgUsername?: string | null
+  tgFirstName?: string | null
+  webSessionId?: string | null
+  topicId?: number | null
+  cardMessageId?: number | null
+  status?: $Enums.TicketStatus
+  phone?: string | null
+  sourceUrl?: string | null
+  sourceCity?: string | null
+  sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  events?: Prisma.TicketEventCreateNestedManyWithoutUserInput
+  messages?: Prisma.MessageMapCreateNestedManyWithoutUserInput
+  linkTokens?: Prisma.WebLinkTokenCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventCreateNestedManyWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutProjectInput = {
+  id?: string
+  tgUserId?: bigint | number | null
+  tgUsername?: string | null
+  tgFirstName?: string | null
+  webSessionId?: string | null
+  topicId?: number | null
+  cardMessageId?: number | null
+  status?: $Enums.TicketStatus
+  phone?: string | null
+  sourceUrl?: string | null
+  sourceCity?: string | null
+  sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  events?: Prisma.TicketEventUncheckedCreateNestedManyWithoutUserInput
+  messages?: Prisma.MessageMapUncheckedCreateNestedManyWithoutUserInput
+  linkTokens?: Prisma.WebLinkTokenUncheckedCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventUncheckedCreateNestedManyWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutProjectInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutProjectInput, Prisma.UserUncheckedCreateWithoutProjectInput>
+}
+
+export type UserCreateManyProjectInputEnvelope = {
+  data: Prisma.UserCreateManyProjectInput | Prisma.UserCreateManyProjectInput[]
+  skipDuplicates?: boolean
+}
+
+export type UserUpsertWithWhereUniqueWithoutProjectInput = {
+  where: Prisma.UserWhereUniqueInput
+  update: Prisma.XOR<Prisma.UserUpdateWithoutProjectInput, Prisma.UserUncheckedUpdateWithoutProjectInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutProjectInput, Prisma.UserUncheckedCreateWithoutProjectInput>
+}
+
+export type UserUpdateWithWhereUniqueWithoutProjectInput = {
+  where: Prisma.UserWhereUniqueInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutProjectInput, Prisma.UserUncheckedUpdateWithoutProjectInput>
+}
+
+export type UserUpdateManyWithWhereWithoutProjectInput = {
+  where: Prisma.UserScalarWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateManyMutationInput, Prisma.UserUncheckedUpdateManyWithoutProjectInput>
+}
+
+export type UserScalarWhereInput = {
+  AND?: Prisma.UserScalarWhereInput | Prisma.UserScalarWhereInput[]
+  OR?: Prisma.UserScalarWhereInput[]
+  NOT?: Prisma.UserScalarWhereInput | Prisma.UserScalarWhereInput[]
+  id?: Prisma.StringFilter<"User"> | string
+  projectId?: Prisma.IntFilter<"User"> | number
+  tgUserId?: Prisma.BigIntNullableFilter<"User"> | bigint | number | null
+  tgUsername?: Prisma.StringNullableFilter<"User"> | string | null
+  tgFirstName?: Prisma.StringNullableFilter<"User"> | string | null
+  webSessionId?: Prisma.StringNullableFilter<"User"> | string | null
+  topicId?: Prisma.IntNullableFilter<"User"> | number | null
+  cardMessageId?: Prisma.IntNullableFilter<"User"> | number | null
+  status?: Prisma.EnumTicketStatusFilter<"User"> | $Enums.TicketStatus
+  phone?: Prisma.StringNullableFilter<"User"> | string | null
+  sourceUrl?: Prisma.StringNullableFilter<"User"> | string | null
+  sourceCity?: Prisma.StringNullableFilter<"User"> | string | null
+  sourceIp?: Prisma.StringNullableFilter<"User"> | string | null
+  contactReceivedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
+  leadHandledAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
+  createdAt?: Prisma.DateTimeFilter<"User"> | Date | string
+  updatedAt?: Prisma.DateTimeFilter<"User"> | Date | string
+}
+
+export type UserCreateWithoutProjectEventsInput = {
+  id?: string
+  tgUserId?: bigint | number | null
+  tgUsername?: string | null
+  tgFirstName?: string | null
+  webSessionId?: string | null
+  topicId?: number | null
+  cardMessageId?: number | null
+  status?: $Enums.TicketStatus
+  phone?: string | null
+  sourceUrl?: string | null
+  sourceCity?: string | null
+  sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  project: Prisma.ProjectCreateNestedOneWithoutUsersInput
+  events?: Prisma.TicketEventCreateNestedManyWithoutUserInput
+  messages?: Prisma.MessageMapCreateNestedManyWithoutUserInput
+  linkTokens?: Prisma.WebLinkTokenCreateNestedManyWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutProjectEventsInput = {
+  id?: string
+  projectId: number
+  tgUserId?: bigint | number | null
+  tgUsername?: string | null
+  tgFirstName?: string | null
+  webSessionId?: string | null
+  topicId?: number | null
+  cardMessageId?: number | null
+  status?: $Enums.TicketStatus
+  phone?: string | null
+  sourceUrl?: string | null
+  sourceCity?: string | null
+  sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  events?: Prisma.TicketEventUncheckedCreateNestedManyWithoutUserInput
+  messages?: Prisma.MessageMapUncheckedCreateNestedManyWithoutUserInput
+  linkTokens?: Prisma.WebLinkTokenUncheckedCreateNestedManyWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutProjectEventsInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutProjectEventsInput, Prisma.UserUncheckedCreateWithoutProjectEventsInput>
+}
+
+export type UserUpsertWithoutProjectEventsInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutProjectEventsInput, Prisma.UserUncheckedUpdateWithoutProjectEventsInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutProjectEventsInput, Prisma.UserUncheckedCreateWithoutProjectEventsInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutProjectEventsInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutProjectEventsInput, Prisma.UserUncheckedUpdateWithoutProjectEventsInput>
+}
+
+export type UserUpdateWithoutProjectEventsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tgFirstName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  webSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  topicId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cardMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  status?: Prisma.EnumTicketStatusFieldUpdateOperationsInput | $Enums.TicketStatus
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  project?: Prisma.ProjectUpdateOneRequiredWithoutUsersNestedInput
+  events?: Prisma.TicketEventUpdateManyWithoutUserNestedInput
+  messages?: Prisma.MessageMapUpdateManyWithoutUserNestedInput
+  linkTokens?: Prisma.WebLinkTokenUpdateManyWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutProjectEventsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  projectId?: Prisma.IntFieldUpdateOperationsInput | number
+  tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tgFirstName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  webSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  topicId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cardMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  status?: Prisma.EnumTicketStatusFieldUpdateOperationsInput | $Enums.TicketStatus
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  events?: Prisma.TicketEventUncheckedUpdateManyWithoutUserNestedInput
+  messages?: Prisma.MessageMapUncheckedUpdateManyWithoutUserNestedInput
+  linkTokens?: Prisma.WebLinkTokenUncheckedUpdateManyWithoutUserNestedInput
+}
+
 export type UserCreateWithoutEventsInput = {
   id?: string
   tgUserId?: bigint | number | null
@@ -672,14 +1013,19 @@ export type UserCreateWithoutEventsInput = {
   sourceUrl?: string | null
   sourceCity?: string | null
   sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  project: Prisma.ProjectCreateNestedOneWithoutUsersInput
   messages?: Prisma.MessageMapCreateNestedManyWithoutUserInput
   linkTokens?: Prisma.WebLinkTokenCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutEventsInput = {
   id?: string
+  projectId: number
   tgUserId?: bigint | number | null
   tgUsername?: string | null
   tgFirstName?: string | null
@@ -691,10 +1037,13 @@ export type UserUncheckedCreateWithoutEventsInput = {
   sourceUrl?: string | null
   sourceCity?: string | null
   sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   messages?: Prisma.MessageMapUncheckedCreateNestedManyWithoutUserInput
   linkTokens?: Prisma.WebLinkTokenUncheckedCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutEventsInput = {
@@ -726,14 +1075,19 @@ export type UserUpdateWithoutEventsInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  project?: Prisma.ProjectUpdateOneRequiredWithoutUsersNestedInput
   messages?: Prisma.MessageMapUpdateManyWithoutUserNestedInput
   linkTokens?: Prisma.WebLinkTokenUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutEventsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  projectId?: Prisma.IntFieldUpdateOperationsInput | number
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tgFirstName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -745,10 +1099,13 @@ export type UserUncheckedUpdateWithoutEventsInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   messages?: Prisma.MessageMapUncheckedUpdateManyWithoutUserNestedInput
   linkTokens?: Prisma.WebLinkTokenUncheckedUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutMessagesInput = {
@@ -764,14 +1121,19 @@ export type UserCreateWithoutMessagesInput = {
   sourceUrl?: string | null
   sourceCity?: string | null
   sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  project: Prisma.ProjectCreateNestedOneWithoutUsersInput
   events?: Prisma.TicketEventCreateNestedManyWithoutUserInput
   linkTokens?: Prisma.WebLinkTokenCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutMessagesInput = {
   id?: string
+  projectId: number
   tgUserId?: bigint | number | null
   tgUsername?: string | null
   tgFirstName?: string | null
@@ -783,10 +1145,13 @@ export type UserUncheckedCreateWithoutMessagesInput = {
   sourceUrl?: string | null
   sourceCity?: string | null
   sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   events?: Prisma.TicketEventUncheckedCreateNestedManyWithoutUserInput
   linkTokens?: Prisma.WebLinkTokenUncheckedCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutMessagesInput = {
@@ -818,14 +1183,19 @@ export type UserUpdateWithoutMessagesInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  project?: Prisma.ProjectUpdateOneRequiredWithoutUsersNestedInput
   events?: Prisma.TicketEventUpdateManyWithoutUserNestedInput
   linkTokens?: Prisma.WebLinkTokenUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutMessagesInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  projectId?: Prisma.IntFieldUpdateOperationsInput | number
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tgFirstName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -837,10 +1207,13 @@ export type UserUncheckedUpdateWithoutMessagesInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   events?: Prisma.TicketEventUncheckedUpdateManyWithoutUserNestedInput
   linkTokens?: Prisma.WebLinkTokenUncheckedUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutLinkTokensInput = {
@@ -856,14 +1229,19 @@ export type UserCreateWithoutLinkTokensInput = {
   sourceUrl?: string | null
   sourceCity?: string | null
   sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  project: Prisma.ProjectCreateNestedOneWithoutUsersInput
   events?: Prisma.TicketEventCreateNestedManyWithoutUserInput
   messages?: Prisma.MessageMapCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutLinkTokensInput = {
   id?: string
+  projectId: number
   tgUserId?: bigint | number | null
   tgUsername?: string | null
   tgFirstName?: string | null
@@ -875,10 +1253,13 @@ export type UserUncheckedCreateWithoutLinkTokensInput = {
   sourceUrl?: string | null
   sourceCity?: string | null
   sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   events?: Prisma.TicketEventUncheckedCreateNestedManyWithoutUserInput
   messages?: Prisma.MessageMapUncheckedCreateNestedManyWithoutUserInput
+  projectEvents?: Prisma.ProjectEventUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutLinkTokensInput = {
@@ -910,13 +1291,59 @@ export type UserUpdateWithoutLinkTokensInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  project?: Prisma.ProjectUpdateOneRequiredWithoutUsersNestedInput
   events?: Prisma.TicketEventUpdateManyWithoutUserNestedInput
   messages?: Prisma.MessageMapUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutLinkTokensInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  projectId?: Prisma.IntFieldUpdateOperationsInput | number
+  tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tgFirstName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  webSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  topicId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cardMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  status?: Prisma.EnumTicketStatusFieldUpdateOperationsInput | $Enums.TicketStatus
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  events?: Prisma.TicketEventUncheckedUpdateManyWithoutUserNestedInput
+  messages?: Prisma.MessageMapUncheckedUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUncheckedUpdateManyWithoutUserNestedInput
+}
+
+export type UserCreateManyProjectInput = {
+  id?: string
+  tgUserId?: bigint | number | null
+  tgUsername?: string | null
+  tgFirstName?: string | null
+  webSessionId?: string | null
+  topicId?: number | null
+  cardMessageId?: number | null
+  status?: $Enums.TicketStatus
+  phone?: string | null
+  sourceUrl?: string | null
+  sourceCity?: string | null
+  sourceIp?: string | null
+  contactReceivedAt?: Date | string | null
+  leadHandledAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type UserUpdateWithoutProjectInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -929,10 +1356,56 @@ export type UserUncheckedUpdateWithoutLinkTokensInput = {
   sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  events?: Prisma.TicketEventUpdateManyWithoutUserNestedInput
+  messages?: Prisma.MessageMapUpdateManyWithoutUserNestedInput
+  linkTokens?: Prisma.WebLinkTokenUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUpdateManyWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutProjectInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tgFirstName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  webSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  topicId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cardMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  status?: Prisma.EnumTicketStatusFieldUpdateOperationsInput | $Enums.TicketStatus
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   events?: Prisma.TicketEventUncheckedUpdateManyWithoutUserNestedInput
   messages?: Prisma.MessageMapUncheckedUpdateManyWithoutUserNestedInput
+  linkTokens?: Prisma.WebLinkTokenUncheckedUpdateManyWithoutUserNestedInput
+  projectEvents?: Prisma.ProjectEventUncheckedUpdateManyWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateManyWithoutProjectInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tgFirstName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  webSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  topicId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cardMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  status?: Prisma.EnumTicketStatusFieldUpdateOperationsInput | $Enums.TicketStatus
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceCity?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sourceIp?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contactReceivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  leadHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
 
@@ -944,12 +1417,14 @@ export type UserCountOutputType = {
   events: number
   messages: number
   linkTokens: number
+  projectEvents: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   events?: boolean | UserCountOutputTypeCountEventsArgs
   messages?: boolean | UserCountOutputTypeCountMessagesArgs
   linkTokens?: boolean | UserCountOutputTypeCountLinkTokensArgs
+  projectEvents?: boolean | UserCountOutputTypeCountProjectEventsArgs
 }
 
 /**
@@ -983,9 +1458,17 @@ export type UserCountOutputTypeCountLinkTokensArgs<ExtArgs extends runtime.Types
   where?: Prisma.WebLinkTokenWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountProjectEventsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProjectEventWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  projectId?: boolean
   tgUserId?: boolean
   tgUsername?: boolean
   tgFirstName?: boolean
@@ -997,16 +1480,21 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   sourceUrl?: boolean
   sourceCity?: boolean
   sourceIp?: boolean
+  contactReceivedAt?: boolean
+  leadHandledAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
   events?: boolean | Prisma.User$eventsArgs<ExtArgs>
   messages?: boolean | Prisma.User$messagesArgs<ExtArgs>
   linkTokens?: boolean | Prisma.User$linkTokensArgs<ExtArgs>
+  projectEvents?: boolean | Prisma.User$projectEventsArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
 export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  projectId?: boolean
   tgUserId?: boolean
   tgUsername?: boolean
   tgFirstName?: boolean
@@ -1018,12 +1506,16 @@ export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   sourceUrl?: boolean
   sourceCity?: boolean
   sourceIp?: boolean
+  contactReceivedAt?: boolean
+  leadHandledAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
 export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  projectId?: boolean
   tgUserId?: boolean
   tgUsername?: boolean
   tgFirstName?: boolean
@@ -1035,12 +1527,16 @@ export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   sourceUrl?: boolean
   sourceCity?: boolean
   sourceIp?: boolean
+  contactReceivedAt?: boolean
+  leadHandledAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
 export type UserSelectScalar = {
   id?: boolean
+  projectId?: boolean
   tgUserId?: boolean
   tgUsername?: boolean
   tgFirstName?: boolean
@@ -1052,29 +1548,40 @@ export type UserSelectScalar = {
   sourceUrl?: boolean
   sourceCity?: boolean
   sourceIp?: boolean
+  contactReceivedAt?: boolean
+  leadHandledAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "tgUserId" | "tgUsername" | "tgFirstName" | "webSessionId" | "topicId" | "cardMessageId" | "status" | "phone" | "sourceUrl" | "sourceCity" | "sourceIp" | "createdAt" | "updatedAt", ExtArgs["result"]["user"]>
+export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "tgUserId" | "tgUsername" | "tgFirstName" | "webSessionId" | "topicId" | "cardMessageId" | "status" | "phone" | "sourceUrl" | "sourceCity" | "sourceIp" | "contactReceivedAt" | "leadHandledAt" | "createdAt" | "updatedAt", ExtArgs["result"]["user"]>
 export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
   events?: boolean | Prisma.User$eventsArgs<ExtArgs>
   messages?: boolean | Prisma.User$messagesArgs<ExtArgs>
   linkTokens?: boolean | Prisma.User$linkTokensArgs<ExtArgs>
+  projectEvents?: boolean | Prisma.User$projectEventsArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
-export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
-export type UserIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
+export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
+}
+export type UserIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
+}
 
 export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "User"
   objects: {
+    project: Prisma.$ProjectPayload<ExtArgs>
     events: Prisma.$TicketEventPayload<ExtArgs>[]
     messages: Prisma.$MessageMapPayload<ExtArgs>[]
     linkTokens: Prisma.$WebLinkTokenPayload<ExtArgs>[]
+    projectEvents: Prisma.$ProjectEventPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
+    projectId: number
     tgUserId: bigint | null
     tgUsername: string | null
     tgFirstName: string | null
@@ -1086,6 +1593,8 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     sourceUrl: string | null
     sourceCity: string | null
     sourceIp: string | null
+    contactReceivedAt: Date | null
+    leadHandledAt: Date | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["user"]>
@@ -1482,9 +1991,11 @@ readonly fields: UserFieldRefs;
  */
 export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  project<T extends Prisma.ProjectDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.ProjectDefaultArgs<ExtArgs>>): Prisma.Prisma__ProjectClient<runtime.Types.Result.GetResult<Prisma.$ProjectPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   events<T extends Prisma.User$eventsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$eventsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$TicketEventPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   messages<T extends Prisma.User$messagesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$messagesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MessageMapPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   linkTokens<T extends Prisma.User$linkTokensArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$linkTokensArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$WebLinkTokenPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  projectEvents<T extends Prisma.User$projectEventsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$projectEventsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectEventPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1515,6 +2026,7 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
  */
 export interface UserFieldRefs {
   readonly id: Prisma.FieldRef<"User", 'String'>
+  readonly projectId: Prisma.FieldRef<"User", 'Int'>
   readonly tgUserId: Prisma.FieldRef<"User", 'BigInt'>
   readonly tgUsername: Prisma.FieldRef<"User", 'String'>
   readonly tgFirstName: Prisma.FieldRef<"User", 'String'>
@@ -1526,6 +2038,8 @@ export interface UserFieldRefs {
   readonly sourceUrl: Prisma.FieldRef<"User", 'String'>
   readonly sourceCity: Prisma.FieldRef<"User", 'String'>
   readonly sourceIp: Prisma.FieldRef<"User", 'String'>
+  readonly contactReceivedAt: Prisma.FieldRef<"User", 'DateTime'>
+  readonly leadHandledAt: Prisma.FieldRef<"User", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"User", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"User", 'DateTime'>
 }
@@ -1777,6 +2291,10 @@ export type UserCreateManyAndReturnArgs<ExtArgs extends runtime.Types.Extensions
    */
   data: Prisma.UserCreateManyInput | Prisma.UserCreateManyInput[]
   skipDuplicates?: boolean
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.UserIncludeCreateManyAndReturn<ExtArgs> | null
 }
 
 /**
@@ -1847,6 +2365,10 @@ export type UserUpdateManyAndReturnArgs<ExtArgs extends runtime.Types.Extensions
    * Limit how many Users to update.
    */
   limit?: number
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.UserIncludeUpdateManyAndReturn<ExtArgs> | null
 }
 
 /**
@@ -1985,6 +2507,30 @@ export type User$linkTokensArgs<ExtArgs extends runtime.Types.Extensions.Interna
   take?: number
   skip?: number
   distinct?: Prisma.WebLinkTokenScalarFieldEnum | Prisma.WebLinkTokenScalarFieldEnum[]
+}
+
+/**
+ * User.projectEvents
+ */
+export type User$projectEventsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ProjectEvent
+   */
+  select?: Prisma.ProjectEventSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ProjectEvent
+   */
+  omit?: Prisma.ProjectEventOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProjectEventInclude<ExtArgs> | null
+  where?: Prisma.ProjectEventWhereInput
+  orderBy?: Prisma.ProjectEventOrderByWithRelationInput | Prisma.ProjectEventOrderByWithRelationInput[]
+  cursor?: Prisma.ProjectEventWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ProjectEventScalarFieldEnum | Prisma.ProjectEventScalarFieldEnum[]
 }
 
 /**

@@ -51,6 +51,12 @@ export const AnyNull = runtime.AnyNull
 
 
 export const ModelName = {
+  Account: 'Account',
+  Project: 'Project',
+  ProjectDomain: 'ProjectDomain',
+  TelegramConnection: 'TelegramConnection',
+  ProjectEvent: 'ProjectEvent',
+  ServiceSettings: 'ServiceSettings',
   User: 'User',
   TicketEvent: 'TicketEvent',
   MessageMap: 'MessageMap',
@@ -73,8 +79,106 @@ export const TransactionIsolationLevel = {
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
 
 
+export const AccountScalarFieldEnum = {
+  id: 'id',
+  tgUserId: 'tgUserId',
+  tgUsername: 'tgUsername',
+  name: 'name',
+  status: 'status',
+  requestSite: 'requestSite',
+  requestNote: 'requestNote',
+  lastLoginAt: 'lastLoginAt',
+  projectLimit: 'projectLimit',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AccountScalarFieldEnum = (typeof AccountScalarFieldEnum)[keyof typeof AccountScalarFieldEnum]
+
+
+export const ProjectScalarFieldEnum = {
+  id: 'id',
+  accountId: 'accountId',
+  name: 'name',
+  publicKey: 'publicKey',
+  timezone: 'timezone',
+  slaFirstReminderMinutes: 'slaFirstReminderMinutes',
+  slaSecondReminderMinutes: 'slaSecondReminderMinutes',
+  slaEscalationMinutes: 'slaEscalationMinutes',
+  autocloseDays: 'autocloseDays',
+  escalationTgUserId: 'escalationTgUserId',
+  widgetSettings: 'widgetSettings',
+  texts: 'texts',
+  wizardSteps: 'wizardSteps',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ProjectScalarFieldEnum = (typeof ProjectScalarFieldEnum)[keyof typeof ProjectScalarFieldEnum]
+
+
+export const ProjectDomainScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  domain: 'domain',
+  createdAt: 'createdAt'
+} as const
+
+export type ProjectDomainScalarFieldEnum = (typeof ProjectDomainScalarFieldEnum)[keyof typeof ProjectDomainScalarFieldEnum]
+
+
+export const TelegramConnectionScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  botId: 'botId',
+  botUsername: 'botUsername',
+  botName: 'botName',
+  botTokenEncrypted: 'botTokenEncrypted',
+  webhookSecret: 'webhookSecret',
+  groupId: 'groupId',
+  groupTitle: 'groupTitle',
+  groupLinkedAt: 'groupLinkedAt',
+  groupLinkedByTgUserId: 'groupLinkedByTgUserId',
+  status: 'status',
+  statusChangedAt: 'statusChangedAt',
+  linkCode: 'linkCode',
+  linkCodeExpiresAt: 'linkCodeExpiresAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TelegramConnectionScalarFieldEnum = (typeof TelegramConnectionScalarFieldEnum)[keyof typeof TelegramConnectionScalarFieldEnum]
+
+
+export const ProjectEventScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  severity: 'severity',
+  kind: 'kind',
+  code: 'code',
+  message: 'message',
+  userId: 'userId',
+  repeatCount: 'repeatCount',
+  createdAt: 'createdAt',
+  lastOccurredAt: 'lastOccurredAt'
+} as const
+
+export type ProjectEventScalarFieldEnum = (typeof ProjectEventScalarFieldEnum)[keyof typeof ProjectEventScalarFieldEnum]
+
+
+export const ServiceSettingsScalarFieldEnum = {
+  id: 'id',
+  texts: 'texts',
+  substitutions: 'substitutions',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ServiceSettingsScalarFieldEnum = (typeof ServiceSettingsScalarFieldEnum)[keyof typeof ServiceSettingsScalarFieldEnum]
+
+
 export const UserScalarFieldEnum = {
   id: 'id',
+  projectId: 'projectId',
   tgUserId: 'tgUserId',
   tgUsername: 'tgUsername',
   tgFirstName: 'tgFirstName',
@@ -86,6 +190,8 @@ export const UserScalarFieldEnum = {
   sourceUrl: 'sourceUrl',
   sourceCity: 'sourceCity',
   sourceIp: 'sourceIp',
+  contactReceivedAt: 'contactReceivedAt',
+  leadHandledAt: 'leadHandledAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -118,6 +224,11 @@ export const MessageMapScalarFieldEnum = {
   mediaFileId: 'mediaFileId',
   mediaType: 'mediaType',
   mediaDuration: 'mediaDuration',
+  deliveryStatus: 'deliveryStatus',
+  deliveryError: 'deliveryError',
+  isInternal: 'isInternal',
+  authorTgUserId: 'authorTgUserId',
+  authorName: 'authorName',
   createdAt: 'createdAt'
 } as const
 
@@ -144,6 +255,14 @@ export const SortOrder = {
 export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
 
 
+export const NullableJsonNullValueInput = {
+  DbNull: 'DbNull',
+  JsonNull: 'JsonNull'
+} as const
+
+export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
+
+
 export const QueryMode = {
   default: 'default',
   insensitive: 'insensitive'
@@ -158,4 +277,13 @@ export const NullsOrder = {
 } as const
 
 export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
+
+
+export const JsonNullValueFilter = {
+  DbNull: 'DbNull',
+  JsonNull: 'JsonNull',
+  AnyNull: 'AnyNull'
+} as const
+
+export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
 

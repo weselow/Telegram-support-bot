@@ -38,6 +38,53 @@ export const MessageDirection = {
 export type MessageDirection = (typeof MessageDirection)[keyof typeof MessageDirection]
 
 
+export const AccountStatus = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  BLOCKED: 'BLOCKED'
+} as const
+
+export type AccountStatus = (typeof AccountStatus)[keyof typeof AccountStatus]
+
+
+export const TelegramConnectionStatus = {
+  ACTIVE: 'ACTIVE',
+  TOKEN_REVOKED: 'TOKEN_REVOKED',
+  GROUP_LOST: 'GROUP_LOST'
+} as const
+
+export type TelegramConnectionStatus = (typeof TelegramConnectionStatus)[keyof typeof TelegramConnectionStatus]
+
+
+export const ProjectEventSeverity = {
+  INFO: 'INFO',
+  WARNING: 'WARNING',
+  ERROR: 'ERROR'
+} as const
+
+export type ProjectEventSeverity = (typeof ProjectEventSeverity)[keyof typeof ProjectEventSeverity]
+
+
+export const ProjectEventKind = {
+  BOT: 'BOT',
+  GROUP: 'GROUP',
+  WIDGET: 'WIDGET',
+  DELIVERY: 'DELIVERY',
+  SETTINGS: 'SETTINGS'
+} as const
+
+export type ProjectEventKind = (typeof ProjectEventKind)[keyof typeof ProjectEventKind]
+
+
+export const DeliveryStatus = {
+  PENDING: 'PENDING',
+  DELIVERED: 'DELIVERED',
+  FAILED: 'FAILED'
+} as const
+
+export type DeliveryStatus = (typeof DeliveryStatus)[keyof typeof DeliveryStatus]
+
+
 export const MessageChannel = {
   TELEGRAM: 'TELEGRAM',
   WEB: 'WEB'

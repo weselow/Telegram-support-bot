@@ -6,6 +6,10 @@ import {
   cleanDatabase,
 } from './test-client.js';
 import { messageRepository } from '../repositories/message.repository.js';
+import { userRepository } from '../repositories/user.repository.js';
+import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
+
+const PUBLIC_KEY_FORMAT = /^pk_[0-9a-f]{32}$/;
 
 describe('Repositories Integration Tests', () => {
   beforeAll(async () => {
@@ -25,6 +29,7 @@ describe('Repositories Integration Tests', () => {
     it('should create and find user by tgUserId', async () => {
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(123456789),
           tgUsername: 'testuser',
           tgFirstName: 'Test',
@@ -32,9 +37,7 @@ describe('Repositories Integration Tests', () => {
         },
       });
 
-      const found = await testPrisma.user.findUnique({
-        where: { tgUserId: BigInt(123456789) },
-      });
+      const found = await userRepository.findByTgUserId(BigInt(123456789));
 
       expect(found).not.toBeNull();
       expect(found?.id).toBe(user.id);
@@ -44,6 +47,7 @@ describe('Repositories Integration Tests', () => {
     it('should find user by topicId', async () => {
       await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(111222333),
           tgUsername: null,
           tgFirstName: 'Jane',
@@ -51,9 +55,7 @@ describe('Repositories Integration Tests', () => {
         },
       });
 
-      const found = await testPrisma.user.findUnique({
-        where: { topicId: 200 },
-      });
+      const found = await userRepository.findByTopicId(200);
 
       expect(found).not.toBeNull();
       expect(found?.tgFirstName).toBe('Jane');
@@ -62,6 +64,7 @@ describe('Repositories Integration Tests', () => {
     it('should update user status', async () => {
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(444555666),
           tgFirstName: 'Bob',
           topicId: 300,
@@ -81,6 +84,7 @@ describe('Repositories Integration Tests', () => {
     it('should update user phone', async () => {
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(777888999),
           tgFirstName: 'Alice',
           topicId: 400,
@@ -102,15 +106,14 @@ describe('Repositories Integration Tests', () => {
 
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: largeTgId,
           tgFirstName: 'BigUser',
           topicId: 500,
         },
       });
 
-      const found = await testPrisma.user.findUnique({
-        where: { tgUserId: largeTgId },
-      });
+      const found = await userRepository.findByTgUserId(largeTgId);
 
       expect(found?.tgUserId).toBe(largeTgId);
     });
@@ -118,6 +121,7 @@ describe('Repositories Integration Tests', () => {
     it('should store sourceUrl and sourceCity', async () => {
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(101010),
           tgFirstName: 'Visitor',
           topicId: 600,
@@ -131,6 +135,144 @@ describe('Repositories Integration Tests', () => {
     });
   });
 
+  describe('User Repository: project scope', () => {
+    async function createOtherProject(): Promise<number> {
+      const project = await testPrisma.project.create({
+        data: {
+          accountId: 1,
+          name: 'Другой проект',
+          publicKey: 'pk_00000000000000000000000000000002',
+        },
+      });
+      return project.id;
+    }
+
+    it('should create Telegram and web users in the default project', async () => {
+      const tgUser = await userRepository.create({
+        tgUserId: BigInt(202020),
+        tgUsername: null,
+        tgFirstName: 'Telegram',
+        topicId: 900,
+      });
+      const webUser = await userRepository.createWebUser({ webSessionId: 'web-session-1' });
+
+      expect(tgUser.projectId).toBe(DEFAULT_PROJECT_ID);
+      expect(webUser.projectId).toBe(DEFAULT_PROJECT_ID);
+    });
+
+    it('should allow the same tgUserId and topicId in different projects', async () => {
+      const otherProjectId = await createOtherProject();
+      await testPrisma.user.create({
+        data: { projectId: DEFAULT_PROJECT_ID, tgUserId: BigInt(303030), topicId: 950 },
+      });
+
+      const other = await testPrisma.user.create({
+        data: { projectId: otherProjectId, tgUserId: BigInt(303030), topicId: 950 },
+      });
+
+      expect(other.projectId).toBe(otherProjectId);
+    });
+
+    it('should reject the same tgUserId twice in one project', async () => {
+      await testPrisma.user.create({
+        data: { projectId: DEFAULT_PROJECT_ID, tgUserId: BigInt(404040) },
+      });
+
+      await expect(
+        testPrisma.user.create({
+          data: { projectId: DEFAULT_PROJECT_ID, tgUserId: BigInt(404040) },
+        })
+      ).rejects.toThrow();
+    });
+
+    it('should find by tgUserId and topicId only in the default project', async () => {
+      const otherProjectId = await createOtherProject();
+      await testPrisma.user.create({
+        data: { projectId: otherProjectId, tgUserId: BigInt(505050), topicId: 960 },
+      });
+
+      expect(await userRepository.findByTgUserId(BigInt(505050))).toBeNull();
+      expect(await userRepository.findByTopicId(960)).toBeNull();
+    });
+  });
+
+  describe('User Repository: contact received time', () => {
+    const EARLIER = new Date('2026-01-01T10:00:00.000Z');
+
+    it('should set contactReceivedAt when a Telegram visitor is created', async () => {
+      const user = await userRepository.create({
+        tgUserId: BigInt(212121),
+        tgUsername: null,
+        tgFirstName: 'Telegram',
+        topicId: 910,
+      });
+
+      expect(user.contactReceivedAt).toBeInstanceOf(Date);
+    });
+
+    it('should leave contactReceivedAt empty for a web visitor without contact', async () => {
+      const user = await userRepository.createWebUser({ webSessionId: 'web-no-contact' });
+
+      expect(user.contactReceivedAt).toBeNull();
+    });
+
+    it('should set contactReceivedAt when the first phone arrives', async () => {
+      const user = await userRepository.createWebUser({ webSessionId: 'web-phone' });
+
+      const updated = await userRepository.updatePhone(user.id, '+79001234567');
+
+      expect(updated.phone).toBe('+79001234567');
+      expect(updated.contactReceivedAt).toBeInstanceOf(Date);
+    });
+
+    it('should keep the earlier contactReceivedAt when the phone changes', async () => {
+      const user = await testPrisma.user.create({
+        data: {
+          projectId: DEFAULT_PROJECT_ID,
+          webSessionId: 'web-old',
+          contactReceivedAt: EARLIER,
+        },
+      });
+
+      const updated = await userRepository.updatePhone(user.id, '+79007654321');
+
+      expect(updated.contactReceivedAt).toEqual(EARLIER);
+    });
+
+    it('should set contactReceivedAt when Telegram is linked to a web visitor', async () => {
+      const user = await userRepository.createWebUser({ webSessionId: 'web-link' });
+
+      const linked = await userRepository.linkTelegramAccount(
+        user.id,
+        BigInt(313131),
+        null,
+        'Link'
+      );
+
+      expect(linked.tgUserId).toBe(BigInt(313131));
+      expect(linked.contactReceivedAt).toBeInstanceOf(Date);
+    });
+
+    it('should keep the earlier contactReceivedAt when Telegram is linked', async () => {
+      const user = await testPrisma.user.create({
+        data: {
+          projectId: DEFAULT_PROJECT_ID,
+          webSessionId: 'web-had-phone',
+          contactReceivedAt: EARLIER,
+        },
+      });
+
+      const linked = await userRepository.linkTelegramAccount(
+        user.id,
+        BigInt(323232),
+        null,
+        'Link'
+      );
+
+      expect(linked.contactReceivedAt).toEqual(EARLIER);
+    });
+  });
+
   describe('MessageMap Repository', () => {
     let testUserId: string;
 
@@ -138,6 +280,7 @@ describe('Repositories Integration Tests', () => {
       await cleanDatabase();
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(999888777),
           tgFirstName: 'MsgUser',
           topicId: 700,
@@ -253,6 +396,44 @@ describe('Repositories Integration Tests', () => {
       expect(history).toHaveLength(1);
     });
 
+    it('should never return internal notes in the visitor history', async () => {
+      await messageRepository.createWebMessage({
+        userId: testUserId,
+        topicMessageId: 501,
+        direction: 'SUPPORT_TO_USER',
+        channel: 'WEB',
+        text: 'Ответ посетителю',
+      });
+      await testPrisma.messageMap.create({
+        data: {
+          userId: testUserId,
+          topicMessageId: 502,
+          direction: 'SUPPORT_TO_USER',
+          channel: 'WEB',
+          text: '// заметка для своих',
+          isInternal: true,
+        },
+      });
+
+      const history = await messageRepository.getHistory(testUserId);
+
+      expect(history.map((message) => message.text)).toEqual(['Ответ посетителю']);
+    });
+
+    it('should not find an internal note by topicMessageId', async () => {
+      await testPrisma.messageMap.create({
+        data: {
+          userId: testUserId,
+          topicMessageId: 503,
+          direction: 'SUPPORT_TO_USER',
+          text: '#internal заметка',
+          isInternal: true,
+        },
+      });
+
+      expect(await messageRepository.findByTopicMessageId(testUserId, 503)).toBeNull();
+    });
+
     it('should cascade delete when user is deleted', async () => {
       await testPrisma.messageMap.create({
         data: {
@@ -280,6 +461,7 @@ describe('Repositories Integration Tests', () => {
       await cleanDatabase();
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(666555444),
           tgFirstName: 'EventUser',
           topicId: 800,
@@ -353,6 +535,62 @@ describe('Repositories Integration Tests', () => {
       });
 
       expect(events).toHaveLength(0);
+    });
+  });
+
+  describe('Migration seed', () => {
+    it('should give project 1 a public key of the common form', async () => {
+      const project = await testPrisma.project.findUniqueOrThrow({ where: { id: 1 } });
+
+      expect(project.publicKey).toMatch(PUBLIC_KEY_FORMAT);
+    });
+
+    it('should reject a public key of another form', async () => {
+      await expect(
+        testPrisma.project.create({ data: { accountId: 1, name: 'Ключ', publicKey: 'abc123' } })
+      ).rejects.toThrow();
+    });
+
+    it('should keep service_settings to a single row', async () => {
+      await expect(testPrisma.serviceSettings.create({ data: { id: 2 } })).rejects.toThrow();
+    });
+
+    it('should reject a Telegram username with @ or capitals', async () => {
+      await expect(
+        testPrisma.account.create({ data: { tgUsername: '@Viktor' } })
+      ).rejects.toThrow();
+    });
+  });
+
+  describe('cleanDatabase', () => {
+    it('should remove project 1 connection, domains and log and reset service settings', async () => {
+      await testPrisma.telegramConnection.create({
+        data: {
+          projectId: 1,
+          botId: BigInt(777),
+          botUsername: 'test_bot',
+          botTokenEncrypted: 'encrypted',
+          webhookSecret: 'secret',
+        },
+      });
+      await testPrisma.projectDomain.create({ data: { projectId: 1, domain: 'example.com' } });
+      await testPrisma.projectEvent.create({
+        data: { projectId: 1, severity: 'INFO', kind: 'BOT', code: 'TEST', message: 'Запись' },
+      });
+      await testPrisma.serviceSettings.update({
+        where: { id: 1 },
+        data: { texts: { greeting: 'Привет' }, substitutions: { site: 'example.com' } },
+      });
+
+      await cleanDatabase();
+
+      expect(await testPrisma.telegramConnection.count()).toBe(0);
+      expect(await testPrisma.projectDomain.count()).toBe(0);
+      expect(await testPrisma.projectEvent.count()).toBe(0);
+      const settings = await testPrisma.serviceSettings.findMany();
+      expect(settings).toHaveLength(1);
+      expect(settings[0]?.texts).toBeNull();
+      expect(settings[0]?.substitutions).toBeNull();
     });
   });
 });

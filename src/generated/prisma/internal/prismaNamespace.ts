@@ -384,6 +384,12 @@ type FieldRefInputType<Model, FieldType> = Model extends never ? never : FieldRe
 
 
 export const ModelName = {
+  Account: 'Account',
+  Project: 'Project',
+  ProjectDomain: 'ProjectDomain',
+  TelegramConnection: 'TelegramConnection',
+  ProjectEvent: 'ProjectEvent',
+  ServiceSettings: 'ServiceSettings',
   User: 'User',
   TicketEvent: 'TicketEvent',
   MessageMap: 'MessageMap',
@@ -403,10 +409,454 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "ticketEvent" | "messageMap" | "webLinkToken"
+    modelProps: "account" | "project" | "projectDomain" | "telegramConnection" | "projectEvent" | "serviceSettings" | "user" | "ticketEvent" | "messageMap" | "webLinkToken"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
+    Account: {
+      payload: Prisma.$AccountPayload<ExtArgs>
+      fields: Prisma.AccountFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AccountFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AccountFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload>
+        }
+        findFirst: {
+          args: Prisma.AccountFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AccountFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload>
+        }
+        findMany: {
+          args: Prisma.AccountFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload>[]
+        }
+        create: {
+          args: Prisma.AccountCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload>
+        }
+        createMany: {
+          args: Prisma.AccountCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AccountCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload>[]
+        }
+        delete: {
+          args: Prisma.AccountDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload>
+        }
+        update: {
+          args: Prisma.AccountUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload>
+        }
+        deleteMany: {
+          args: Prisma.AccountDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AccountUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AccountUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload>[]
+        }
+        upsert: {
+          args: Prisma.AccountUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AccountPayload>
+        }
+        aggregate: {
+          args: Prisma.AccountAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAccount>
+        }
+        groupBy: {
+          args: Prisma.AccountGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AccountGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AccountCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AccountCountAggregateOutputType> | number
+        }
+      }
+    }
+    Project: {
+      payload: Prisma.$ProjectPayload<ExtArgs>
+      fields: Prisma.ProjectFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ProjectFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ProjectFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload>
+        }
+        findFirst: {
+          args: Prisma.ProjectFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ProjectFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload>
+        }
+        findMany: {
+          args: Prisma.ProjectFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload>[]
+        }
+        create: {
+          args: Prisma.ProjectCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload>
+        }
+        createMany: {
+          args: Prisma.ProjectCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ProjectCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload>[]
+        }
+        delete: {
+          args: Prisma.ProjectDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload>
+        }
+        update: {
+          args: Prisma.ProjectUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload>
+        }
+        deleteMany: {
+          args: Prisma.ProjectDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ProjectUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ProjectUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload>[]
+        }
+        upsert: {
+          args: Prisma.ProjectUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectPayload>
+        }
+        aggregate: {
+          args: Prisma.ProjectAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateProject>
+        }
+        groupBy: {
+          args: Prisma.ProjectGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ProjectCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectCountAggregateOutputType> | number
+        }
+      }
+    }
+    ProjectDomain: {
+      payload: Prisma.$ProjectDomainPayload<ExtArgs>
+      fields: Prisma.ProjectDomainFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ProjectDomainFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ProjectDomainFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload>
+        }
+        findFirst: {
+          args: Prisma.ProjectDomainFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ProjectDomainFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload>
+        }
+        findMany: {
+          args: Prisma.ProjectDomainFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload>[]
+        }
+        create: {
+          args: Prisma.ProjectDomainCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload>
+        }
+        createMany: {
+          args: Prisma.ProjectDomainCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ProjectDomainCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload>[]
+        }
+        delete: {
+          args: Prisma.ProjectDomainDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload>
+        }
+        update: {
+          args: Prisma.ProjectDomainUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload>
+        }
+        deleteMany: {
+          args: Prisma.ProjectDomainDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ProjectDomainUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ProjectDomainUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload>[]
+        }
+        upsert: {
+          args: Prisma.ProjectDomainUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectDomainPayload>
+        }
+        aggregate: {
+          args: Prisma.ProjectDomainAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateProjectDomain>
+        }
+        groupBy: {
+          args: Prisma.ProjectDomainGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectDomainGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ProjectDomainCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectDomainCountAggregateOutputType> | number
+        }
+      }
+    }
+    TelegramConnection: {
+      payload: Prisma.$TelegramConnectionPayload<ExtArgs>
+      fields: Prisma.TelegramConnectionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TelegramConnectionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TelegramConnectionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload>
+        }
+        findFirst: {
+          args: Prisma.TelegramConnectionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TelegramConnectionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload>
+        }
+        findMany: {
+          args: Prisma.TelegramConnectionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload>[]
+        }
+        create: {
+          args: Prisma.TelegramConnectionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload>
+        }
+        createMany: {
+          args: Prisma.TelegramConnectionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TelegramConnectionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload>[]
+        }
+        delete: {
+          args: Prisma.TelegramConnectionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload>
+        }
+        update: {
+          args: Prisma.TelegramConnectionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload>
+        }
+        deleteMany: {
+          args: Prisma.TelegramConnectionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TelegramConnectionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TelegramConnectionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload>[]
+        }
+        upsert: {
+          args: Prisma.TelegramConnectionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TelegramConnectionPayload>
+        }
+        aggregate: {
+          args: Prisma.TelegramConnectionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTelegramConnection>
+        }
+        groupBy: {
+          args: Prisma.TelegramConnectionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TelegramConnectionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TelegramConnectionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TelegramConnectionCountAggregateOutputType> | number
+        }
+      }
+    }
+    ProjectEvent: {
+      payload: Prisma.$ProjectEventPayload<ExtArgs>
+      fields: Prisma.ProjectEventFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ProjectEventFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ProjectEventFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload>
+        }
+        findFirst: {
+          args: Prisma.ProjectEventFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ProjectEventFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload>
+        }
+        findMany: {
+          args: Prisma.ProjectEventFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload>[]
+        }
+        create: {
+          args: Prisma.ProjectEventCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload>
+        }
+        createMany: {
+          args: Prisma.ProjectEventCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ProjectEventCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload>[]
+        }
+        delete: {
+          args: Prisma.ProjectEventDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload>
+        }
+        update: {
+          args: Prisma.ProjectEventUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload>
+        }
+        deleteMany: {
+          args: Prisma.ProjectEventDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ProjectEventUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ProjectEventUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload>[]
+        }
+        upsert: {
+          args: Prisma.ProjectEventUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectEventPayload>
+        }
+        aggregate: {
+          args: Prisma.ProjectEventAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateProjectEvent>
+        }
+        groupBy: {
+          args: Prisma.ProjectEventGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectEventGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ProjectEventCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectEventCountAggregateOutputType> | number
+        }
+      }
+    }
+    ServiceSettings: {
+      payload: Prisma.$ServiceSettingsPayload<ExtArgs>
+      fields: Prisma.ServiceSettingsFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ServiceSettingsFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ServiceSettingsFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload>
+        }
+        findFirst: {
+          args: Prisma.ServiceSettingsFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ServiceSettingsFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload>
+        }
+        findMany: {
+          args: Prisma.ServiceSettingsFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload>[]
+        }
+        create: {
+          args: Prisma.ServiceSettingsCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload>
+        }
+        createMany: {
+          args: Prisma.ServiceSettingsCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ServiceSettingsCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload>[]
+        }
+        delete: {
+          args: Prisma.ServiceSettingsDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload>
+        }
+        update: {
+          args: Prisma.ServiceSettingsUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload>
+        }
+        deleteMany: {
+          args: Prisma.ServiceSettingsDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ServiceSettingsUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ServiceSettingsUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload>[]
+        }
+        upsert: {
+          args: Prisma.ServiceSettingsUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ServiceSettingsPayload>
+        }
+        aggregate: {
+          args: Prisma.ServiceSettingsAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateServiceSettings>
+        }
+        groupBy: {
+          args: Prisma.ServiceSettingsGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ServiceSettingsGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ServiceSettingsCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ServiceSettingsCountAggregateOutputType> | number
+        }
+      }
+    }
     User: {
       payload: Prisma.$UserPayload<ExtArgs>
       fields: Prisma.UserFieldRefs
@@ -742,8 +1192,106 @@ export const TransactionIsolationLevel = runtime.makeStrictEnum({
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
 
 
+export const AccountScalarFieldEnum = {
+  id: 'id',
+  tgUserId: 'tgUserId',
+  tgUsername: 'tgUsername',
+  name: 'name',
+  status: 'status',
+  requestSite: 'requestSite',
+  requestNote: 'requestNote',
+  lastLoginAt: 'lastLoginAt',
+  projectLimit: 'projectLimit',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AccountScalarFieldEnum = (typeof AccountScalarFieldEnum)[keyof typeof AccountScalarFieldEnum]
+
+
+export const ProjectScalarFieldEnum = {
+  id: 'id',
+  accountId: 'accountId',
+  name: 'name',
+  publicKey: 'publicKey',
+  timezone: 'timezone',
+  slaFirstReminderMinutes: 'slaFirstReminderMinutes',
+  slaSecondReminderMinutes: 'slaSecondReminderMinutes',
+  slaEscalationMinutes: 'slaEscalationMinutes',
+  autocloseDays: 'autocloseDays',
+  escalationTgUserId: 'escalationTgUserId',
+  widgetSettings: 'widgetSettings',
+  texts: 'texts',
+  wizardSteps: 'wizardSteps',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ProjectScalarFieldEnum = (typeof ProjectScalarFieldEnum)[keyof typeof ProjectScalarFieldEnum]
+
+
+export const ProjectDomainScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  domain: 'domain',
+  createdAt: 'createdAt'
+} as const
+
+export type ProjectDomainScalarFieldEnum = (typeof ProjectDomainScalarFieldEnum)[keyof typeof ProjectDomainScalarFieldEnum]
+
+
+export const TelegramConnectionScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  botId: 'botId',
+  botUsername: 'botUsername',
+  botName: 'botName',
+  botTokenEncrypted: 'botTokenEncrypted',
+  webhookSecret: 'webhookSecret',
+  groupId: 'groupId',
+  groupTitle: 'groupTitle',
+  groupLinkedAt: 'groupLinkedAt',
+  groupLinkedByTgUserId: 'groupLinkedByTgUserId',
+  status: 'status',
+  statusChangedAt: 'statusChangedAt',
+  linkCode: 'linkCode',
+  linkCodeExpiresAt: 'linkCodeExpiresAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TelegramConnectionScalarFieldEnum = (typeof TelegramConnectionScalarFieldEnum)[keyof typeof TelegramConnectionScalarFieldEnum]
+
+
+export const ProjectEventScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  severity: 'severity',
+  kind: 'kind',
+  code: 'code',
+  message: 'message',
+  userId: 'userId',
+  repeatCount: 'repeatCount',
+  createdAt: 'createdAt',
+  lastOccurredAt: 'lastOccurredAt'
+} as const
+
+export type ProjectEventScalarFieldEnum = (typeof ProjectEventScalarFieldEnum)[keyof typeof ProjectEventScalarFieldEnum]
+
+
+export const ServiceSettingsScalarFieldEnum = {
+  id: 'id',
+  texts: 'texts',
+  substitutions: 'substitutions',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ServiceSettingsScalarFieldEnum = (typeof ServiceSettingsScalarFieldEnum)[keyof typeof ServiceSettingsScalarFieldEnum]
+
+
 export const UserScalarFieldEnum = {
   id: 'id',
+  projectId: 'projectId',
   tgUserId: 'tgUserId',
   tgUsername: 'tgUsername',
   tgFirstName: 'tgFirstName',
@@ -755,6 +1303,8 @@ export const UserScalarFieldEnum = {
   sourceUrl: 'sourceUrl',
   sourceCity: 'sourceCity',
   sourceIp: 'sourceIp',
+  contactReceivedAt: 'contactReceivedAt',
+  leadHandledAt: 'leadHandledAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -787,6 +1337,11 @@ export const MessageMapScalarFieldEnum = {
   mediaFileId: 'mediaFileId',
   mediaType: 'mediaType',
   mediaDuration: 'mediaDuration',
+  deliveryStatus: 'deliveryStatus',
+  deliveryError: 'deliveryError',
+  isInternal: 'isInternal',
+  authorTgUserId: 'authorTgUserId',
+  authorName: 'authorName',
   createdAt: 'createdAt'
 } as const
 
@@ -813,6 +1368,14 @@ export const SortOrder = {
 export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
 
 
+export const NullableJsonNullValueInput = {
+  DbNull: DbNull,
+  JsonNull: JsonNull
+} as const
+
+export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
+
+
 export const QueryMode = {
   default: 'default',
   insensitive: 'insensitive'
@@ -829,6 +1392,15 @@ export const NullsOrder = {
 export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
 
 
+export const JsonNullValueFilter = {
+  DbNull: DbNull,
+  JsonNull: JsonNull,
+  AnyNull: AnyNull
+} as const
+
+export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
+
+
 
 /**
  * Field references
@@ -836,16 +1408,16 @@ export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
 
 
 /**
- * Reference to a field of type 'String'
+ * Reference to a field of type 'Int'
  */
-export type StringFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'String'>
+export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
     
 
 
 /**
- * Reference to a field of type 'String[]'
+ * Reference to a field of type 'Int[]'
  */
-export type ListStringFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'String[]'>
+export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int[]'>
     
 
 
@@ -864,30 +1436,30 @@ export type ListBigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaMod
 
 
 /**
- * Reference to a field of type 'Int'
+ * Reference to a field of type 'String'
  */
-export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
+export type StringFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'String'>
     
 
 
 /**
- * Reference to a field of type 'Int[]'
+ * Reference to a field of type 'String[]'
  */
-export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int[]'>
+export type ListStringFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'String[]'>
     
 
 
 /**
- * Reference to a field of type 'TicketStatus'
+ * Reference to a field of type 'AccountStatus'
  */
-export type EnumTicketStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TicketStatus'>
+export type EnumAccountStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AccountStatus'>
     
 
 
 /**
- * Reference to a field of type 'TicketStatus[]'
+ * Reference to a field of type 'AccountStatus[]'
  */
-export type ListEnumTicketStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TicketStatus[]'>
+export type ListEnumAccountStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AccountStatus[]'>
     
 
 
@@ -902,6 +1474,76 @@ export type DateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel
  * Reference to a field of type 'DateTime[]'
  */
 export type ListDateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DateTime[]'>
+    
+
+
+/**
+ * Reference to a field of type 'Json'
+ */
+export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
+    
+
+
+/**
+ * Reference to a field of type 'QueryMode'
+ */
+export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'QueryMode'>
+    
+
+
+/**
+ * Reference to a field of type 'TelegramConnectionStatus'
+ */
+export type EnumTelegramConnectionStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TelegramConnectionStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'TelegramConnectionStatus[]'
+ */
+export type ListEnumTelegramConnectionStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TelegramConnectionStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'ProjectEventSeverity'
+ */
+export type EnumProjectEventSeverityFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProjectEventSeverity'>
+    
+
+
+/**
+ * Reference to a field of type 'ProjectEventSeverity[]'
+ */
+export type ListEnumProjectEventSeverityFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProjectEventSeverity[]'>
+    
+
+
+/**
+ * Reference to a field of type 'ProjectEventKind'
+ */
+export type EnumProjectEventKindFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProjectEventKind'>
+    
+
+
+/**
+ * Reference to a field of type 'ProjectEventKind[]'
+ */
+export type ListEnumProjectEventKindFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProjectEventKind[]'>
+    
+
+
+/**
+ * Reference to a field of type 'TicketStatus'
+ */
+export type EnumTicketStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TicketStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'TicketStatus[]'
+ */
+export type ListEnumTicketStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TicketStatus[]'>
     
 
 
@@ -958,6 +1600,27 @@ export type EnumMediaTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$Prisma
  * Reference to a field of type 'MediaType[]'
  */
 export type ListEnumMediaTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'MediaType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'DeliveryStatus'
+ */
+export type EnumDeliveryStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DeliveryStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'DeliveryStatus[]'
+ */
+export type ListEnumDeliveryStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DeliveryStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'Boolean'
+ */
+export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
     
 
 
@@ -1069,6 +1732,12 @@ export type PrismaClientOptions = ({
   comments?: runtime.SqlCommenterPlugin[]
 }
 export type GlobalOmitConfig = {
+  account?: Prisma.AccountOmit
+  project?: Prisma.ProjectOmit
+  projectDomain?: Prisma.ProjectDomainOmit
+  telegramConnection?: Prisma.TelegramConnectionOmit
+  projectEvent?: Prisma.ProjectEventOmit
+  serviceSettings?: Prisma.ServiceSettingsOmit
   user?: Prisma.UserOmit
   ticketEvent?: Prisma.TicketEventOmit
   messageMap?: Prisma.MessageMapOmit

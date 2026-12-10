@@ -8,6 +8,12 @@
  *
  * 🟢 You can import this file directly.
  */
+export type * from './models/Account.js'
+export type * from './models/Project.js'
+export type * from './models/ProjectDomain.js'
+export type * from './models/TelegramConnection.js'
+export type * from './models/ProjectEvent.js'
+export type * from './models/ServiceSettings.js'
 export type * from './models/User.js'
 export type * from './models/TicketEvent.js'
 export type * from './models/MessageMap.js'
