@@ -71,10 +71,10 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
     return;
   }
 
-  // Число дней в тексте — по настройкам проекта обращения. Срок задачи выбран при
-  // постановке в очередь; если владелец успел поменять настройки, текст покажет новые.
-  // Читаем до закрытия: сбой чтения повторит задачу, а не оставит закрытое без сообщения.
-  const settings = await getProjectSettings(user.projectId);
+  // Число дней в текстах темы и посетителю — то, с которым задача поставлена; у старой задачи без
+  // числа — из текущих настроек проекта. Читаем до закрытия: сбой чтения повторит
+  // задачу, а не оставит закрытое без сообщения.
+  const days = job.data.days ?? (await getProjectSettings(user.projectId)).autoclose.days;
   try {
     await userRepository.updateStatus(userId, 'CLOSED');
   } catch (error) {
@@ -96,10 +96,10 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
   }
 
   await notifyVisitorChannels(user, 'notifyAutoclosed', (channel) =>
-    channel.notifyAutoclosed?.(user)
+    channel.notifyAutoclosed?.(user, days)
   );
 
-  await notifySupportDesk(user, topicId, settings.autoclose.days);
+  await notifySupportDesk(user, topicId, days);
 
   logger.info({ userId, topicId }, 'Ticket autoclosed successfully');
 }

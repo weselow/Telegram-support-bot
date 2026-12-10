@@ -152,16 +152,15 @@ describe('autoclose.worker', () => {
   let captureError: Mock;
   let visitorChannels: typeof import('../../channels/index.js').visitorChannels;
 
-  async function runJob(): Promise<void> {
+  async function runJob(
+    data: AutocloseJobData = { userId: 'user-1', topicId: TOPIC_ID }
+  ): Promise<void> {
     const { startAutocloseWorker } = await import('../autoclose.worker.js');
     startAutocloseWorker();
     if (!capturedProcessor) {
       throw new Error('Autoclose worker did not register a processor');
     }
-    await capturedProcessor({
-      id: 'job-1',
-      data: { userId: 'user-1', topicId: TOPIC_ID },
-    } as Job<AutocloseJobData>);
+    await capturedProcessor({ id: 'job-1', data } as Job<AutocloseJobData>);
   }
 
   beforeEach(async () => {
@@ -207,7 +206,7 @@ describe('autoclose.worker', () => {
 
       await runJob();
 
-      expect(notify).toHaveBeenCalledWith(user);
+      expect(notify).toHaveBeenCalledWith(user, defaultSettings.autoclose.days);
     });
 
     it('should write to the support topic whatever the visitor channel', async () => {
@@ -287,13 +286,49 @@ describe('autoclose.worker', () => {
       await runJob();
 
       expect(updateStatus).toHaveBeenCalledWith('user-1', 'CLOSED');
-      expect(notify).toHaveBeenCalledWith(user);
+      expect(notify).toHaveBeenCalledWith(user, defaultSettings.autoclose.days);
       expect(updateTicketCard).not.toHaveBeenCalled();
       expect(sendMessage).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({ projectId: 1, userId: 'user-1', topicId: TOPIC_ID }),
         'Autoclose job: project support desk unavailable, card and topic not updated'
       );
+    });
+
+    it('should skip a deleted ticket with a warning and without an error', async () => {
+      const { logger } = await import('../../utils/logger.js');
+      findById.mockResolvedValue(null);
+
+      await expect(runJob()).resolves.toBeUndefined();
+
+      expect(updateStatus).not.toHaveBeenCalled();
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1', topicId: TOPIC_ID }),
+        'Autoclose job: user not found'
+      );
+    });
+
+    it('should write to the topic of each project in its own group', async () => {
+      const groups: Record<number, number> = { 1: -1001111111111, 2: -1002222222222 };
+      getSupportDesk.mockImplementation((projectId: number) => ({
+        api: deskApi,
+        projectId,
+        groupId: groups[projectId],
+      }));
+      findById.mockImplementation((id: string) =>
+        Promise.resolve(
+          buildVisitor({ id, projectId: id === 'user-1' ? 1 : 2, webSessionId: 'session-1' })
+        )
+      );
+
+      await runJob({ userId: 'user-1', topicId: 100, days: 7 });
+      await runJob({ userId: 'user-2', topicId: 200, days: 7 });
+
+      expect(sendMessage.mock.calls.map((call) => [call[0], call[2]])).toEqual([
+        [-1001111111111, { message_thread_id: 100 }],
+        [-1002222222222, { message_thread_id: 200 }],
+      ]);
     });
 
     it('should skip a ticket that is not waiting for the client any more', async () => {
@@ -338,6 +373,27 @@ describe('autoclose.worker', () => {
       expect(first.client).toBe(formatMessage(messages.autoclose.client, { days: 3 }));
       expect(second.topic).toBe(formatMessage(messages.autoclose.topic, { days: 14 }));
       expect(second.client).toBe(formatMessage(messages.autoclose.client, { days: 14 }));
+    });
+
+    it('should take the days from the current settings for an old job without them', async () => {
+      findById.mockResolvedValue(buildVisitor({ projectId: 2, webSessionId: 'session-1' }));
+
+      await runJob({ userId: 'user-1', topicId: TOPIC_ID });
+
+      expect(topicText()).toBe(formatMessage(messages.autoclose.topic, { days: 14 }));
+    });
+
+    it('should name the days of the job to the topic and the visitor even after the project settings changed', async () => {
+      findById.mockResolvedValue(buildVisitor({ projectId: 2, tgUserId: 777n }));
+
+      await runJob({ userId: 'user-1', topicId: TOPIC_ID, days: 5 });
+
+      expect(topicText()).toBe(formatMessage(messages.autoclose.topic, { days: 5 }));
+      expect(sendMessage).toHaveBeenCalledWith(
+        777,
+        formatMessage(messages.autoclose.client, { days: 5 })
+      );
+      expect(findProject).not.toHaveBeenCalled();
     });
 
     it('should use the default number of days for a project without its own value', async () => {

@@ -18,15 +18,30 @@ import type { SlaJobData } from './queues.js';
 
 let worker: Worker<SlaJobData> | null = null;
 
-/** Тексты напоминаний с числами из настроек проекта, к которому относится обращение */
-function buildSlaMessages(settings: Settings): Record<SlaJobData['level'], string> {
-  return {
-    first: formatMessage(messages.sla.first, { minutes: settings.sla.firstReminderMinutes }),
-    second: formatMessage(messages.sla.second, { minutes: settings.sla.secondReminderMinutes }),
-    escalation: formatMessage(messages.sla.escalation, {
-      hours: settings.sla.escalationMinutes / 60,
-    }),
-  };
+/** Срок уровня в настройках проекта — для задач, поставленных без числа минут */
+const SETTINGS_MINUTES: Record<SlaJobData['level'], (settings: Settings) => number> = {
+  first: (settings) => settings.sla.firstReminderMinutes,
+  second: (settings) => settings.sla.secondReminderMinutes,
+  escalation: (settings) => settings.sla.escalationMinutes,
+};
+
+/**
+ * Срок, которым подписать напоминание: из задачи, а у старой задачи без числа — из
+ * текущих настроек проекта обращения. Сбой чтения настроек пробрасывается: задача повторится.
+ */
+async function reminderMinutes(data: SlaJobData, projectId: number): Promise<number> {
+  if (data.minutes !== undefined) {
+    return data.minutes;
+  }
+  return SETTINGS_MINUTES[data.level](await getProjectSettings(projectId));
+}
+
+/** Текст напоминания уровня; эскалация — в часах */
+function buildSlaMessage(level: SlaJobData['level'], minutes: number): string {
+  if (level === 'escalation') {
+    return formatMessage(messages.sla.escalation, { hours: minutes / 60 });
+  }
+  return formatMessage(level === 'first' ? messages.sla.first : messages.sla.second, { minutes });
 }
 
 async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
@@ -46,9 +61,9 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
     return;
   }
 
-  // Числа в тексте — по настройкам проекта обращения. Срок задачи выбран при постановке
-  // в очередь; если владелец успел поменять настройки, текст покажет новые числа.
-  const settings = await getProjectSettings(user.projectId);
+  // Число в тексте — то, с которым задача поставлена: владелец мог с тех пор поменять
+  // настройки, а срок задачи от этого не сдвинулся
+  const minutes = await reminderMinutes(job.data, user.projectId);
   const desk = getSupportDesk(user.projectId);
   if (desk === null) {
     logger.warn(
@@ -72,7 +87,7 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
   }
 
   const mentions = formatAdminMentions(admins);
-  const baseMessage = buildSlaMessages(settings)[level];
+  const baseMessage = buildSlaMessage(level, minutes);
   const message = `// ${baseMessage}\n${mentions}`;
 
   try {
@@ -92,7 +107,7 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
     const groupIdForLink = String(desk.groupId).replace('-100', '');
     const topicLink = `https://t.me/c/${groupIdForLink}/${String(topicId)}`;
     const dmMessage = formatMessage(messages.sla.dmEscalation, {
-      hours: settings.sla.escalationMinutes / 60,
+      hours: minutes / 60,
       // Имя обратившегося приходит из Telegram и выбирается кем угодно —
       // самое опасное подстановочное значение из всех трёх
       firstName: escapeHtml(user.tgFirstName ?? 'Пользователь'),
