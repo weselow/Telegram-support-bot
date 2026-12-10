@@ -2,7 +2,6 @@ import { GrammyError, InlineKeyboard, type Api } from 'grammy';
 import type { Message, ReplyParameters } from 'grammy/types';
 import { getProjectBot } from '../bot/bot-registry.js';
 import { formatMessage, messages } from '../config/messages.js';
-import { getProjectSettings } from '../services/project-settings.service.js';
 import { logger } from '../utils/logger.js';
 import type { MessageMap, MediaType, User } from '../generated/prisma/client.js';
 import type { DeliveryFailureReason, SupportReply, VisitorChannel } from './types.js';
@@ -357,15 +356,17 @@ export async function editTelegramReply(
   return true;
 }
 
-/** Бот проекта не запущен — предупреждение в журнале, без исключения */
-async function notifyTelegramAutoclosed(visitor: TelegramVisitor): Promise<void> {
+/**
+ * days — срок, с которым поставлена задача автозакрытия: то же число, что видят
+ * сотрудники в теме. Бот проекта не запущен — предупреждение в журнале, без исключения.
+ */
+async function notifyTelegramAutoclosed(visitor: TelegramVisitor, days: number): Promise<void> {
   const chatId = dmChatId(visitor);
   const api = visitorBotApi(visitor, 'notifyAutoclosed');
   if (api === null) {
     return;
   }
-  const { autoclose } = await getProjectSettings(visitor.projectId);
-  const text = formatMessage(messages.autoclose.client, { days: autoclose.days });
+  const text = formatMessage(messages.autoclose.client, { days });
   await api.sendMessage(chatId, text);
 }
 

@@ -206,7 +206,7 @@ describe('autoclose.worker', () => {
 
       await runJob();
 
-      expect(notify).toHaveBeenCalledWith(user);
+      expect(notify).toHaveBeenCalledWith(user, defaultSettings.autoclose.days);
     });
 
     it('should write to the support topic whatever the visitor channel', async () => {
@@ -286,7 +286,7 @@ describe('autoclose.worker', () => {
       await runJob();
 
       expect(updateStatus).toHaveBeenCalledWith('user-1', 'CLOSED');
-      expect(notify).toHaveBeenCalledWith(user);
+      expect(notify).toHaveBeenCalledWith(user, defaultSettings.autoclose.days);
       expect(updateTicketCard).not.toHaveBeenCalled();
       expect(sendMessage).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
@@ -383,12 +383,17 @@ describe('autoclose.worker', () => {
       expect(topicText()).toBe(formatMessage(messages.autoclose.topic, { days: 14 }));
     });
 
-    it('should name the days of the job in the topic even after the project settings changed', async () => {
-      findById.mockResolvedValue(buildVisitor({ projectId: 2, webSessionId: 'session-1' }));
+    it('should name the days of the job to the topic and the visitor even after the project settings changed', async () => {
+      findById.mockResolvedValue(buildVisitor({ projectId: 2, tgUserId: 777n }));
 
       await runJob({ userId: 'user-1', topicId: TOPIC_ID, days: 5 });
 
       expect(topicText()).toBe(formatMessage(messages.autoclose.topic, { days: 5 }));
+      expect(sendMessage).toHaveBeenCalledWith(
+        777,
+        formatMessage(messages.autoclose.client, { days: 5 })
+      );
+      expect(findProject).not.toHaveBeenCalled();
     });
 
     it('should use the default number of days for a project without its own value', async () => {

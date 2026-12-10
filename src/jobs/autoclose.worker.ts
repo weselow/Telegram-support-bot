@@ -71,7 +71,7 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
     return;
   }
 
-  // Число дней в тексте темы — то, с которым задача поставлена; у старой задачи без
+  // Число дней в текстах темы и посетителю — то, с которым задача поставлена; у старой задачи без
   // числа — из текущих настроек проекта. Читаем до закрытия: сбой чтения повторит
   // задачу, а не оставит закрытое без сообщения.
   const days = job.data.days ?? (await getProjectSettings(user.projectId)).autoclose.days;
@@ -96,7 +96,7 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
   }
 
   await notifyVisitorChannels(user, 'notifyAutoclosed', (channel) =>
-    channel.notifyAutoclosed?.(user)
+    channel.notifyAutoclosed?.(user, days)
   );
 
   await notifySupportDesk(user, topicId, days);
