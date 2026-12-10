@@ -2,6 +2,13 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Update } from 'grammy/types';
 import { enqueueUpdate, findWebhookTarget, WEBHOOK_PATH } from '../../bot/bot-registry.js';
+import {
+  enqueueServiceUpdate,
+  isServiceWebhookOpen,
+  SERVICE_WEBHOOK_PATH,
+  serviceWebhookSecret,
+} from '../../bot/service-bot.js';
+import type { EnqueueOutcome } from '../../bot/update-queue.js';
 import { logger } from '../../utils/logger.js';
 
 /** Заголовок, в котором Telegram присылает секрет, заданный при установке webhook */
@@ -59,6 +66,49 @@ function isAllowedSender(request: FastifyRequest<WebhookRequest>): boolean {
   return true;
 }
 
+/** Исход приёма — ответ Telegram: 200 принято, 503 — пусть повторит позже */
+function replyCode(outcome: EnqueueOutcome, context: Record<string, unknown>): 200 | 503 {
+  if (outcome === 'queued') {
+    return 200;
+  }
+  // Бот остановлен между проверкой и приёмом или его очередь полна (о ней
+  // предупреждает очередь) — 503, Telegram повторит позже
+  if (outcome === 'stopped') {
+    logger.warn(context, 'Webhook update arrived while bots are stopping');
+  }
+  return 503;
+}
+
+/**
+ * Приём обновлений служебного бота — так же, как ботов проектов: секрет до
+ * разбора тела, 401 без подробностей, обработка в очереди.
+ */
+function serviceWebhookRoute(fastify: FastifyInstance): void {
+  fastify.post(
+    SERVICE_WEBHOOK_PATH,
+    {
+      onRequest: (request, reply, done) => {
+        if (
+          isServiceWebhookOpen() &&
+          isExpectedSecret(request.headers[SECRET_HEADER], serviceWebhookSecret())
+        ) {
+          done();
+          return;
+        }
+        logger.warn('Service bot webhook rejected');
+        void reply.code(401).send();
+      },
+    },
+    async (request, reply) => {
+      if (!isUpdate(request.body)) {
+        logger.warn({ bot: 'service' }, 'Webhook body is not an update');
+        return reply.code(400).send();
+      }
+      return reply.code(replyCode(enqueueServiceUpdate(request.body), { bot: 'service' })).send();
+    }
+  );
+}
+
 /**
  * Приём обновлений ботов проектов. Обновление ставится в очередь своего бота,
  * Telegram сразу получает 200: обработка и её ошибки — дело очереди
@@ -83,15 +133,8 @@ export function telegramWebhookRoute(fastify: FastifyInstance): void {
         return reply.code(400).send();
       }
       const outcome = enqueueUpdate(connectionId, request.body);
-      if (outcome === 'queued') {
-        return reply.code(200).send();
-      }
-      // Бот остановлен между проверкой и приёмом или его очередь полна (о ней
-      // предупреждает реестр) — 503, Telegram повторит позже
-      if (outcome === 'stopped') {
-        logger.warn({ connectionId }, 'Webhook update arrived while bots are stopping');
-      }
-      return reply.code(503).send();
+      return reply.code(replyCode(outcome, { connectionId })).send();
     }
   );
+  serviceWebhookRoute(fastify);
 }

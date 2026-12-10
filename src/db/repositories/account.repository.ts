@@ -19,8 +19,10 @@ export function normalizeTgUsername(username: string): string {
   return username.trim().replace(/^@/, '').toLowerCase();
 }
 
+/** Пустое имя — NULL, а не пустая строка: правило базы пустую строку пропускает */
 function toStoredUsername(username: string | null | undefined): string | null {
-  return username ? normalizeTgUsername(username) : null;
+  const normalized = username ? normalizeTgUsername(username) : '';
+  return normalized === '' ? null : normalized;
 }
 
 export const accountRepository = {
@@ -59,5 +61,10 @@ export const accountRepository = {
 
   async updateStatus(id: number, status: AccountStatus): Promise<Account> {
     return prisma.account.update({ where: { id }, data: { status } });
+  },
+
+  /** Отметка входа в админку */
+  async recordLogin(id: number): Promise<Account> {
+    return prisma.account.update({ where: { id }, data: { lastLoginAt: new Date() } });
   },
 };
