@@ -55,7 +55,10 @@ async function discardRecord(record: MessageMap): Promise<void> {
   }
 }
 
-/** Отказ канала: ответ в него не доставлен, error — причина отказа */
+/**
+ * Отказ канала: ответ в него не доставлен. error — исключение канала или причина
+ * отказа без исключения (DeliveryFailureReason)
+ */
 export interface ChannelDeliveryFailure {
   channel: MessageChannel;
   status: 'failed';
@@ -94,6 +97,11 @@ async function deliverToChannel(
     const result = await visitorChannels[channel].deliverReply(visitor, reply, record);
     if (result.delivered) {
       return { channel, status: 'delivered', messageId: result.messageId };
+    }
+    // Отказ по известной причине канал уже записал в журнал; в Sentry не идёт: это
+    // состояние проекта (бот не запущен), а не поломка
+    if (result.failure) {
+      return { channel, status: 'failed', error: result.failure };
     }
     return { channel, status: 'notSent' };
   } catch (error) {

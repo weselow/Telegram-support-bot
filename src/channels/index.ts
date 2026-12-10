@@ -3,7 +3,12 @@ import type { VisitorChannel } from './types.js';
 import { telegramVisitor } from './telegram-visitor.js';
 import { webVisitor } from './web-visitor.js';
 
-export type { DeliveryResult, SupportReply, VisitorChannel } from './types.js';
+export type {
+  DeliveryFailureReason,
+  DeliveryResult,
+  SupportReply,
+  VisitorChannel,
+} from './types.js';
 
 /** Модуль на каждый канал посетителя: личка Telegram и виджет на сайте */
 export const visitorChannels: Record<MessageChannel, VisitorChannel> = {

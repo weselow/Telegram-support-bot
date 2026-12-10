@@ -3,9 +3,9 @@ import { getVisitorChannels, visitorChannels } from '../index.js';
 import { webVisitor } from '../web-visitor.js';
 import { telegramVisitor } from '../telegram-visitor.js';
 
-// Модуль лички берёт бота импортом; тестам словаря настоящий бот не нужен
-vi.mock('../../bot/bot.js', () => ({
-  bot: { api: {} },
+// Модуль лички берёт бота проекта из реестра; тестам словаря настоящий бот не нужен
+vi.mock('../../bot/bot-registry.js', () => ({
+  getProjectBot: vi.fn(),
 }));
 
 describe('channels', () => {
