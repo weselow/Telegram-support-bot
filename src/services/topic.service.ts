@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { userRepository } from '../db/repositories/user.repository.js';
 import { acquireLock, releaseLock } from './lock.service.js';
 import { startSlaTimers } from './sla.service.js';
+import { getProjectSettings } from './project-settings.service.js';
 import { logger } from '../utils/logger.js';
 import { formatDateTime } from '../utils/datetime.js';
 import { toDisplayUrl } from '../utils/display-url.js';
@@ -46,6 +47,8 @@ interface TicketCardData {
   sourceIp?: string | undefined;
   status: TicketStatus;
   createdAt: Date;
+  /** Часовой пояс проекта (IANA), в котором печатается время создания */
+  timeZone: string;
 }
 
 function getVisitorCardInfo(visitor: Pick<User, 'tgFirstName' | 'tgUsername'>): VisitorCardInfo {
@@ -79,7 +82,7 @@ function formatCardText(data: TicketCardData): string {
     phoneLine +
     sourceLine +
     ipLine +
-    `\n📅 Создан: ${formatDateTime(data.createdAt)}\n\n` +
+    `\n📅 Создан: ${formatDateTime(data.createdAt, data.timeZone)}\n\n` +
     `Статус: ${STATUS_LABELS_WITH_EMOJI[data.status]}`
   );
 }
@@ -95,6 +98,7 @@ export async function sendTicketCard(
   topicId: number,
   userId: string,
   visitor: VisitorCardInfo,
+  timeZone: string,
   options?: SendTicketCardOptions
 ): Promise<number> {
   const cardData: TicketCardData = {
@@ -104,6 +108,7 @@ export async function sendTicketCard(
     sourceIp: options?.sourceIp,
     status: 'NEW',
     createdAt: new Date(),
+    timeZone,
   };
 
   const cardText = formatCardText(cardData);
@@ -134,6 +139,7 @@ export async function updateTicketCard(
   visitor: User,
   status: TicketStatus
 ): Promise<void> {
+  const { timezone } = await getProjectSettings(visitor.projectId);
   const cardText = formatCardText({
     visitor: getVisitorCardInfo(visitor),
     phone: visitor.phone ?? undefined,
@@ -142,6 +148,7 @@ export async function updateTicketCard(
     sourceIp: visitor.sourceIp ?? undefined,
     status,
     createdAt: visitor.createdAt,
+    timeZone: timezone,
   });
   const keyboard = buildStatusKeyboard(visitor.id, status);
 
@@ -183,11 +190,13 @@ async function createSupportTicket(
   const topicId = topic.message_thread_id;
   const saved = await options.saveTopic(topicId);
 
+  const { timezone } = await getProjectSettings(saved.projectId);
   const cardMessageId = await sendTicketCard(
     api,
     topicId,
     saved.id,
     getVisitorCardInfo(saved),
+    timezone,
     options.card
   );
   const visitor = await userRepository.updateCardMessageId(saved.id, cardMessageId);

@@ -1,25 +1,21 @@
-import { env } from '../config/env.js';
-
 /**
  * Единое место, где время превращается в текст для людей.
  *
  * Сервер живёт в UTC (в контейнере переменная TZ не задана), а сотрудники
- * поддержки — в Саратове. Поэтому зону вывода задаём явно переменной
- * DISPLAY_TIMEZONE и рядом со временем печатаем смещение, чтобы в переписке
- * не приходилось угадывать, какое это время.
+ * поддержки — в часовом поясе своего проекта. Поэтому зону вывода передаёт
+ * вызывающий (настройка проекта, см. services/project-settings.service.ts) и
+ * рядом со временем печатается смещение, чтобы в переписке не приходилось
+ * угадывать, какое это время.
  */
 const DISPLAY_LOCALE = 'ru-RU';
 
 /**
  * Смещение берём у самой зоны на нужную дату, а не отдельной константой:
- * иначе при смене DISPLAY_TIMEZONE подпись разъедется с реальным временем.
+ * иначе при смене зоны подпись разъедется с реальным временем.
  * Intl отдаёт смещение в виде «GMT+04:00» — приводим к привычному «UTC+4»,
  * минуты оставляем только там, где они есть (например «UTC+5:30» для Индии).
  */
-export function getTimezoneLabel(
-  date: Date = new Date(),
-  timeZone: string = env.DISPLAY_TIMEZONE
-): string {
+export function getTimezoneLabel(date: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     timeZoneName: 'longOffset',
@@ -40,9 +36,9 @@ export function getTimezoneLabel(
 }
 
 /** Полная дата со временем и подписью зоны: «30.07.2026, 16:39:41 (UTC+4)». */
-export function formatDateTime(date: Date): string {
+export function formatDateTime(date: Date, timeZone: string): string {
   const formatted = date.toLocaleString(DISPLAY_LOCALE, {
-    timeZone: env.DISPLAY_TIMEZONE,
+    timeZone,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -51,16 +47,16 @@ export function formatDateTime(date: Date): string {
     second: '2-digit',
   });
 
-  return `${formatted} (${getTimezoneLabel(date)})`;
+  return `${formatted} (${getTimezoneLabel(date, timeZone)})`;
 }
 
 /**
  * Короткая дата без года, секунд и подписи зоны: «30.07, 16:39».
  * Используется в списках, где зона указана один раз в заголовке.
  */
-export function formatDateShort(date: Date): string {
+export function formatDateShort(date: Date, timeZone: string): string {
   return date.toLocaleString(DISPLAY_LOCALE, {
-    timeZone: env.DISPLAY_TIMEZONE,
+    timeZone,
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',

@@ -1,15 +1,19 @@
 import { scheduleSlaJob, cancelSlaJob } from '../jobs/queues.js';
 import { logger } from '../utils/logger.js';
-import { slaTimings } from '../config/settings.js';
+import { slaDelays } from '../config/settings.js';
+import { getSettingsForUser } from './project-settings.service.js';
 
 export async function startSlaTimers(userId: string, topicId: number): Promise<boolean> {
   logger.info({ userId, topicId }, 'Starting SLA timers');
 
   try {
+    // Сроки проекта берутся сейчас, в момент постановки: смена настроек проекта
+    // не двигает задачи, уже стоящие в очереди
+    const timings = slaDelays(await getSettingsForUser(userId));
     await Promise.all([
-      scheduleSlaJob({ userId, topicId, level: 'first' }, slaTimings.firstMs),
-      scheduleSlaJob({ userId, topicId, level: 'second' }, slaTimings.secondMs),
-      scheduleSlaJob({ userId, topicId, level: 'escalation' }, slaTimings.escalationMs),
+      scheduleSlaJob({ userId, topicId, level: 'first' }, timings.firstMs),
+      scheduleSlaJob({ userId, topicId, level: 'second' }, timings.secondMs),
+      scheduleSlaJob({ userId, topicId, level: 'escalation' }, timings.escalationMs),
     ]);
     logger.debug({ userId, topicId }, 'SLA timers scheduled');
     return true;

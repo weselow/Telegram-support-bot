@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import type { Job } from 'bullmq';
-import type { User } from '../../generated/prisma/client.js';
+import type { Project, User } from '../../generated/prisma/client.js';
 import type { AutocloseJobData } from '../queues.js';
 import { messages, formatMessage } from '../../config/messages.js';
-import { settings } from '../../config/settings.js';
+import { defaultSettings } from '../../config/settings.js';
 
 /**
  * Обработчик задачи не экспортируется, поэтому тест подменяет Worker из BullMQ
@@ -48,6 +48,10 @@ vi.mock('../../db/repositories/user.repository.js', () => ({
   userRepository: { findById: vi.fn(), updateStatus: vi.fn() },
 }));
 
+vi.mock('../../db/repositories/project.repository.js', () => ({
+  projectRepository: { findById: vi.fn() },
+}));
+
 vi.mock('../../db/repositories/event.repository.js', () => ({
   eventRepository: { create: vi.fn() },
 }));
@@ -68,12 +72,40 @@ vi.mock('../../bot/bot.js', () => ({
 
 const GROUP_ID = -1001234567890;
 const TOPIC_ID = 342;
-const CLIENT_TEXT = formatMessage(messages.autoclose.client, { days: settings.autoclose.days });
-const TOPIC_TEXT = formatMessage(messages.autoclose.topic, { days: settings.autoclose.days });
+const CLIENT_TEXT = formatMessage(messages.autoclose.client, {
+  days: defaultSettings.autoclose.days,
+});
+const TOPIC_TEXT = formatMessage(messages.autoclose.topic, {
+  days: defaultSettings.autoclose.days,
+});
+
+/** Проект без своих значений: сроки и часовой пояс берутся по умолчанию */
+function buildProject(overrides: Partial<Project> = {}): Project {
+  return {
+    id: 1,
+    accountId: 1,
+    name: 'Сайт',
+    publicKey: 'pk_00000000000000000000000000000001',
+    timezone: null,
+    allowAnyOrigin: false,
+    slaFirstReminderMinutes: null,
+    slaSecondReminderMinutes: null,
+    slaEscalationMinutes: null,
+    autocloseDays: null,
+    escalationTgUserId: null,
+    widgetSettings: null,
+    texts: null,
+    wizardSteps: null,
+    createdAt: new Date('2026-12-01T10:00:00Z'),
+    updatedAt: new Date('2026-12-01T10:00:00Z'),
+    ...overrides,
+  };
+}
 
 function buildVisitor(overrides: Partial<User>): User {
   return {
     id: 'user-1',
+    projectId: 1,
     tgUserId: null,
     tgUsername: null,
     tgFirstName: null,
@@ -94,6 +126,7 @@ function buildVisitor(overrides: Partial<User>): User {
 describe('autoclose.worker', () => {
   let findById: Mock;
   let updateStatus: Mock;
+  let findProject: Mock;
   let sendToUser: Mock;
   let captureError: Mock;
   let visitorChannels: typeof import('../../channels/index.js').visitorChannels;
@@ -120,6 +153,9 @@ describe('autoclose.worker', () => {
     findById = userRepo.userRepository.findById as Mock;
     updateStatus = userRepo.userRepository.updateStatus as Mock;
     updateStatus.mockResolvedValue(undefined);
+    findProject = (await import('../../db/repositories/project.repository.js'))
+      .projectRepository.findById as Mock;
+    findProject.mockResolvedValue(buildProject());
     const eventRepo = await import('../../db/repositories/event.repository.js');
     (eventRepo.eventRepository.create as Mock).mockResolvedValue(undefined);
     sendToUser = (await import('../../http/ws/connection-manager.js')).sendToUser as Mock;
@@ -217,6 +253,58 @@ describe('autoclose.worker', () => {
 
       expect(updateStatus).not.toHaveBeenCalled();
       expect(sendMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('autoclose term of the project', () => {
+    const PROJECTS: Record<number, Project> = {
+      1: buildProject({ id: 1, autocloseDays: 3 }),
+      2: buildProject({ id: 2, autocloseDays: 14 }),
+      3: buildProject({ id: 3 }),
+    };
+
+    function topicText(): string {
+      const call = sendMessage.mock.calls.find((args) => args[0] === GROUP_ID);
+      return (call?.[1] as string | undefined) ?? '';
+    }
+
+    beforeEach(() => {
+      findProject.mockImplementation((id: number) => Promise.resolve(PROJECTS[id] ?? null));
+    });
+
+    it('should name the number of days of each project in its own messages', async () => {
+      findById.mockResolvedValue(buildVisitor({ projectId: 1, tgUserId: 777n }));
+      await runJob();
+      const first = { topic: topicText(), client: sendMessage.mock.calls[0]?.[1] as string };
+
+      sendMessage.mockClear();
+      vi.resetModules();
+      capturedProcessor = null;
+      findById.mockResolvedValue(buildVisitor({ projectId: 2, tgUserId: 777n }));
+      await runJob();
+      const second = { topic: topicText(), client: sendMessage.mock.calls[0]?.[1] as string };
+
+      expect(first.topic).toBe(formatMessage(messages.autoclose.topic, { days: 3 }));
+      expect(first.client).toBe(formatMessage(messages.autoclose.client, { days: 3 }));
+      expect(second.topic).toBe(formatMessage(messages.autoclose.topic, { days: 14 }));
+      expect(second.client).toBe(formatMessage(messages.autoclose.client, { days: 14 }));
+    });
+
+    it('should use the default number of days for a project without its own value', async () => {
+      findById.mockResolvedValue(buildVisitor({ projectId: 3 }));
+
+      await runJob();
+
+      expect(topicText()).toBe(TOPIC_TEXT);
+    });
+
+    it('should retry the job instead of closing the ticket when the project cannot be read', async () => {
+      findById.mockResolvedValue(buildVisitor({ projectId: 1 }));
+      findProject.mockRejectedValue(new Error('database is down'));
+
+      await expect(runJob()).rejects.toThrow('database is down');
+
+      expect(updateStatus).not.toHaveBeenCalled();
     });
   });
 });

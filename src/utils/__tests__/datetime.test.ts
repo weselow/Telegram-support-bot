@@ -1,18 +1,29 @@
 import { describe, it, expect } from 'vitest';
 import { formatDateTime, formatDateShort, getTimezoneLabel } from '../datetime.js';
 
+const SARATOV = 'Europe/Saratov';
+
 describe('datetime', () => {
   describe('formatDateTime', () => {
-    it('should format UTC date in display timezone with zone label', () => {
+    it('should format UTC date in the given timezone with zone label', () => {
       const date = new Date('2026-07-30T12:39:41Z');
 
-      expect(formatDateTime(date)).toBe('30.07.2026, 16:39:41 (UTC+4)');
+      expect(formatDateTime(date, SARATOV)).toBe('30.07.2026, 16:39:41 (UTC+4)');
     });
 
     it('should shift date to the next day when offset crosses midnight', () => {
       const date = new Date('2026-07-30T21:30:00Z');
 
-      expect(formatDateTime(date)).toBe('31.07.2026, 01:30:00 (UTC+4)');
+      expect(formatDateTime(date, SARATOV)).toBe('31.07.2026, 01:30:00 (UTC+4)');
+    });
+  });
+
+  describe('formatDateTime in another timezone', () => {
+    it('should print the same moment by the clock of the given timezone', () => {
+      const date = new Date('2026-07-30T12:39:41Z');
+
+      expect(formatDateTime(date, 'Europe/Moscow')).toBe('30.07.2026, 15:39:41 (UTC+3)');
+      expect(formatDateTime(date, 'Asia/Yekaterinburg')).toBe('30.07.2026, 17:39:41 (UTC+5)');
     });
   });
 
@@ -20,19 +31,19 @@ describe('datetime', () => {
     it('should format day, month and time without zone label', () => {
       const date = new Date('2026-07-30T12:39:41Z');
 
-      expect(formatDateShort(date)).toBe('30.07, 16:39');
+      expect(formatDateShort(date, SARATOV)).toBe('30.07, 16:39');
     });
 
     it('should shift date to the next day when offset crosses midnight', () => {
       const date = new Date('2026-12-31T21:30:00Z');
 
-      expect(formatDateShort(date)).toBe('01.01, 01:30');
+      expect(formatDateShort(date, SARATOV)).toBe('01.01, 01:30');
     });
   });
 
   describe('getTimezoneLabel', () => {
-    it('should return offset label for the display timezone', () => {
-      expect(getTimezoneLabel()).toBe('UTC+4');
+    it('should return offset label for the given timezone', () => {
+      expect(getTimezoneLabel(new Date('2026-07-30T12:39:41Z'), SARATOV)).toBe('UTC+4');
     });
 
     it('should return offset label without minutes when they are zero', () => {

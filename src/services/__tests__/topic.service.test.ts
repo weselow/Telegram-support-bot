@@ -11,9 +11,6 @@ import {
 vi.mock('../../config/env.js', () => ({
   env: {
     SUPPORT_GROUP_ID: '-1001234567890',
-    // Без зоны Intl взял бы системную, и тест проходил бы или падал в
-    // зависимости от того, где его запускают
-    DISPLAY_TIMEZONE: 'Europe/Saratov',
   },
 }));
 
@@ -40,9 +37,18 @@ vi.mock('../../db/repositories/user.repository.js', () => ({
   },
 }));
 
+// Настройки проекта собираются настоящим кодом; заглушена только база
+vi.mock('../../db/repositories/project.repository.js', () => ({
+  projectRepository: { findById: vi.fn() },
+}));
+
+// Без зоны в проекте берётся зона по умолчанию из config/settings.json
+const TIME_ZONE = 'Europe/Saratov';
+
 function buildVisitor(overrides: Partial<User> = {}): User {
   return {
     id: 'user-1',
+    projectId: 1,
     tgUserId: null,
     tgUsername: null,
     tgFirstName: null,
@@ -63,8 +69,14 @@ function buildVisitor(overrides: Partial<User> = {}): User {
 describe('topic.service', () => {
   let api: { createForumTopic: Mock; sendMessage: Mock; pinChatMessage: Mock; editMessageText: Mock };
 
-  beforeEach(() => {
+  let findProject: Mock;
+
+  beforeEach(async () => {
     vi.clearAllMocks();
+
+    findProject = (await import('../../db/repositories/project.repository.js')).projectRepository
+      .findById as Mock;
+    findProject.mockResolvedValue({ id: 1, timezone: null });
 
     api = {
       createForumTopic: vi.fn().mockResolvedValue({ message_thread_id: 200 }),
@@ -84,7 +96,13 @@ describe('topic.service', () => {
 
   describe('sendTicketCard', () => {
     it('should send the card as HTML', async () => {
-      await sendTicketCard(api as unknown as Api, 10, 'user-1', { displayName: 'Web User' });
+      await sendTicketCard(
+        api as unknown as Api,
+        10,
+        'user-1',
+        { displayName: 'Web User' },
+        TIME_ZONE
+      );
 
       expect(api.sendMessage.mock.calls[0]?.[2]).toMatchObject({ parse_mode: 'HTML' });
     });
@@ -95,6 +113,7 @@ describe('topic.service', () => {
         10,
         'user-1',
         { displayName: 'Web User' },
+        TIME_ZONE,
         { sourceUrl: 'https://shop.example.com/catalog/dell_poweredge_r740' }
       );
 
@@ -109,6 +128,7 @@ describe('topic.service', () => {
         10,
         'user-1',
         { displayName: 'Web User' },
+        TIME_ZONE,
         {
           sourceUrl:
             'https://xn----1-eddldb4czbcgk3p.xn--p1ai/%D1%83%D1%81%D0%BB%D1%83%D0%B3%D0%B8/',
@@ -124,6 +144,7 @@ describe('topic.service', () => {
         10,
         'user-1',
         { displayName: 'Web User' },
+        TIME_ZONE,
         { sourceUrl: 'https://shop.example.com/search?q=<b>&size=10' }
       );
 
@@ -133,10 +154,13 @@ describe('topic.service', () => {
     });
 
     it('should escape html special characters in the user name', async () => {
-      await sendTicketCard(api as unknown as Api, 10, 'user-1', {
-        displayName: '<script>alert(1)</script>',
-        username: 'a<b',
-      });
+      await sendTicketCard(
+        api as unknown as Api,
+        10,
+        'user-1',
+        { displayName: '<script>alert(1)</script>', username: 'a<b' },
+        TIME_ZONE
+      );
 
       expect(sentCardText()).toContain('👤 Пользователь: &lt;script&gt;alert(1)&lt;/script&gt;');
       expect(sentCardText()).toContain('👤 Username: @a&lt;b');
@@ -148,6 +172,7 @@ describe('topic.service', () => {
         10,
         'user-1',
         { displayName: 'Web User' },
+        TIME_ZONE,
         { sourceIp: '95.104.176.112', sourceCity: 'Саратов' }
       );
 
@@ -176,10 +201,19 @@ describe('topic.service', () => {
       );
     });
 
-    it('should print creation time in the display timezone with zone label', async () => {
+    it('should print creation time in the default timezone when the project has none', async () => {
       await updateTicketCard(api as unknown as Api, 500, buildVisitor(), 'NEW');
 
       expect(editedCardText()).toContain('📅 Создан: 30.07.2026, 16:39:41 (UTC+4)');
+    });
+
+    it('should print creation time in the timezone of the project of the visitor', async () => {
+      findProject.mockResolvedValue({ id: 2, timezone: 'Europe/Moscow' });
+
+      await updateTicketCard(api as unknown as Api, 500, buildVisitor({ projectId: 2 }), 'NEW');
+
+      expect(findProject).toHaveBeenCalledWith(2);
+      expect(editedCardText()).toContain('📅 Создан: 30.07.2026, 15:39:41 (UTC+3)');
     });
 
     it('should show a web visitor under the same name as the new card', async () => {
@@ -294,6 +328,16 @@ describe('topic.service', () => {
       );
       expect(text).toContain('🔗 Источник: https://shop.example.com/');
       expect(text).toContain('🌐 IP: <code>95.104.176.112</code>');
+    });
+
+    it('should print the time of a new card in the timezone of the project of the visitor', async () => {
+      findProject.mockResolvedValue({ id: 2, timezone: 'Asia/Yekaterinburg' });
+      saveTopic.mockResolvedValue(buildVisitor({ projectId: 2, topicId: 200 }));
+
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(findProject).toHaveBeenCalledWith(2);
+      expect(sentCardText()).toMatch(/📅 Создан: .*\(UTC\+5\)/);
     });
 
     it('should show a web visitor on the card by a neutral name', async () => {

@@ -7,21 +7,44 @@ vi.mock('../../jobs/queues.js', () => ({
   cancelSlaJob: vi.fn(),
 }));
 
-// Mock settings
-vi.mock('../../config/settings.js', () => ({
-  slaTimings: {
-    firstMs: 600000, // 10 min
-    secondMs: 1800000, // 30 min
-    escalationMs: 7200000, // 2 hours
-  },
+vi.mock('../../utils/logger.js', () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
+
+// База: посетитель и его проект. Сборка настроек проекта и значения по умолчанию — настоящие
+vi.mock('../../db/repositories/user.repository.js', () => ({
+  userRepository: { findById: vi.fn() },
+}));
+
+vi.mock('../../db/repositories/project.repository.js', () => ({
+  projectRepository: { findById: vi.fn() },
+}));
+
+const NO_OWN_VALUES = {
+  timezone: null,
+  slaFirstReminderMinutes: null,
+  slaSecondReminderMinutes: null,
+  slaEscalationMinutes: null,
+  autocloseDays: null,
+};
+
+const MINUTE = 60 * 1000;
 
 describe('sla.service', () => {
   let scheduleSlaJob: Mock;
   let cancelSlaJob: Mock;
+  let findUser: Mock;
+  let findProject: Mock;
 
   beforeEach(async () => {
     vi.clearAllMocks();
+
+    findUser = (await import('../../db/repositories/user.repository.js')).userRepository
+      .findById as Mock;
+    findProject = (await import('../../db/repositories/project.repository.js')).projectRepository
+      .findById as Mock;
+    findUser.mockResolvedValue({ id: 'user-1', projectId: 1 });
+    findProject.mockResolvedValue({ id: 1, ...NO_OWN_VALUES });
 
     const queues = await import('../../jobs/queues.js');
     scheduleSlaJob = queues.scheduleSlaJob as Mock;
@@ -29,7 +52,7 @@ describe('sla.service', () => {
   });
 
   describe('startSlaTimers', () => {
-    it('should schedule all three SLA jobs', async () => {
+    it('should schedule all three SLA jobs with the default terms', async () => {
       scheduleSlaJob.mockResolvedValue({});
 
       const result = await startSlaTimers('user-1', 100);
@@ -48,6 +71,79 @@ describe('sla.service', () => {
         { userId: 'user-1', topicId: 100, level: 'escalation' },
         7200000
       );
+    });
+
+    it('should give each project its own terms', async () => {
+      scheduleSlaJob.mockResolvedValue('job');
+      const projects: Record<number, object> = {
+        1: {
+          id: 1,
+          ...NO_OWN_VALUES,
+          slaFirstReminderMinutes: 5,
+          slaSecondReminderMinutes: 15,
+          slaEscalationMinutes: 60,
+        },
+        2: {
+          id: 2,
+          ...NO_OWN_VALUES,
+          slaFirstReminderMinutes: 20,
+          slaSecondReminderMinutes: 45,
+          slaEscalationMinutes: 240,
+        },
+      };
+      findUser.mockImplementation((id: string) =>
+        Promise.resolve({ id, projectId: id === 'user-1' ? 1 : 2 })
+      );
+      findProject.mockImplementation((id: number) => Promise.resolve(projects[id]));
+
+      await startSlaTimers('user-1', 100);
+      await startSlaTimers('user-2', 200);
+
+      const delays = (userId: string, level: string): unknown =>
+        scheduleSlaJob.mock.calls.find(([data]) => {
+          const job = data as { userId: string; level: string };
+          return job.userId === userId && job.level === level;
+        })?.[1];
+      expect(delays('user-1', 'first')).toBe(5 * MINUTE);
+      expect(delays('user-1', 'second')).toBe(15 * MINUTE);
+      expect(delays('user-1', 'escalation')).toBe(60 * MINUTE);
+      expect(delays('user-2', 'first')).toBe(20 * MINUTE);
+      expect(delays('user-2', 'second')).toBe(45 * MINUTE);
+      expect(delays('user-2', 'escalation')).toBe(240 * MINUTE);
+    });
+
+    it('should take the default term where a project has no own value for it', async () => {
+      scheduleSlaJob.mockResolvedValue('job');
+      findProject.mockResolvedValue({ id: 1, ...NO_OWN_VALUES, slaFirstReminderMinutes: 3 });
+
+      await startSlaTimers('user-1', 100);
+
+      expect(scheduleSlaJob).toHaveBeenCalledWith(
+        { userId: 'user-1', topicId: 100, level: 'first' },
+        3 * MINUTE
+      );
+      expect(scheduleSlaJob).toHaveBeenCalledWith(
+        { userId: 'user-1', topicId: 100, level: 'second' },
+        1800000
+      );
+    });
+
+    it('should schedule nothing and return false when the project cannot be read', async () => {
+      findProject.mockRejectedValue(new Error('database is down'));
+
+      const result = await startSlaTimers('user-1', 100);
+
+      expect(result).toBe(false);
+      expect(scheduleSlaJob).not.toHaveBeenCalled();
+    });
+
+    it('should schedule nothing and return false for an unknown user', async () => {
+      findUser.mockResolvedValue(null);
+
+      const result = await startSlaTimers('user-1', 100);
+
+      expect(result).toBe(false);
+      expect(scheduleSlaJob).not.toHaveBeenCalled();
     });
 
     it('should return false on scheduling error', async () => {
