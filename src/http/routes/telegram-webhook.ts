@@ -82,12 +82,16 @@ export function telegramWebhookRoute(fastify: FastifyInstance): void {
         logger.warn({ connectionId }, 'Webhook body is not an update');
         return reply.code(400).send();
       }
-      // Бот остановлен между проверкой и приёмом — 503, Telegram повторит позже
-      if (!enqueueUpdate(connectionId, request.body)) {
-        logger.warn({ connectionId }, 'Webhook update arrived while bots are stopping');
-        return reply.code(503).send();
+      const outcome = enqueueUpdate(connectionId, request.body);
+      if (outcome === 'queued') {
+        return reply.code(200).send();
       }
-      return reply.code(200).send();
+      // Бот остановлен между проверкой и приёмом или его очередь полна (о ней
+      // предупреждает реестр) — 503, Telegram повторит позже
+      if (outcome === 'stopped') {
+        logger.warn({ connectionId }, 'Webhook update arrived while bots are stopping');
+      }
+      return reply.code(503).send();
     }
   );
 }

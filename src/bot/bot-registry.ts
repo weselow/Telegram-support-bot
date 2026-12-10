@@ -1,4 +1,4 @@
-import { API_CONSTANTS, Bot, BotError, GrammyError, type Api } from 'grammy';
+import { API_CONSTANTS, Bot, BotError, GrammyError, HttpError, type Api } from 'grammy';
 import type { Update } from 'grammy/types';
 import type { TelegramConnection } from '../generated/prisma/client.js';
 import { env } from '../config/env.js';
@@ -15,6 +15,20 @@ const ALLOWED_UPDATES = API_CONSTANTS.DEFAULT_UPDATE_TYPES;
 
 /** Ответ getMe, по которому токен отозван: 401 — отозван, 404 — такого токена нет */
 const REVOKED_TOKEN_CODES = new Set([401, 404]);
+
+/**
+ * Telegram шлёт обновления бота по одному соединению: следующее — только после
+ * ответа на предыдущее. Так очередь бота идёт в порядке Telegram, а ответ у нас
+ * мгновенный (обработка — в очереди), и скорость почти не страдает.
+ */
+const WEBHOOK_MAX_CONNECTIONS = 1;
+
+/**
+ * Предел ожидающих обновлений в очереди бота. Сверх него — 503: лишнее
+ * подержит Telegram и пришлёт позже, а не память процесса, где оно пропало бы
+ * при перезапуске.
+ */
+const QUEUE_LIMIT = 1000;
 
 /** Срок вызовов Telegram при запуске (getMe, getWebhookInfo, setWebhook): дольше — недоступен */
 const STARTUP_CALL_TIMEOUT_MS = 15_000;
@@ -45,7 +59,8 @@ interface ConnectionContext {
 /**
  * Очередь принятых по webhook обновлений бота: обрабатываются по одному, в
  * порядке прихода, как при опросе, — сообщения ложатся в тему по порядку, а
- * правка не обгоняет исходное сообщение.
+ * правка не обгоняет исходное сообщение. Порядок прихода совпадает с порядком
+ * Telegram благодаря WEBHOOK_MAX_CONNECTIONS.
  */
 interface UpdateQueue {
   tail: Promise<void>;
@@ -55,6 +70,9 @@ interface UpdateQueue {
 interface RegisteredBot extends ProjectBot {
   queue: UpdateQueue;
 }
+
+/** Исход приёма обновления: в очереди; очередь полна; связка не запущена или приложение опрашивает */
+export type EnqueueOutcome = 'queued' | 'full' | 'stopped';
 
 const botsByProject = new Map<number, RegisteredBot>();
 const botsByConnection = new Map<string, RegisteredBot>();
@@ -85,6 +103,32 @@ function requireProjectBot(projectId: number): RegisteredBot {
     throw new Error(`Bot of project ${String(projectId)} is not running`);
   }
   return entry;
+}
+
+/** Код системной ошибки сети (ECONNREFUSED и т. п.) из ошибки fetch внутри HttpError */
+function networkErrorCode(inner: unknown): string | undefined {
+  if (typeof inner === 'object' && inner !== null && 'code' in inner) {
+    return typeof inner.code === 'string' ? inner.code : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Ошибка для журнала — только безопасные поля. У HttpError внутри лежит ошибка
+ * fetch, чей текст содержит адрес запроса с токеном бота: в журнал идут лишь
+ * текст самой HttpError и код системной ошибки. У GrammyError — текст и код
+ * Telegram, без присланного запроса. Прочее — как есть: его чистит сериализатор
+ * журнала (utils/logger.ts).
+ */
+function telegramErrorFields(error: unknown): Record<string, unknown> {
+  if (error instanceof HttpError) {
+    const code = networkErrorCode(error.error);
+    return code === undefined ? { error: error.message } : { error: error.message, code };
+  }
+  if (error instanceof GrammyError) {
+    return { error: error.message, code: error.error_code };
+  }
+  return { error };
 }
 
 async function readToken(context: ConnectionContext): Promise<string | null> {
@@ -121,7 +165,10 @@ async function handleInitFailure(error: unknown, context: ConnectionContext): Pr
     await markTokenRevoked(context);
     return;
   }
-  logger.error({ ...context, error }, 'Could not reach Telegram, bot not started');
+  logger.error(
+    { ...context, ...telegramErrorFields(error) },
+    'Could not reach Telegram, bot not started'
+  );
   captureError(error, { action: 'startProjectBot', ...context });
 }
 
@@ -159,7 +206,7 @@ async function launchBot(connection: TelegramConnection): Promise<ProjectBot | n
     await handleInitFailure(error, context);
     return null;
   }
-  registerHandlers(instance);
+  registerHandlers(instance, context);
 
   const entry: RegisteredBot = {
     ...context,
@@ -180,6 +227,15 @@ function webhookUrl(connectionId: string): string {
   return `https://${env.SUPPORT_DOMAIN ?? ''}${WEBHOOK_PATH}${connectionId}`;
 }
 
+/** Наш ли webhook: адрес связки, подписка и доставка по одному соединению */
+function isOurWebhook(info: Awaited<ReturnType<Api['getWebhookInfo']>>, url: string): boolean {
+  return (
+    info.url === url &&
+    hasAllowedUpdates(info.allowed_updates) &&
+    info.max_connections === WEBHOOK_MAX_CONNECTIONS
+  );
+}
+
 /** Telegram не присылает allowed_updates, если подписка по умолчанию */
 function hasAllowedUpdates(current: readonly string[] | undefined): boolean {
   const subscribed: readonly string[] = current ?? ALLOWED_UPDATES;
@@ -191,23 +247,27 @@ function hasAllowedUpdates(current: readonly string[] | undefined): boolean {
 
 /**
  * Ставит webhook бота проекта, если он ещё не наш. Секрет Telegram назад не
- * отдаёт, поэтому сверяются адрес и подписка: адрес содержит номер связки, а
- * секрет у связки задаётся один раз при создании — тот же адрес значит, что
- * webhook ставили мы и с этим секретом.
+ * отдаёт, поэтому сверяются адрес, подписка и число соединений: адрес содержит
+ * номер связки, а секрет у связки задаётся один раз при создании — тот же адрес
+ * значит, что webhook ставили мы и с этим секретом.
  */
 export async function ensureWebhook(projectId: number): Promise<void> {
   const entry = requireProjectBot(projectId);
   const context = { projectId, connectionId: entry.connectionId };
   const url = webhookUrl(entry.connectionId);
   const info = await withDeadline((signal) => entry.bot.api.getWebhookInfo(signal));
-  if (info.url === url && hasAllowedUpdates(info.allowed_updates)) {
+  if (isOurWebhook(info, url)) {
     logger.info(context, 'Webhook already set');
     return;
   }
   await withDeadline((signal) =>
     entry.bot.api.setWebhook(
       url,
-      { secret_token: entry.webhookSecret, allowed_updates: ALLOWED_UPDATES },
+      {
+        secret_token: entry.webhookSecret,
+        allowed_updates: ALLOWED_UPDATES,
+        max_connections: WEBHOOK_MAX_CONNECTIONS,
+      },
       signal
     )
   );
@@ -226,7 +286,7 @@ async function ensureWebhookAtStart(entry: ProjectBot): Promise<void> {
     await ensureWebhook(entry.projectId);
   } catch (error) {
     const context = { projectId: entry.projectId, connectionId: entry.connectionId };
-    logger.error({ ...context, error }, 'Could not set webhook');
+    logger.error({ ...context, ...telegramErrorFields(error) }, 'Could not set webhook');
     captureError(error, { action: 'ensureWebhook', ...context });
   }
 }
@@ -240,7 +300,7 @@ function startPolling(entry: ProjectBot): void {
       },
     })
     .catch((error: unknown) => {
-      logger.error({ ...context, error }, 'Polling stopped with an error');
+      logger.error({ ...context, ...telegramErrorFields(error) }, 'Polling stopped with an error');
       captureError(error, { action: 'botPolling', ...context });
     });
 }
@@ -270,7 +330,7 @@ async function reportUpdateError(entry: RegisteredBot, update: Update, error: un
     connectionId: entry.connectionId,
     updateId: update.update_id,
   };
-  logger.error({ ...context, error: cause }, 'Could not handle webhook update');
+  logger.error({ ...context, ...telegramErrorFields(cause) }, 'Could not handle webhook update');
   captureError(cause, { action: 'handleWebhookUpdate', ...context });
 }
 
@@ -293,23 +353,46 @@ async function handleQueuedUpdate(entry: RegisteredBot, update: Update): Promise
 }
 
 /**
- * Ставит обновление из webhook в очередь бота его связки. false — связка не
- * запущена или приложение работает опросом. Отказ обработки до вызывающего не
- * доходит: он разбирается в очереди, а очередь идёт дальше.
+ * Последний рубеж очереди: отказал сам разбор ошибки (например, журнал). В
+ * журнал писать уже нельзя — только в Sentry; captureError сам не бросает.
  */
-export function enqueueUpdate(connectionId: string, update: Update): boolean {
+function reportQueueFailure(entry: RegisteredBot, update: Update, error: unknown): void {
+  captureError(error, {
+    action: 'webhookQueue',
+    projectId: entry.projectId,
+    connectionId: entry.connectionId,
+    updateId: update.update_id,
+  });
+}
+
+/**
+ * Ставит обновление из webhook в очередь бота его связки. Отказ обработки до
+ * вызывающего не доходит: он разбирается в очереди, а очередь идёт дальше при
+ * любой ошибке — звено цепочки не может отказать.
+ */
+export function enqueueUpdate(connectionId: string, update: Update): EnqueueOutcome {
   const entry = env.BOT_UPDATES_MODE === 'webhook' ? botsByConnection.get(connectionId) : undefined;
   if (!entry) {
-    return false;
+    return 'stopped';
   }
   const queue = entry.queue;
+  if (queue.pending >= QUEUE_LIMIT) {
+    logger.warn(
+      { projectId: entry.projectId, connectionId, pending: queue.pending },
+      'Webhook queue is full, update refused'
+    );
+    return 'full';
+  }
   queue.pending += 1;
   queue.tail = queue.tail
     .then(() => handleQueuedUpdate(entry, update))
+    .catch((error: unknown) => {
+      reportQueueFailure(entry, update, error);
+    })
     .finally(() => {
       queue.pending -= 1;
     });
-  return true;
+  return 'queued';
 }
 
 /**

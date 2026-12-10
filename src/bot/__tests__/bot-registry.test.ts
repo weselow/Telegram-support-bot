@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { inspect } from 'node:util';
 import { Api, Bot, GrammyError, HttpError, type BotError, type Context } from 'grammy';
 import type { Update, UserFromGetMe } from 'grammy/types';
 
@@ -48,6 +49,8 @@ import { logger } from '../../utils/logger.js';
 
 const FIRST_ID = '11111111-1111-4111-8111-111111111111';
 const SECOND_ID = '22222222-2222-4222-8222-222222222222';
+/** Токен настоящего вида — его ловит и вычистка журнала */
+const REAL_TOKEN = '111111111:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
 const DEFAULT_UPDATES = [
   'message',
   'edited_message',
@@ -127,6 +130,29 @@ function answerGetMe(failures: Record<string, Error> = {}): void {
   });
 }
 
+/** Ошибка сети grammy: внутри — ошибка fetch с адресом запроса, в адресе токен */
+function networkFailure(method: string): HttpError {
+  const fetchFailure = Object.assign(new Error('placeholder'), {
+    message: `request to https://api.telegram.org/bot${REAL_TOKEN}/${method} failed, reason: connect ECONNREFUSED`,
+    type: 'system',
+    code: 'ECONNREFUSED',
+  });
+  return new HttpError(`Network request for '${method}' failed!`, fetchFailure);
+}
+
+/** Всё, что ушло в журнал, — со скрытыми полями ошибок, как их увидел бы человек */
+function loggedText(): string {
+  const { info, warn, error } = vi.mocked(logger);
+  return inspect([info.mock.calls, warn.mock.calls, error.mock.calls], { depth: 20 });
+}
+
+/** Бот проекта 1 — с токеном настоящего вида */
+function giveFirstBotRealToken(): void {
+  vi.mocked(telegramConnectionRepository.getBotToken).mockImplementation((projectId) =>
+    Promise.resolve(projectId === 1 ? REAL_TOKEN : `${String(projectId)}:token`)
+  );
+}
+
 /** getMe, который не отвечает, пока его не отменят по сроку */
 function hangUntilAborted(signal: AbortSignal | undefined): Promise<never> {
   return new Promise((_resolve, reject) => {
@@ -204,8 +230,14 @@ describe('bot-registry', () => {
       expect(first?.botInfo.id).toBe(1);
       expect(second?.botInfo.id).toBe(2);
       expect(first).not.toBe(second);
-      expect(registerHandlers).toHaveBeenCalledWith(first);
-      expect(registerHandlers).toHaveBeenCalledWith(second);
+      expect(registerHandlers).toHaveBeenCalledWith(first, {
+        projectId: 1,
+        connectionId: FIRST_ID,
+      });
+      expect(registerHandlers).toHaveBeenCalledWith(second, {
+        projectId: 2,
+        connectionId: SECOND_ID,
+      });
       const target = findWebhookTarget(SECOND_ID);
       expect(target?.bot).toBe(second);
       expect(target?.projectId).toBe(2);
@@ -255,6 +287,40 @@ describe('bot-registry', () => {
         projectId: 1,
         connectionId: FIRST_ID,
       });
+    });
+
+    it('should log a network failure of getMe without the bot token', async () => {
+      giveFirstBotRealToken();
+      answerGetMe({ [REAL_TOKEN]: networkFailure('getMe') });
+
+      await startBots();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        {
+          projectId: 1,
+          connectionId: FIRST_ID,
+          error: "Network request for 'getMe' failed!",
+          code: 'ECONNREFUSED',
+        },
+        'Could not reach Telegram, bot not started'
+      );
+      expect(loggedText()).not.toContain(REAL_TOKEN);
+    });
+
+    it('should log a Telegram server error with its code', async () => {
+      answerGetMe({ '1:token': apiError(502, 'Bad Gateway') });
+
+      await startBots();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        {
+          projectId: 1,
+          connectionId: FIRST_ID,
+          error: expect.stringContaining('502: Bad Gateway') as unknown,
+          code: 502,
+        },
+        'Could not reach Telegram, bot not started'
+      );
     });
 
     it('should skip the bot whose token does not decrypt', async () => {
@@ -331,9 +397,28 @@ describe('bot-registry', () => {
       expect(Api.prototype.setWebhook).toHaveBeenCalledTimes(2);
       expect(Api.prototype.setWebhook).toHaveBeenCalledWith(
         `https://support.example.com/telegram/webhook/${FIRST_ID}`,
-        { secret_token: 'secret-1', allowed_updates: DEFAULT_UPDATES },
+        { secret_token: 'secret-1', allowed_updates: DEFAULT_UPDATES, max_connections: 1 },
         expect.any(AbortSignal)
       );
+    });
+
+    it('should log a network failure of the webhook call without the bot token', async () => {
+      giveFirstBotRealToken();
+      vi.mocked(Api.prototype.getWebhookInfo).mockRejectedValue(networkFailure('getWebhookInfo'));
+      await startBots();
+
+      await setWebhooks();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        {
+          projectId: 1,
+          connectionId: FIRST_ID,
+          error: "Network request for 'getWebhookInfo' failed!",
+          code: 'ECONNREFUSED',
+        },
+        'Could not set webhook'
+      );
+      expect(loggedText()).not.toContain(REAL_TOKEN);
     });
 
     it('should keep running when the webhook cannot be set', async () => {
@@ -408,6 +493,29 @@ describe('bot-registry', () => {
       expect(findWebhookTarget(FIRST_ID)).toBeNull();
     });
 
+    it('should log a network failure of polling without the bot token', async () => {
+      env.BOT_UPDATES_MODE = 'polling';
+      vi.mocked(telegramConnectionRepository.findStartable).mockResolvedValue([
+        connection(1, FIRST_ID),
+      ]);
+      giveFirstBotRealToken();
+      vi.spyOn(Bot.prototype, 'start').mockRejectedValue(networkFailure('getUpdates'));
+
+      await startBots();
+      await vi.waitFor(() => {
+        expect(logger.error).toHaveBeenCalledWith(
+          {
+            projectId: 1,
+            connectionId: FIRST_ID,
+            error: "Network request for 'getUpdates' failed!",
+            code: 'ECONNREFUSED',
+          },
+          'Polling stopped with an error'
+        );
+      });
+      expect(loggedText()).not.toContain(REAL_TOKEN);
+    });
+
     it('should report a polling failure without crashing', async () => {
       env.BOT_UPDATES_MODE = 'polling';
       vi.mocked(telegramConnectionRepository.findStartable).mockResolvedValue([
@@ -438,6 +546,7 @@ describe('bot-registry', () => {
         url: `https://support.example.com/telegram/webhook/${FIRST_ID}`,
         has_custom_certificate: false,
         pending_update_count: 0,
+        max_connections: 1,
       });
 
       await ensureWebhook(1);
@@ -446,21 +555,24 @@ describe('bot-registry', () => {
     });
 
     it.each([
-      ['another address', 'https://old.example.com/telegram/webhook/x', undefined],
-      ['another subscription', undefined, ['message']],
-    ])('should set the webhook that has %s', async (_name, url, allowedUpdates) => {
+      ['another address', 'https://old.example.com/telegram/webhook/x', undefined, 1],
+      ['another subscription', undefined, ['message'], 1],
+      ['parallel delivery', undefined, undefined, 40],
+      ['no connection limit reported', undefined, undefined, undefined],
+    ])('should set the webhook that has %s', async (_name, url, allowedUpdates, maxConnections) => {
       vi.mocked(Api.prototype.getWebhookInfo).mockResolvedValue({
         url: url ?? `https://support.example.com/telegram/webhook/${FIRST_ID}`,
         has_custom_certificate: false,
         pending_update_count: 0,
         ...(allowedUpdates ? { allowed_updates: allowedUpdates } : {}),
+        ...(maxConnections === undefined ? {} : { max_connections: maxConnections }),
       });
 
       await ensureWebhook(1);
 
       expect(Api.prototype.setWebhook).toHaveBeenCalledWith(
         `https://support.example.com/telegram/webhook/${FIRST_ID}`,
-        { secret_token: 'secret-1', allowed_updates: DEFAULT_UPDATES },
+        { secret_token: 'secret-1', allowed_updates: DEFAULT_UPDATES, max_connections: 1 },
         expect.any(AbortSignal)
       );
     });
@@ -500,7 +612,7 @@ describe('bot-registry', () => {
     });
 
     it('should hand an update to the bot of its connection', async () => {
-      expect(enqueueUpdate(SECOND_ID, privateMessage(201))).toBe(true);
+      expect(enqueueUpdate(SECOND_ID, privateMessage(201))).toBe('queued');
 
       await vi.waitFor(() => {
         expect(handled).toEqual([201]);
@@ -509,13 +621,38 @@ describe('bot-registry', () => {
     });
 
     it('should refuse an update of a connection that is not running', () => {
-      expect(enqueueUpdate('33333333-3333-4333-8333-333333333333', privateMessage(1))).toBe(false);
+      expect(enqueueUpdate('33333333-3333-4333-8333-333333333333', privateMessage(1))).toBe(
+        'stopped'
+      );
     });
 
     it('should refuse updates when the app polls', () => {
       env.BOT_UPDATES_MODE = 'polling';
 
-      expect(enqueueUpdate(FIRST_ID, privateMessage(1))).toBe(false);
+      expect(enqueueUpdate(FIRST_ID, privateMessage(1))).toBe('stopped');
+    });
+
+    it('should refuse an update over the queue limit of its bot and warn', async () => {
+      const held = deferred();
+      handleUpdate.mockImplementation(() => held.promise);
+
+      const outcomes = Array.from({ length: 1000 }, (_item, index) =>
+        enqueueUpdate(FIRST_ID, privateMessage(index + 1))
+      );
+      const overflow = enqueueUpdate(FIRST_ID, privateMessage(5000));
+
+      expect(new Set(outcomes)).toEqual(new Set(['queued']));
+      expect(overflow).toBe('full');
+      expect(logger.warn).toHaveBeenCalledWith(
+        { projectId: 1, connectionId: FIRST_ID, pending: 1000 },
+        'Webhook queue is full, update refused'
+      );
+      expect(enqueueUpdate(SECOND_ID, privateMessage(6000))).toBe('queued');
+      held.resolve();
+      await vi.waitFor(() => {
+        expect(handleUpdate).toHaveBeenCalledTimes(1001);
+      });
+      expect(enqueueUpdate(FIRST_ID, privateMessage(7000))).toBe('queued');
     });
 
     it('should handle updates of one bot one at a time, in order of arrival', async () => {
@@ -588,6 +725,49 @@ describe('bot-registry', () => {
           { projectId: 1, connectionId: FIRST_ID, updateId: 101, error: failure },
           'Could not handle webhook update'
         );
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+    });
+  });
+
+  describe('enqueueUpdate when reporting fails', () => {
+    it('should keep the queue going when reporting the failure fails too', async () => {
+      const handled: number[] = [];
+      const failure = new Error('handler failed');
+      const loggerFailure = new Error('log stream closed');
+      vi.mocked(registerHandlers).mockImplementation((instance) => {
+        instance.use((ctx) => {
+          if (ctx.update.update_id === 101) {
+            throw failure;
+          }
+          handled.push(ctx.update.update_id);
+        });
+        instance.catch((error) => {
+          throw error;
+        });
+      });
+      vi.mocked(logger.error).mockImplementationOnce(() => {
+        throw loggerFailure;
+      });
+      await startBots();
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        enqueueUpdate(FIRST_ID, privateMessage(101));
+        enqueueUpdate(FIRST_ID, privateMessage(102));
+
+        await vi.waitFor(() => {
+          expect(handled).toEqual([102]);
+        });
+        await settle();
+        expect(captureError).toHaveBeenCalledWith(loggerFailure, {
+          action: 'webhookQueue',
+          projectId: 1,
+          connectionId: FIRST_ID,
+          updateId: 101,
+        });
         expect(unhandled).not.toHaveBeenCalled();
       } finally {
         process.off('unhandledRejection', unhandled);

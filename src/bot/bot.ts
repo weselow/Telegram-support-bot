@@ -54,25 +54,27 @@ function registerSupportGroupHandlers(instance: Bot): void {
   instance.on('edit:caption').filter((ctx) => isSupportGroup(ctx.chat), supportEditHandler);
 }
 
-function registerErrorHandler(instance: Bot): void {
+/** Чей это бот — в каждой записи об ошибке: при многих ботах иначе не понять */
+export interface BotOwner {
+  projectId: number;
+  connectionId: string;
+}
+
+function registerErrorHandler(instance: Bot, owner: BotOwner): void {
   instance.catch((err) => {
-    const ctx = err.ctx;
-    logger.error({ updateId: ctx.update.update_id }, 'Error while handling update');
+    const context = { ...owner, updateId: err.ctx.update.update_id };
+    logger.error(context, 'Error while handling update');
 
     const e = err.error;
     if (e instanceof GrammyError) {
-      captureError(e, {
-        updateId: ctx.update.update_id,
-        description: e.description,
-        action: 'grammyError',
-      });
-      logger.error({ description: e.description }, 'Error in request');
+      captureError(e, { ...context, description: e.description, action: 'grammyError' });
+      logger.error({ ...context, description: e.description }, 'Error in request');
     } else if (e instanceof HttpError) {
-      captureError(e, { updateId: ctx.update.update_id, action: 'httpError' });
-      logger.error({ error: e.message }, 'Could not contact Telegram');
+      captureError(e, { ...context, action: 'httpError' });
+      logger.error({ ...context, error: e.message }, 'Could not contact Telegram');
     } else {
-      captureError(e, { updateId: ctx.update.update_id, action: 'unknownError' });
-      logger.error({ error: e }, 'Unknown error');
+      captureError(e, { ...context, action: 'unknownError' });
+      logger.error({ ...context, error: e }, 'Unknown error');
     }
   });
 }
@@ -83,9 +85,9 @@ function registerErrorHandler(instance: Bot): void {
  * внутри группы порядок прежний; между собой они не пересекаются — фильтры по
  * типу чата взаимоисключающие.
  */
-export function registerHandlers(instance: Bot): void {
+export function registerHandlers(instance: Bot, owner: BotOwner): void {
   instance.command('start', startHandler);
   registerSupportGroupHandlers(instance);
   registerPrivateHandlers(instance);
-  registerErrorHandler(instance);
+  registerErrorHandler(instance, owner);
 }

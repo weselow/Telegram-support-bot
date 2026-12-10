@@ -1,9 +1,35 @@
 import * as Sentry from '@sentry/node';
 import { env } from './env.js';
+import { redactSecrets } from '../utils/redact.js';
 
 const packageVersion = '0.1.0';
 
 let sentryInitialized = false;
+
+/**
+ * Части события, где бывает текст ошибок и адреса запросов: в них вычищаются
+ * токены ботов (ошибки сети grammy и хлебные крошки исходящих запросов несут
+ * адрес Bot API с токеном). Служебные части события SDK не трогаем.
+ */
+const EVENT_PARTS_WITH_TEXT = [
+  'message',
+  'logentry',
+  'exception',
+  'breadcrumbs',
+  'extra',
+  'contexts',
+  'request',
+  'tags',
+] as const;
+
+function redactEvent<T extends Sentry.Event>(event: T): T {
+  for (const part of EVENT_PARTS_WITH_TEXT) {
+    if (event[part] !== undefined) {
+      Object.assign(event, { [part]: redactSecrets(event[part]) });
+    }
+  }
+  return event;
+}
 
 if (env.SENTRY_DSN) {
   try {
@@ -17,7 +43,10 @@ if (env.SENTRY_DSN) {
           delete event.extra.phone;
           delete event.extra.tgPhone;
         }
-        return event;
+        return redactEvent(event);
+      },
+      beforeBreadcrumb(breadcrumb) {
+        return redactSecrets(breadcrumb);
       },
     });
     sentryInitialized = true;
@@ -26,10 +55,7 @@ if (env.SENTRY_DSN) {
   }
 }
 
-export function captureError(
-  error: unknown,
-  context?: Record<string, unknown>
-): void {
+export function captureError(error: unknown, context?: Record<string, unknown>): void {
   if (!sentryInitialized) {
     return;
   }

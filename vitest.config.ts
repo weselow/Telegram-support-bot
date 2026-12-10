@@ -20,15 +20,12 @@ export default defineConfig({
         'src/generated/**',
         'src/index.ts',
         'src/db/**',
-        'src/bot/bot.ts',
-        'src/utils/logger.ts',
         'src/bot/handlers/resolve.ts',
         'src/bot/handlers/phone.ts',
         'src/bot/handlers/private-callback.ts',
         'src/bot/handlers/history.ts',
         'src/constants/**',
         'src/config/env.ts',
-        'src/config/sentry.ts',
         'src/config/redis.ts',
         'src/config/redis-client.ts',
         'src/http/server.ts',
@@ -41,7 +38,8 @@ export default defineConfig({
         'src/http/ws/types.ts',
         'src/jobs/index.ts',
         'src/jobs/workers.ts',
-        // sla.worker.ts и autoclose.worker.ts из списка убраны — у них появились юнит-тесты
+        // sla.worker.ts и autoclose.worker.ts из списка убраны — у них появились юнит-тесты;
+        // bot.ts, logger.ts и sentry.ts — тоже (9u9.5.1)
       ],
       thresholds: {
         statements: 60,

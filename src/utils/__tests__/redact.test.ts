@@ -1,0 +1,103 @@
+import { describe, it, expect } from 'vitest';
+import { inspect } from 'node:util';
+import { HttpError } from 'grammy';
+import { redactBotTokens, redactSecrets, serializeError } from '../redact.js';
+
+const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
+
+function fetchFailure(): Error {
+  return Object.assign(new Error('placeholder'), {
+    message: `request to https://api.telegram.org/bot${TOKEN}/getMe failed, reason: connect ECONNREFUSED`,
+    type: 'system',
+    code: 'ECONNREFUSED',
+  });
+}
+
+describe('redact', () => {
+  describe('redactBotTokens', () => {
+    it('should hide the token in a Bot API address and keep the rest', () => {
+      const text = `request to https://api.telegram.org/bot${TOKEN}/getMe failed`;
+
+      expect(redactBotTokens(text)).toBe(
+        'request to https://api.telegram.org/bot[redacted]/getMe failed'
+      );
+    });
+
+    it('should hide a short token in a Bot API address', () => {
+      expect(redactBotTokens('http://127.0.0.1:9/bot123:abc/getWebhookInfo')).toBe(
+        'http://127.0.0.1:9/bot[redacted]/getWebhookInfo'
+      );
+    });
+
+    it('should hide a bare token', () => {
+      expect(redactBotTokens(`token is ${TOKEN}.`)).toBe('token is [redacted].');
+    });
+
+    it('should leave ordinary text alone', () => {
+      const text = 'at 12:30 the bot answered https://example.com/bots/help 1:2';
+
+      expect(redactBotTokens(text)).toBe(text);
+    });
+  });
+
+  describe('serializeError', () => {
+    it('should keep the error readable without the token anywhere inside', () => {
+      const error = new HttpError("Network request for 'getMe' failed!", fetchFailure());
+
+      const serialized = serializeError(error) as Record<string, unknown>;
+
+      expect(serialized).toMatchObject({
+        type: 'HttpError',
+        message: "Network request for 'getMe' failed!",
+        error: { code: 'ECONNREFUSED', type: 'system' },
+      });
+      expect(typeof serialized.stack).toBe('string');
+      expect(inspect(serialized, { depth: 20 })).not.toContain(TOKEN);
+      expect(JSON.stringify(serialized)).toContain('bot[redacted]/getMe');
+    });
+
+    it('should clean the cause, the stack and fields named token', () => {
+      const cause = new Error(`call with ${TOKEN} failed`);
+      const error = new Error('outer', { cause });
+      Object.assign(error, { api: { token: 'short-but-secret' } });
+
+      const text = JSON.stringify(serializeError(error));
+
+      expect(text).not.toContain(TOKEN);
+      expect(text).not.toContain('short-but-secret');
+      expect(text).toContain('call with [redacted] failed');
+    });
+
+    it('should survive a cycle', () => {
+      const error = new Error('loop') as Error & { self?: unknown };
+      error.self = error;
+
+      expect(() => JSON.stringify(serializeError(error))).not.toThrow();
+    });
+
+    it('should clean a string and pass a number through', () => {
+      expect(serializeError(`bad ${TOKEN}`)).toBe('bad [redacted]');
+      expect(serializeError(42)).toBe(42);
+    });
+  });
+
+  describe('redactSecrets', () => {
+    it('should clean every string of a nested object and keep its shape', () => {
+      const event = {
+        message: `failed for ${TOKEN}`,
+        exception: { values: [{ type: 'HttpError', value: `https://x/bot${TOKEN}/getMe` }] },
+        breadcrumbs: [{ data: { url: `https://api.telegram.org/bot${TOKEN}/sendMessage` } }],
+        timestamp: 1765350000,
+      };
+
+      const cleaned = redactSecrets(event);
+
+      expect(JSON.stringify(cleaned)).not.toContain(TOKEN);
+      expect(cleaned.timestamp).toBe(1765350000);
+      expect(cleaned.exception.values[0]?.type).toBe('HttpError');
+      expect(cleaned.breadcrumbs[0]?.data.url).toBe(
+        'https://api.telegram.org/bot[redacted]/sendMessage'
+      );
+    });
+  });
+});

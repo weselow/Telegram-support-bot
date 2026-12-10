@@ -210,6 +210,8 @@ describe('telegram-webhook', () => {
         await new Promise((done) => setImmediate(done));
         expect(captureError).toHaveBeenCalledTimes(1);
         expect(captureError).toHaveBeenCalledWith(failure, {
+          projectId: 1,
+          connectionId: FIRST_ID,
           updateId: 108,
           action: 'unknownError',
         });
@@ -218,6 +220,33 @@ describe('telegram-webhook', () => {
       } finally {
         process.off('unhandledRejection', unhandled);
       }
+    });
+
+    it('should answer 503 when the queue of the bot is full', async () => {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((done) => {
+        release = done;
+      });
+      vi.mocked(privateMessageHandler).mockImplementation(() => held);
+
+      const responses = await Promise.all(
+        Array.from({ length: 1001 }, (_item, index) =>
+          post(FIRST_ID, FIRST_SECRET, privateMessage(1000 + index, 'много'))
+        )
+      );
+
+      const codes = responses.map((response) => response.statusCode);
+      expect(codes.filter((code) => code === 200)).toHaveLength(1000);
+      expect(codes.filter((code) => code === 503)).toHaveLength(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        { projectId: 1, connectionId: FIRST_ID, pending: 1000 },
+        'Webhook queue is full, update refused'
+      );
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Webhook update arrived while bots are stopping'
+      );
+      release();
     });
 
     it('should check the secret before reading the body', async () => {
