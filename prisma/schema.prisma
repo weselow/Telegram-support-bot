@@ -177,6 +177,8 @@ model TelegramConnection {
   // Отображаемое имя бота — показывается и тогда, когда Telegram уже не отвечает
   botName               String?                  @map("bot_name")
   // Токен бота только в зашифрованном виде
+  // Шифр привязан к project_id (AAD telegram_connection:<projectId>, src/utils/token-crypto.ts):
+  // смена project_id в обход кода делает токен нерасшифровываемым — перешифровать через getBotToken.
   botTokenEncrypted     String                   @map("bot_token_encrypted")
   webhookSecret         String                   @map("webhook_secret")
   // Группа поддержки. NULL — группа ещё не привязана (или проект без группы)
