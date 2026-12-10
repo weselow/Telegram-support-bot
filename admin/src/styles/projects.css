@@ -1,0 +1,15 @@
+/* Экран «Проекты»: сетка карточек (макет docs/saas-platform/mockups/projects.html) */
+
+.projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.project-card { position: relative; display: grid; gap: 10px; align-content: start; }
+.project-card:hover, .project-card:focus-within { border-color: var(--color-info-border); }
+.project-card.broken { border-color: var(--color-bad-border); }
+.project-card h2 { overflow-wrap: anywhere; }
+.project-card h2 a { color: inherit; }
+/* Вся карточка ведёт на сводку проекта: ссылка в заголовке растянута на карточку */
+.project-card h2 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.project-card h2 a:hover { text-decoration: none; }
+.project-card h2 a:focus-visible { outline: none; }
+.project-card:has(h2 a:focus-visible) { outline: 2px solid var(--color-azure-focus); outline-offset: 2px; }
+/* Кнопка «Продолжить» поверх растянутой ссылки */
+.project-card .btn { position: relative; z-index: 1; justify-self: start; }

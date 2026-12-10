@@ -58,7 +58,8 @@ export interface VisitorChannel {
   /** Исправить ранее доставленный ответ; record — его запись истории */
   editReply?(visitor: User, reply: SupportReply, record: MessageMap): Promise<void>;
   notifyStatusChanged?(visitor: User, status: TicketStatus): Promise<void>;
-  notifyAutoclosed?(visitor: User): Promise<void>;
+  /** Обращение закрыто автоматически; days — срок из задачи автозакрытия, как в теме */
+  notifyAutoclosed?(visitor: User, days: number): Promise<void>;
   /** К обращению привязан аккаунт Telegram; accountName — @username или имя */
   notifyChannelLinked?(visitor: User, accountName: string): Promise<void>;
 }

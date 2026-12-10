@@ -35,6 +35,22 @@ async function updateWithContact(id: string, data: Prisma.UserUpdateInput): Prom
 }
 
 export const userRepository = {
+  /**
+   * Открытые обращения (не CLOSED) по проектам — одним запросом с группировкой.
+   * Проекта без открытых обращений в ответе нет.
+   */
+  async countOpenByProject(projectIds: number[]): Promise<Map<number, number>> {
+    if (projectIds.length === 0) {
+      return new Map();
+    }
+    const rows = await prisma.user.groupBy({
+      by: ['projectId'],
+      where: { projectId: { in: projectIds }, status: { not: 'CLOSED' } },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((row) => [row.projectId, row._count._all]));
+  },
+
   async findByTgUserId(projectId: number, tgUserId: bigint): Promise<User | null> {
     return prisma.user.findUnique({
       where: { projectId_tgUserId: { projectId, tgUserId } },

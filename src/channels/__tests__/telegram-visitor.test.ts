@@ -3,18 +3,12 @@ import { GrammyError } from 'grammy';
 import type { Message } from 'grammy/types';
 import type { MessageMap, MediaType, User } from '../../generated/prisma/client.js';
 import { formatMessage, messages } from '../../config/messages.js';
-import { defaultSettings } from '../../config/settings.js';
 import type { SupportReply } from '../types.js';
 import { telegramVisitor } from '../telegram-visitor.js';
 
 // Бот проекта посетителя берётся из реестра; у каждого проекта свой
 vi.mock('../../bot/bot-registry.js', () => ({
   getProjectBot: vi.fn(),
-}));
-
-// Число дней берётся из настроек проекта посетителя; сборка настроек — настоящая, заглушена база
-vi.mock('../../db/repositories/project.repository.js', () => ({
-  projectRepository: { findById: vi.fn() },
 }));
 
 vi.mock('../../utils/logger.js', () => ({
@@ -253,16 +247,11 @@ function createApi(): TelegramApi {
 describe('telegram-visitor', () => {
   let api: TelegramApi;
   let getProjectBot: Mock;
-  let findProject: Mock;
   let warn: Mock;
   let error: Mock;
 
   beforeEach(async () => {
     vi.clearAllMocks();
-
-    findProject = (await import('../../db/repositories/project.repository.js')).projectRepository
-      .findById as Mock;
-    findProject.mockResolvedValue({ id: 1, autocloseDays: null, timezone: null });
 
     api = createApi();
     getProjectBot = (await import('../../bot/bot-registry.js')).getProjectBot as Mock;
@@ -837,27 +826,14 @@ describe('telegram-visitor', () => {
   });
 
   describe('notifyAutoclosed', () => {
-    it('should send the client the autoclose text with the default number of days', async () => {
+    it('should send the client the autoclose text with the given number of days', async () => {
       api.sendMessage.mockResolvedValue({ message_id: 20 });
 
-      await telegramVisitor.notifyAutoclosed?.(VISITOR);
+      await telegramVisitor.notifyAutoclosed?.({ ...VISITOR, projectId: 2 }, 5);
 
-      const clientMessage = formatMessage(messages.autoclose.client, {
-        days: defaultSettings.autoclose.days,
-      });
-      expect(api.sendMessage).toHaveBeenCalledWith(123456, clientMessage);
-    });
-
-    it('should name the number of days of the project of the visitor', async () => {
-      api.sendMessage.mockResolvedValue({ message_id: 20 });
-      findProject.mockResolvedValue({ id: 2, autocloseDays: 14, timezone: null });
-
-      await telegramVisitor.notifyAutoclosed?.({ ...VISITOR, projectId: 2 });
-
-      expect(findProject).toHaveBeenCalledWith(2);
       expect(api.sendMessage).toHaveBeenCalledWith(
         123456,
-        formatMessage(messages.autoclose.client, { days: 14 })
+        formatMessage(messages.autoclose.client, { days: 5 })
       );
     });
 
@@ -865,19 +841,21 @@ describe('telegram-visitor', () => {
       const blocked = new Error('Forbidden: bot was blocked by the user');
       api.sendMessage.mockRejectedValue(blocked);
 
-      await expect(telegramVisitor.notifyAutoclosed?.(VISITOR)).rejects.toThrow(blocked);
+      await expect(telegramVisitor.notifyAutoclosed?.(VISITOR, 7)).rejects.toThrow(blocked);
     });
 
     it('should refuse a visitor without a Telegram account', async () => {
       const visitor = { ...VISITOR, tgUserId: null };
 
-      await expect(telegramVisitor.notifyAutoclosed?.(visitor)).rejects.toThrow('Telegram account');
+      await expect(telegramVisitor.notifyAutoclosed?.(visitor, 7)).rejects.toThrow(
+        'Telegram account'
+      );
     });
 
     it('should only warn when the project bot is not running', async () => {
       getProjectBot.mockReturnValue(null);
 
-      await expect(telegramVisitor.notifyAutoclosed?.(VISITOR)).resolves.toBeUndefined();
+      await expect(telegramVisitor.notifyAutoclosed?.(VISITOR, 7)).resolves.toBeUndefined();
 
       expect(api.sendMessage).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(
