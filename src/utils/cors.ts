@@ -5,8 +5,8 @@
  * against the base domain and its subdomains.
  */
 
-import { domainToASCII } from 'url';
 import { env } from '../config/env.js';
+import { normalizeDomain, toAsciiHost } from './domain.js';
 import { logger } from './logger.js';
 
 /** Entries like 192.168.1.10 have no parent domain to talk about */
@@ -47,21 +47,6 @@ function isHttpOrigin(origin: string | undefined): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * Host in the form a browser sends it: ascii and lower case
- *
- * A browser never sends a domain in cyrillic — сервер-для-1с.рф arrives in the
- * Origin header as xn----1-eddldb4czbcgk3p.xn--p1ai. Settings are compared with
- * that header as plain strings, so a domain written in cyrillic would never
- * match anything. Both ways of writing it are brought to the same form here.
- *
- * Anything that is not a domain at all (an IP address, a broken entry) is kept
- * as written: it either matches a host as is or does not match at all.
- */
-function toAsciiHost(host: string): string {
-  return domainToASCII(host) || host.toLowerCase();
 }
 
 /**
@@ -135,25 +120,6 @@ export function getConfiguredBaseDomain(): string {
     return '';
   }
   return toAsciiHost(getBaseDomain(env.SUPPORT_DOMAIN));
-}
-
-/**
- * Normalize an ALLOWED_ORIGINS entry to a bare hostname
- *
- * @example
- * normalizeDomain(' https://example.com/ ') → 'example.com'
- * normalizeDomain('clientsite.test') → 'clientsite.test'
- * normalizeDomain('сервер-для-1с.рф') → 'xn----1-eddldb4czbcgk3p.xn--p1ai'
- */
-function normalizeDomain(entry: string): string {
-  const trimmed = entry.trim();
-  if (!trimmed) {
-    return '';
-  }
-
-  const withoutScheme = trimmed.replace(/^[a-z]+:\/\//i, '');
-  const host = withoutScheme.split('/')[0] ?? '';
-  return toAsciiHost(host.split(':')[0] ?? '');
 }
 
 /**

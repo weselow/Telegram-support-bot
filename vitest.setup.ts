@@ -25,3 +25,8 @@ process.env.SUPPORT_GROUP_ID ??= '-1001234567890';
 // ходят, а если случайно пойдут — упрутся в ошибку подключения, а не в живые
 // данные разработчика.
 process.env.DATABASE_URL ??= 'postgresql://unit-test:unit-test@localhost:5432/unit_test_stub';
+// Ключ только для тестов: 32 байта в base64, к боевым данным отношения не имеет
+process.env.TOKEN_ENCRYPTION_KEY ??= 'dW5pdC10ZXN0LWtleS11bml0LXRlc3Qta2V5LTMyYnk=';
+process.env.SERVICE_BOT_TOKEN ??= '987654321:unit-test-service-token';
+process.env.SERVICE_BOT_USERNAME ??= 'unit_test_service_bot';
+process.env.SERVICE_OWNER_TG_IDS ??= '111111111';

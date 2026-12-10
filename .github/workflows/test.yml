@@ -24,6 +24,11 @@ jobs:
       SUPPORT_GROUP_ID: "-1001234567890"
       DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/test"
       REDIS_URL: "redis://localhost:6379"
+      # Ключ только для тестов: 32 байта в base64
+      TOKEN_ENCRYPTION_KEY: "Y2ktdGVzdC1rZXktY2ktdGVzdC1rZXktMzItYnl0ZXM="
+      SERVICE_BOT_TOKEN: "9876543210:ABCdefGHIjklMNOpqrsTUVwxyz"
+      SERVICE_BOT_USERNAME: "test_service_bot"
+      SERVICE_OWNER_TG_IDS: "111111111"
 
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +64,11 @@ jobs:
       SUPPORT_GROUP_ID: "-1001234567890"
       DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/test"
       REDIS_URL: "redis://localhost:6379"
+      # Ключ только для тестов: 32 байта в base64
+      TOKEN_ENCRYPTION_KEY: "Y2ktdGVzdC1rZXktY2ktdGVzdC1rZXktMzItYnl0ZXM="
+      SERVICE_BOT_TOKEN: "9876543210:ABCdefGHIjklMNOpqrsTUVwxyz"
+      SERVICE_BOT_USERNAME: "test_service_bot"
+      SERVICE_OWNER_TG_IDS: "111111111"
 
     steps:
       - uses: actions/checkout@v4
