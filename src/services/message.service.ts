@@ -1,17 +1,14 @@
-import { InlineKeyboard } from 'grammy';
 import type { Api } from 'grammy';
 import type { Message } from 'grammy/types';
 import type { MessageMap } from '../generated/prisma/client.js';
+import { deliverTelegramReply, editTelegramReply } from '../channels/telegram-visitor.js';
+import type { SupportReply } from '../channels/types.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import { logger } from '../utils/logger.js';
 import { extractStoredContent } from '../utils/media.js';
 
 interface TopicSendOptions {
   message_thread_id: number;
-  caption?: string;
-}
-
-interface DmSendOptions {
   caption?: string;
 }
 
@@ -22,27 +19,8 @@ type TopicMessageSender = (
   topicId: number
 ) => Promise<Message | null>;
 
-type DmMessageSender = (
-  api: Api,
-  message: Message,
-  chatId: number,
-  userId: string
-) => Promise<Message | null>;
-
-function buildResolveKeyboard(userId: string): InlineKeyboard {
-  return new InlineKeyboard().text('✅ Спасибо, вопрос решён', `resolve:${userId}`);
-}
-
 function buildTopicOptions(topicId: number, caption?: string): TopicSendOptions {
   const options: TopicSendOptions = { message_thread_id: topicId };
-  if (caption) {
-    options.caption = caption;
-  }
-  return options;
-}
-
-function buildDmOptions(caption?: string): DmSendOptions {
-  const options: DmSendOptions = {};
   if (caption) {
     options.caption = caption;
   }
@@ -128,95 +106,6 @@ const topicSenders: TopicMessageSender[] = [
   sendLocationToTopic,
 ];
 
-// DM senders (support → user)
-const sendTextToDm: DmMessageSender = async (api, msg, chatId, userId) => {
-  if (!msg.text) return null;
-  return api.sendMessage(chatId, msg.text, {
-    reply_markup: buildResolveKeyboard(userId),
-  });
-};
-
-const sendPhotoToDm: DmMessageSender = async (api, msg, chatId, userId) => {
-  if (!msg.photo || msg.photo.length === 0) return null;
-  const photo = msg.photo[msg.photo.length - 1];
-  if (!photo) return null;
-  return api.sendPhoto(chatId, photo.file_id, {
-    ...buildDmOptions(msg.caption),
-    reply_markup: buildResolveKeyboard(userId),
-  });
-};
-
-const sendVideoToDm: DmMessageSender = async (api, msg, chatId, userId) => {
-  if (!msg.video) return null;
-  return api.sendVideo(chatId, msg.video.file_id, {
-    ...buildDmOptions(msg.caption),
-    reply_markup: buildResolveKeyboard(userId),
-  });
-};
-
-const sendDocumentToDm: DmMessageSender = async (api, msg, chatId, userId) => {
-  if (!msg.document) return null;
-  return api.sendDocument(chatId, msg.document.file_id, {
-    ...buildDmOptions(msg.caption),
-    reply_markup: buildResolveKeyboard(userId),
-  });
-};
-
-const sendVoiceToDm: DmMessageSender = async (api, msg, chatId, _userId) => {
-  if (!msg.voice) return null;
-  return api.sendVoice(chatId, msg.voice.file_id);
-};
-
-const sendAudioToDm: DmMessageSender = async (api, msg, chatId, userId) => {
-  if (!msg.audio) return null;
-  return api.sendAudio(chatId, msg.audio.file_id, {
-    ...buildDmOptions(msg.caption),
-    reply_markup: buildResolveKeyboard(userId),
-  });
-};
-
-const sendVideoNoteToDm: DmMessageSender = async (api, msg, chatId, _userId) => {
-  if (!msg.video_note) return null;
-  return api.sendVideoNote(chatId, msg.video_note.file_id);
-};
-
-const sendStickerToDm: DmMessageSender = async (api, msg, chatId, _userId) => {
-  if (!msg.sticker) return null;
-  return api.sendSticker(chatId, msg.sticker.file_id);
-};
-
-const sendAnimationToDm: DmMessageSender = async (api, msg, chatId, userId) => {
-  if (!msg.animation) return null;
-  return api.sendAnimation(chatId, msg.animation.file_id, {
-    ...buildDmOptions(msg.caption),
-    reply_markup: buildResolveKeyboard(userId),
-  });
-};
-
-const sendContactToDm: DmMessageSender = async (api, msg, chatId, _userId) => {
-  if (!msg.contact) return null;
-  return api.sendContact(chatId, msg.contact.phone_number, msg.contact.first_name);
-};
-
-const sendLocationToDm: DmMessageSender = async (api, msg, chatId, _userId) => {
-  if (!msg.location) return null;
-  return api.sendLocation(chatId, msg.location.latitude, msg.location.longitude);
-};
-
-const dmSenders: DmMessageSender[] = [
-  sendTextToDm,
-  sendPhotoToDm,
-  sendVideoToDm,
-  sendDocumentToDm,
-  sendVoiceToDm,
-  sendAudioToDm,
-  sendVideoNoteToDm,
-  sendStickerToDm,
-  sendAnimationToDm,
-  sendContactToDm,
-  sendLocationToDm,
-];
-
 export async function mirrorUserMessage(
   api: Api,
   message: Message,
@@ -260,32 +149,41 @@ export async function mirrorUserMessage(
 }
 
 /**
+ * Сообщение темы как ответ каналу посетителя: текст, который увидит посетитель,
+ * без заглушек вроде «[Изображение]».
+ */
+function buildSupportReply(message: Message): SupportReply {
+  return {
+    ...extractStoredContent(message),
+    text: message.text ?? message.caption ?? '',
+    topicMessage: message,
+  };
+}
+
+/**
  * Переслать ответ поддержки в личные сообщения и записать его в историю.
  * Возвращает созданную запись — она же используется как единственная
  * запись сообщения для пользователя со связанными каналами.
+ *
+ * Временная обёртка над каналом лички: отправляет он. Параметр api не нужен —
+ * обработчики передают ctx.api, а каналу бота передавать нельзя, он берёт его сам.
  */
 export async function mirrorSupportMessage(
-  api: Api,
+  _api: Api,
   message: Message,
   userId: string,
   userTgId: bigint
 ): Promise<MessageMap | null> {
-  let sentMessage: Message | null = null;
-
-  for (const sender of dmSenders) {
-    sentMessage = await sender(api, message, Number(userTgId), userId);
-    if (sentMessage) break;
-  }
-
-  if (!sentMessage) {
-    logger.warn({ messageId: message.message_id }, 'Unsupported message type, not mirrored to user');
+  const visitor = { id: userId, tgUserId: userTgId };
+  const result = await deliverTelegramReply(visitor, buildSupportReply(message));
+  if (!result.delivered) {
     return null;
   }
 
   const content = extractStoredContent(message);
   return messageRepository.create({
     userId,
-    dmMessageId: sentMessage.message_id,
+    dmMessageId: result.messageId,
     topicMessageId: message.message_id,
     direction: 'SUPPORT_TO_USER',
     channel: 'TELEGRAM',
@@ -331,8 +229,12 @@ export async function editMirroredUserMessage(
   }
 }
 
+/**
+ * Временная обёртка над каналом лички: находит запись истории и просит канал
+ * исправить сообщение. Параметр api не нужен — как в mirrorSupportMessage.
+ */
 export async function editMirroredSupportMessage(
-  api: Api,
+  _api: Api,
   editedMessage: Message,
   userId: string,
   userTgId: bigint
@@ -343,27 +245,6 @@ export async function editMirroredSupportMessage(
     return false;
   }
 
-  try {
-    const chatId = Number(userTgId);
-
-    if (editedMessage.text) {
-      await api.editMessageText(chatId, mapping.dmMessageId, editedMessage.text);
-    } else if (editedMessage.caption !== undefined) {
-      await api.editMessageCaption(chatId, mapping.dmMessageId, {
-        caption: editedMessage.caption,
-      });
-    } else {
-      logger.debug({ messageId: editedMessage.message_id }, 'Edited support message has no editable content');
-      return false;
-    }
-
-    logger.info(
-      { topicMessageId: editedMessage.message_id, dmMessageId: mapping.dmMessageId },
-      'Support message edit mirrored to DM'
-    );
-    return true;
-  } catch (error) {
-    logger.error({ error, messageId: editedMessage.message_id }, 'Failed to edit mirrored message in DM');
-    return false;
-  }
+  const visitor = { id: userId, tgUserId: userTgId };
+  return editTelegramReply(visitor, buildSupportReply(editedMessage), mapping);
 }
