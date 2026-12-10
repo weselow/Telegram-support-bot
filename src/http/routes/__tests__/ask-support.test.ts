@@ -12,6 +12,7 @@ vi.mock('../../../config/redis-client.js', () => ({
 vi.mock('../../../utils/logger.js', () => ({
   logger: {
     info: vi.fn(),
+    debug: vi.fn(),
     error: vi.fn(),
     warn: vi.fn(),
   },
@@ -19,8 +20,31 @@ vi.mock('../../../utils/logger.js', () => ({
 
 vi.mock('../../../config/env.js', () => ({
   env: {
-    BOT_USERNAME: 'test_bot',
+    BOT_USERNAME: 'env_bot',
   },
+}));
+
+vi.mock('../../../bot/bot-registry.js', () => ({
+  getProjectBot: vi.fn(),
+}));
+
+vi.mock('../../../config/sentry.js', () => ({
+  captureError: vi.fn(),
+}));
+
+vi.mock('../../../db/repositories/project.repository.js', () => ({
+  projectRepository: {
+    findById: vi.fn().mockResolvedValue({ id: 1, allowAnyOrigin: false }),
+    findByPublicKey: vi.fn().mockResolvedValue(null),
+  },
+}));
+
+vi.mock('../../../db/repositories/project-domain.repository.js', () => ({
+  projectDomainRepository: { findByProjectId: vi.fn().mockResolvedValue([]) },
+}));
+
+vi.mock('../../../db/repositories/user.repository.js', () => ({
+  userRepository: { findByWebSessionId: vi.fn().mockResolvedValue(null) },
 }));
 
 vi.mock('../../middleware/bot-filter.js', () => ({
@@ -41,10 +65,26 @@ import { logger } from '../../../utils/logger.js';
 import { checkIpRateLimit } from '../../../services/rate-limit.service.js';
 import { getLocationByIp } from '../../../services/geoip.service.js';
 import { botFilterHook } from '../../middleware/bot-filter.js';
+import { getProjectBot } from '../../../bot/bot-registry.js';
+import { projectRepository } from '../../../db/repositories/project.repository.js';
+import { clearWidgetProjectCache } from '../../utils/widget-project.js';
+
+const KEY_OF_PROJECT_2 = 'pk_' + '2'.repeat(32);
+
+/** Реестр ботов: проект 1 — test_bot, проект 2 — shop_bot, остальные не запущены */
+function botsRunning(): void {
+  vi.mocked(getProjectBot).mockImplementation(((projectId: number) => {
+    const usernames: Record<number, string> = { 1: 'test_bot', 2: 'shop_bot' };
+    const username = usernames[projectId];
+    return username ? { botInfo: { username } } : null;
+  }) as never);
+}
 
 describe('ask-support', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearWidgetProjectCache();
+    botsRunning();
   });
 
   describe('getRedirectData', () => {
@@ -175,6 +215,78 @@ describe('ask-support', () => {
         expect.objectContaining({ shortId: expect.any(String) }),
         'Created redirect entry',
       );
+    });
+
+    it('should lead to the bot of the project of the key', async () => {
+      const mockRedis = { getdel: vi.fn(), setex: vi.fn().mockResolvedValue('OK') };
+      vi.mocked(getRedisClient).mockReturnValue(mockRedis as never);
+      vi.mocked(checkIpRateLimit).mockResolvedValue({ allowed: true, remaining: 9, resetInSeconds: 60 });
+      vi.mocked(projectRepository.findByPublicKey).mockResolvedValueOnce({
+        id: 2,
+        allowAnyOrigin: false,
+      } as never);
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: `/ask-support?key=${KEY_OF_PROJECT_2}`,
+        headers: { 'user-agent': 'Mozilla/5.0' },
+      });
+
+      expect(response.statusCode).toBe(302);
+      expect(response.headers.location).toMatch(/^https:\/\/t\.me\/shop_bot\?start=[0-9a-f]{8}$/);
+      expect(mockRedis.setex).toHaveBeenCalledWith(
+        expect.any(String),
+        3600,
+        expect.stringContaining('"projectId":2'),
+      );
+    });
+
+    it('should answer 404 for an unknown key without creating a link', async () => {
+      const mockRedis = { getdel: vi.fn(), setex: vi.fn() };
+      vi.mocked(getRedisClient).mockReturnValue(mockRedis as never);
+      vi.mocked(checkIpRateLimit).mockResolvedValue({ allowed: true, remaining: 9, resetInSeconds: 60 });
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/ask-support?key=pk_unknown',
+        headers: { 'user-agent': 'Mozilla/5.0' },
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(JSON.parse(response.body).error.code).toBe('WIDGET_KEY_UNKNOWN');
+      expect(mockRedis.setex).not.toHaveBeenCalled();
+    });
+
+    it('should answer 503 when the bot of the project is not running', async () => {
+      const mockRedis = { getdel: vi.fn(), setex: vi.fn() };
+      vi.mocked(getRedisClient).mockReturnValue(mockRedis as never);
+      vi.mocked(checkIpRateLimit).mockResolvedValue({ allowed: true, remaining: 9, resetInSeconds: 60 });
+      vi.mocked(getProjectBot).mockReturnValue(null);
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/ask-support',
+        headers: { 'user-agent': 'Mozilla/5.0' },
+      });
+
+      expect(response.statusCode).toBe(503);
+      expect(JSON.parse(response.body).error.code).toBe('BOT_UNAVAILABLE');
+      expect(mockRedis.setex).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith({ projectId: 1 }, expect.any(String));
+    });
+
+    it('should answer 500 when the project cannot be read', async () => {
+      vi.mocked(checkIpRateLimit).mockResolvedValue({ allowed: true, remaining: 9, resetInSeconds: 60 });
+      vi.mocked(projectRepository.findById).mockRejectedValueOnce(new Error('db down'));
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/ask-support',
+        headers: { 'user-agent': 'Mozilla/5.0' },
+      });
+
+      expect(response.statusCode).toBe(500);
+      expect(logger.error).toHaveBeenCalled();
     });
 
     it('should return 429 when rate limited', async () => {

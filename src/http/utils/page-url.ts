@@ -50,8 +50,8 @@ export function resolvePageUrl(
  * belongs to the same origin.
  *
  * That check is what stops the parameter from becoming a way to show a support
- * agent any address at all. Checking against ALLOWED_ORIGINS instead would give
- * nothing — the setting is allowed to hold `*`, and then it accepts everything.
+ * agent any address at all. Checking against the project domains instead would
+ * give nothing — a project may accept any site, and then it accepts everything.
  *
  * No Referer at all (rel="noreferrer", a strict referrer policy, a privacy
  * extension) leaves nothing to compare against, and the address is dropped

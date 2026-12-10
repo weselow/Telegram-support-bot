@@ -9,9 +9,25 @@ vi.mock('../../../config/env.js', () => ({
   },
 }));
 
+vi.mock('../../../db/repositories/project.repository.js', () => ({
+  projectRepository: {
+    findById: vi.fn().mockResolvedValue({ id: 1, allowAnyOrigin: false }),
+    findByPublicKey: vi.fn().mockResolvedValue(null),
+  },
+}));
+
+vi.mock('../../../db/repositories/project-domain.repository.js', () => ({
+  projectDomainRepository: { findByProjectId: vi.fn().mockResolvedValue([]) },
+}));
+
+vi.mock('../../../db/repositories/user.repository.js', () => ({
+  userRepository: { findByWebSessionId: vi.fn().mockResolvedValue(null) },
+}));
+
 vi.mock('../../../utils/logger.js', () => ({
   logger: {
     info: vi.fn(),
+    debug: vi.fn(),
     error: vi.fn(),
     warn: vi.fn(),
   },
@@ -19,6 +35,7 @@ vi.mock('../../../utils/logger.js', () => ({
 
 vi.mock('../../../config/sentry.js', () => ({
   captureMessage: vi.fn(),
+  captureError: vi.fn(),
 }));
 
 vi.mock('../../../services/rate-limit.service.js', () => ({

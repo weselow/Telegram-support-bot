@@ -177,7 +177,7 @@ describe('web-chat.service', () => {
       userRepository.findByWebSessionId.mockResolvedValue(mockUser);
       messageRepository.getHistory.mockResolvedValue([mockMessage]);
 
-      const result = await initSession('session-123');
+      const result = await initSession('session-123', 1);
 
       expect(result).toEqual({
         sessionId: 'session-123',
@@ -194,7 +194,7 @@ describe('web-chat.service', () => {
       userRepository.createWebUser.mockResolvedValue(mockUser);
       messageRepository.getHistory.mockResolvedValue([]);
 
-      const result = await initSession('session-123', 'https://example.com', 'Moscow');
+      const result = await initSession('session-123', 1, { url: 'https://example.com', city: 'Moscow' });
 
       expect(result).toEqual({
         sessionId: 'session-123',
@@ -211,12 +211,34 @@ describe('web-chat.service', () => {
       });
     });
 
+    it('should create the visitor in the project of the widget key', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue(null);
+      userRepository.createWebUser.mockResolvedValue({ ...mockUser, projectId: 7 });
+      messageRepository.getHistory.mockResolvedValue([]);
+
+      await initSession('session-123', 7);
+
+      expect(userRepository.createWebUser).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: 7, webSessionId: 'session-123' })
+      );
+    });
+
+    it('should refuse a session of another project without creating a new one', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue(mockUser);
+
+      await expect(initSession('session-123', 2)).rejects.toThrow(
+        'Session belongs to another project'
+      );
+      expect(userRepository.createWebUser).not.toHaveBeenCalled();
+      expect(userRepository.updateSourceUrl).not.toHaveBeenCalled();
+    });
+
     it('should indicate telegramLinked when user has tgUserId', async () => {
       const linkedUser = { ...mockUser, tgUserId: BigInt(123456) };
       userRepository.findByWebSessionId.mockResolvedValue(linkedUser);
       messageRepository.getHistory.mockResolvedValue([]);
 
-      const result = await initSession('session-123');
+      const result = await initSession('session-123', 1);
 
       expect(result.telegramLinked).toBe(true);
     });
@@ -229,7 +251,7 @@ describe('web-chat.service', () => {
       });
       messageRepository.getHistory.mockResolvedValue([]);
 
-      await initSession('session-123', 'https://example.com/catalog/item-42', 'Moscow');
+      await initSession('session-123', 1, { url: 'https://example.com/catalog/item-42', city: 'Moscow' });
 
       expect(userRepository.updateSourceUrl).toHaveBeenCalledWith(
         'user-1',
@@ -241,7 +263,7 @@ describe('web-chat.service', () => {
       userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: 42 });
       messageRepository.getHistory.mockResolvedValue([]);
 
-      await initSession('session-123', 'https://example.com/catalog/item-42', 'Moscow');
+      await initSession('session-123', 1, { url: 'https://example.com/catalog/item-42', city: 'Moscow' });
 
       expect(userRepository.updateSourceUrl).not.toHaveBeenCalled();
     });
@@ -250,7 +272,7 @@ describe('web-chat.service', () => {
       userRepository.findByWebSessionId.mockResolvedValue(mockUser);
       messageRepository.getHistory.mockResolvedValue([]);
 
-      await initSession('session-123', 'https://example.com', 'Moscow');
+      await initSession('session-123', 1, { url: 'https://example.com', city: 'Moscow' });
 
       expect(userRepository.updateSourceUrl).not.toHaveBeenCalled();
     });
@@ -259,7 +281,7 @@ describe('web-chat.service', () => {
       userRepository.findByWebSessionId.mockResolvedValue(mockUser);
       messageRepository.getHistory.mockResolvedValue([]);
 
-      await initSession('session-123');
+      await initSession('session-123', 1);
 
       expect(userRepository.updateSourceUrl).not.toHaveBeenCalled();
     });

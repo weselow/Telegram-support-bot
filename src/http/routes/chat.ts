@@ -13,10 +13,8 @@ import {
 import { getLocationByIp } from '../../services/geoip.service.js';
 import { checkIpRateLimit } from '../../services/rate-limit.service.js';
 import { getBotInfo, getBotAvatar } from '../../services/bot-info.service.js';
-import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 import { logger } from '../../utils/logger.js';
 import { env } from '../../config/env.js';
-import { isOriginAllowedByConfig } from '../../utils/cors.js';
 import { validateFile, sanitizeFilename } from '../../utils/file-validation.js';
 import {
   SESSION_COOKIE_NAME,
@@ -24,9 +22,16 @@ import {
   parseSessionIdFromCookie,
 } from '../utils/session.js';
 import { resolvePageUrl } from '../utils/page-url.js';
+import {
+  isSessionOfOtherProject,
+  openWidgetRequest,
+  type WidgetProject,
+} from '../utils/widget-project.js';
+import { captureError } from '../../config/sentry.js';
 
 const MESSAGE_MAX_LENGTH = 4000;
 const FILE_MAX_SIZE = 20 * 1024 * 1024; // 20 MB
+const CORS_METHODS = 'GET, POST, OPTIONS';
 
 interface InitBody {
   fingerprint?: string;
@@ -67,31 +72,54 @@ function setSessionCookie(reply: FastifyReply, sessionId: string): void {
   );
 }
 
-/**
- * Set CORS headers if origin is allowed
- * @returns false if origin not allowed (caller should return 403)
- */
-function setCorsHeaders(request: FastifyRequest, reply: FastifyReply): boolean {
-  const origin = request.headers.origin;
-
-  if (!isOriginAllowedByConfig(origin)) {
-    return false;
-  }
-
-  reply.header('Access-Control-Allow-Origin', origin);
-  reply.header('Access-Control-Allow-Credentials', 'true');
-  reply.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  reply.header('Access-Control-Allow-Headers', 'Content-Type');
-  reply.header('Access-Control-Max-Age', '86400');
-
-  return true;
+/** Проект запроса и CORS; null — отказ уже отправлен */
+function openChatRequest(request: FastifyRequest, reply: FastifyReply): Promise<WidgetProject | null> {
+  return openWidgetRequest(request, reply, CORS_METHODS);
 }
 
-function sendCorsError(reply: FastifyReply) {
+function sendSessionProjectMismatch(reply: FastifyReply) {
   return reply.status(403).send({
     success: false,
-    error: { code: 'CORS_ERROR', message: 'Origin not allowed' },
+    error: { code: 'SESSION_PROJECT_MISMATCH', message: 'Session belongs to another project' },
   });
+}
+
+/**
+ * Сессия запроса, принадлежащая проекту ключа: сессию одного сайта нельзя
+ * продолжить ключом другого. null — отказ уже отправлен (401, 403 или 500).
+ * Неизвестную сессию пропускает — её отклонит сервис с ответом 401.
+ */
+async function requireProjectSession(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  project: WidgetProject
+): Promise<string | null> {
+  const sessionId = getSessionId(request);
+  if (!sessionId) {
+    await reply.status(401).send({
+      success: false,
+      error: { code: 'SESSION_NOT_FOUND', message: 'No session cookie' },
+    });
+    return null;
+  }
+
+  try {
+    if (await isSessionOfOtherProject(sessionId, project.id)) {
+      logger.info({ sessionId, projectId: project.id }, 'Web chat session of another project refused');
+      await sendSessionProjectMismatch(reply);
+      return null;
+    }
+  } catch (error) {
+    logger.error({ error, sessionId }, 'Failed to check session project');
+    captureError(error, { action: 'checkSessionProject', sessionId, projectId: project.id });
+    await reply.status(500).send({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to check session' },
+    });
+    return null;
+  }
+
+  return sessionId;
 }
 
 export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
@@ -104,21 +132,21 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
 
   // CORS preflight handler
   fastify.options('/api/chat/*', async (request, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    if (!(await openChatRequest(request, reply))) {
+      return reply;
     }
     return reply.status(204).send();
   });
 
   // GET /api/chat/bot-info - Get bot information (name, avatar)
   fastify.get('/api/chat/bot-info', async (request: FastifyRequest, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
     }
 
     try {
-      // Проект виджета маршрут пока не знает — бот проекта по умолчанию (до 9u9.5.5)
-      const botInfo = await getBotInfo(DEFAULT_PROJECT_ID);
+      const botInfo = await getBotInfo(project.id);
       return await reply.send({
         success: true,
         data: botInfo,
@@ -134,13 +162,13 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
 
   // GET /api/chat/bot-avatar - Get bot avatar image
   fastify.get('/api/chat/bot-avatar', async (request: FastifyRequest, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
     }
 
     try {
-      // Проект виджета маршрут пока не знает — бот проекта по умолчанию (до 9u9.5.5)
-      const avatar = await getBotAvatar(DEFAULT_PROJECT_ID);
+      const avatar = await getBotAvatar(project.id);
 
       // Cache for 1 hour (same as service cache TTL)
       reply.header('Cache-Control', 'public, max-age=3600');
@@ -159,8 +187,9 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
   // POST /api/chat/init - Initialize session
   // Body is nullable on purpose: a request may carry a JSON literal null
   fastify.post('/api/chat/init', async (request: FastifyRequest<{ Body: InitBody | null }>, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
     }
 
     const ip = request.ip;
@@ -194,7 +223,11 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
     );
 
     try {
-      const result = await initSession(sessionId, pageUrl, geoResult.city ?? undefined, ip);
+      const result = await initSession(sessionId, project.id, {
+        url: pageUrl,
+        city: geoResult.city ?? undefined,
+        ip,
+      });
 
       if (isNewCookie) {
         setSessionCookie(reply, sessionId);
@@ -205,6 +238,10 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
         data: result,
       });
     } catch (error) {
+      if ((error as Error).message === 'Session belongs to another project') {
+        logger.info({ sessionId, projectId: project.id }, 'Web chat session of another project refused');
+        return sendSessionProjectMismatch(reply);
+      }
       logger.error({ error, sessionId }, 'Failed to init chat session');
       return reply.status(500).send({
         success: false,
@@ -215,16 +252,14 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
 
   // GET /api/chat/history - Get message history
   fastify.get('/api/chat/history', async (request: FastifyRequest<{ Querystring: HistoryQuery }>, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
     }
 
-    const sessionId = getSessionId(request);
+    const sessionId = await requireProjectSession(request, reply, project);
     if (!sessionId) {
-      return reply.status(401).send({
-        success: false,
-        error: { code: 'SESSION_NOT_FOUND', message: 'No session cookie' },
-      });
+      return reply;
     }
 
     const { limit, before, after } = request.query;
@@ -257,16 +292,14 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
 
   // GET /api/chat/status - Get ticket status
   fastify.get('/api/chat/status', async (request: FastifyRequest, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
     }
 
-    const sessionId = getSessionId(request);
+    const sessionId = await requireProjectSession(request, reply, project);
     if (!sessionId) {
-      return reply.status(401).send({
-        success: false,
-        error: { code: 'SESSION_NOT_FOUND', message: 'No session cookie' },
-      });
+      return reply;
     }
 
     try {
@@ -292,16 +325,14 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
 
   // POST /api/chat/message - Send a message (fallback for no WebSocket)
   fastify.post('/api/chat/message', async (request: FastifyRequest<{ Body: MessageBody }>, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
     }
 
-    const sessionId = getSessionId(request);
+    const sessionId = await requireProjectSession(request, reply, project);
     if (!sessionId) {
-      return reply.status(401).send({
-        success: false,
-        error: { code: 'SESSION_NOT_FOUND', message: 'No session cookie' },
-      });
+      return reply;
     }
 
     const { text } = request.body;
@@ -358,16 +389,14 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
 
   // POST /api/chat/upload - Upload a file
   fastify.post('/api/chat/upload', async (request: FastifyRequest, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
     }
 
-    const sessionId = getSessionId(request);
+    const sessionId = await requireProjectSession(request, reply, project);
     if (!sessionId) {
-      return reply.status(401).send({
-        success: false,
-        error: { code: 'SESSION_NOT_FOUND', message: 'No session cookie' },
-      });
+      return reply;
     }
 
     // Rate limiting
@@ -434,16 +463,14 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
 
   // POST /api/chat/link-telegram - Get Telegram deep link
   fastify.post('/api/chat/link-telegram', async (request: FastifyRequest, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
     }
 
-    const sessionId = getSessionId(request);
+    const sessionId = await requireProjectSession(request, reply, project);
     if (!sessionId) {
-      return reply.status(401).send({
-        success: false,
-        error: { code: 'SESSION_NOT_FOUND', message: 'No session cookie' },
-      });
+      return reply;
     }
 
     try {
@@ -476,16 +503,14 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
 
   // POST /api/chat/close - Close ticket
   fastify.post('/api/chat/close', async (request: FastifyRequest<{ Body: CloseBody }>, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
     }
 
-    const sessionId = getSessionId(request);
+    const sessionId = await requireProjectSession(request, reply, project);
     if (!sessionId) {
-      return reply.status(401).send({
-        success: false,
-        error: { code: 'SESSION_NOT_FOUND', message: 'No session cookie' },
-      });
+      return reply;
     }
 
     const { resolved, feedback } = request.body;
