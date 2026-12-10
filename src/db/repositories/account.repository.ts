@@ -94,6 +94,15 @@ export const accountRepository = {
     return result.count > 0;
   },
 
+  /**
+   * Своё число проектов аккаунта; null — общий предел. Уже созданные проекты
+   * не трогаются. false — аккаунта нет.
+   */
+  async updateProjectLimit(id: number, projectLimit: number | null): Promise<boolean> {
+    const result = await prisma.account.updateMany({ where: { id }, data: { projectLimit } });
+    return result.count > 0;
+  },
+
   /** Поданные заявки: ожидающие аккаунты с адресом сайта, новые сверху */
   async findApplications(): Promise<Account[]> {
     return prisma.account.findMany({

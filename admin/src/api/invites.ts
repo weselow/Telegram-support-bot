@@ -19,13 +19,27 @@ export interface ServiceAccount {
   status: AccountStatus
   isServiceOwner: boolean
   projectCount: number
+  /** Действующий предел: своё число или общий */
   projectLimit: number
+  /** Своё число, заданное владельцем сервиса; null — действует общий */
+  customProjectLimit: number | null
   lastLoginAt: string | null
 }
 
 export interface ServiceAccounts {
   applications: Application[]
   accounts: ServiceAccount[]
+  /** Общий предел проектов — для аккаунтов без своего числа */
+  defaultProjectLimit: number
+}
+
+/** Наибольшее своё число проектов аккаунта; сервер проверяет то же */
+export const PROJECT_LIMIT_MAX = 100
+
+export interface ProjectLimitResult {
+  accountId: number
+  projectLimit: number
+  customProjectLimit: number | null
 }
 
 /** Допустить, отклонить заявку, закрыть доступ, вернуть доступ */
@@ -55,6 +69,14 @@ export function getServiceAccounts(): Promise<ServiceAccounts> {
 export function decideAccess(accountId: number, action: AccessAction): Promise<DecisionResult> {
   return apiRequest<DecisionResult>(`/api/admin/service/accounts/${String(accountId)}/${action}`, {
     method: 'POST',
+  })
+}
+
+/** Своё число проектов аккаунта; null — вернуть общий предел */
+export function setProjectLimit(accountId: number, projectLimit: number | null): Promise<ProjectLimitResult> {
+  return apiRequest<ProjectLimitResult>(`/api/admin/service/accounts/${String(accountId)}`, {
+    method: 'PATCH',
+    body: { projectLimit },
   })
 }
 

@@ -1,22 +1,28 @@
 import type { AccessAction, ServiceAccount } from '../../api/invites'
 import { ConfirmAction } from './ConfirmAction'
 import { formatWhen, personLabel, plural } from './format'
+import { ProjectLimitField } from './ProjectLimitField'
 
 interface AccountsCardProps {
   accounts: ServiceAccount[]
+  defaultProjectLimit: number
   myAccountId: number | null
   /** @имя, чью строку подсветить; null — никакую */
   highlight: string | null
   busyId: number | null
   onDecide: (person: ServiceAccount, action: AccessAction) => void
+  /** limit: целое, null — общий предел, NaN — в поле не число из допустимых */
+  onSetLimit: (person: ServiceAccount, limit: number | null) => void
 }
 
 interface RowProps {
   account: ServiceAccount
+  defaultProjectLimit: number
   isMe: boolean
   highlighted: boolean
   busy: boolean
   onDecide: (action: AccessAction) => void
+  onSetLimit: (limit: number | null) => void
 }
 
 /** Закрыть или вернуть доступ; себе и владельцам сервиса — ничего */
@@ -43,7 +49,7 @@ function AccountAction({ account, isMe, busy, onDecide }: RowProps) {
 }
 
 function AccountRow(props: RowProps) {
-  const { account, isMe, highlighted } = props
+  const { account, defaultProjectLimit, isMe, highlighted, busy, onSetLimit } = props
   const blocked = account.status === 'BLOCKED'
   return (
     <tr className={highlighted ? 'highlight' : undefined}>
@@ -61,8 +67,17 @@ function AccountRow(props: RowProps) {
           {blocked ? 'Заблокирован' : 'Допущен'}
         </span>
       </td>
-      <td className="hide-narrow num">
-        {account.projectCount} из {account.projectLimit}
+      <td className="num">
+        <span className="limit-cell">
+          {account.projectCount} из
+          <ProjectLimitField
+            who={personLabel(account)}
+            customLimit={account.customProjectLimit}
+            defaultLimit={defaultProjectLimit}
+            busy={busy}
+            onSave={onSetLimit}
+          />
+        </span>
       </td>
       <td className={account.lastLoginAt ? 'hide-narrow muted num' : 'hide-narrow muted'}>
         {account.lastLoginAt ? formatWhen(account.lastLoginAt) : 'ещё не входил'}
@@ -75,7 +90,8 @@ function AccountRow(props: RowProps) {
 }
 
 /** Аккаунты с доступом и с закрытым доступом */
-export function AccountsCard({ accounts, myAccountId, highlight, busyId, onDecide }: AccountsCardProps) {
+export function AccountsCard(props: AccountsCardProps) {
+  const { accounts, defaultProjectLimit, myAccountId, highlight, busyId, onDecide, onSetLimit } = props
   return (
     <section className="card" aria-labelledby="accounts-heading">
       <div className="card-head">
@@ -87,7 +103,7 @@ export function AccountsCard({ accounts, myAccountId, highlight, busyId, onDecid
           <tr>
             <th>Кто</th>
             <th>Состояние</th>
-            <th className="hide-narrow">Проектов</th>
+            <th>Проектов</th>
             <th className="hide-narrow">Последний вход</th>
             <th>
               <span className="visually-hidden">Доступ</span>
@@ -99,16 +115,25 @@ export function AccountsCard({ accounts, myAccountId, highlight, busyId, onDecid
             <AccountRow
               key={account.id}
               account={account}
+              defaultProjectLimit={defaultProjectLimit}
               isMe={account.id === myAccountId}
               highlighted={highlight !== null && account.tgUsername === highlight}
               busy={busyId === account.id}
               onDecide={(action) => {
                 onDecide(account, action)
               }}
+              onSetLimit={(limit) => {
+                onSetLimit(account, limit)
+              }}
             />
           ))}
         </tbody>
       </table>
+      <p className="caption accounts-hint">
+        Проектов: сколько создано и сколько можно. Пустое поле — общий предел,{' '}
+        {plural(defaultProjectLimit, ['проект', 'проекта', 'проектов'])}. Если уменьшить число, созданные
+        проекты остаются.
+      </p>
       <p className="caption accounts-hint">
         {accounts.length > 1
           ? 'Если закрыть доступ, человек не сможет войти в кабинет. Его проекты не удаляются и продолжают принимать обращения.'
