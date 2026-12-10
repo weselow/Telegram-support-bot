@@ -64,7 +64,7 @@ vi.mock('../../../utils/logger.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1007000000007 };
 
 type MockContext = {
   project: ProjectScope;
@@ -194,7 +194,7 @@ describe('onboarding', () => {
     it('should accept the first question through the core for a new user', async () => {
       await handleOnboarding(mockCtx as unknown as BotContext);
 
-      expect(acceptVisitorMessage).toHaveBeenCalledWith(mockCtx.api, newUser, 501, {
+      expect(acceptVisitorMessage).toHaveBeenCalledWith({ api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId }, newUser, 501, {
         channel: 'TELEGRAM',
         text: 'просто тестовый вопрос',
         telegramMessage: mockCtx.message,
@@ -220,7 +220,7 @@ describe('onboarding', () => {
       await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(openSupportTicket).toHaveBeenCalledWith(
-        mockCtx.api,
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
         expect.objectContaining({
           visitorKey: 'tg:123456',
           topicName: 'TestUser (123456)',
@@ -278,7 +278,7 @@ describe('onboarding', () => {
       await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(acceptVisitorMessage).toHaveBeenCalledWith(
-        mockCtx.api,
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
         parallelUser,
         777,
         expect.anything(),
@@ -311,7 +311,7 @@ describe('onboarding', () => {
 
       expect(openSupportTicket).not.toHaveBeenCalled();
       expect(acceptVisitorMessage).toHaveBeenCalledWith(
-        mockCtx.api,
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
         existingUser,
         340,
         expect.objectContaining({ telegramMessage: mockCtx.message }),
@@ -327,7 +327,7 @@ describe('onboarding', () => {
 
       expect(acceptVisitorMessage).toHaveBeenCalledTimes(1);
       expect(acceptVisitorMessage).toHaveBeenCalledWith(
-        mockCtx.api,
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
         closedUser,
         342,
         expect.anything(),

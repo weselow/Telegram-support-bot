@@ -2,11 +2,10 @@ import { Worker } from 'bullmq';
 import type { Job } from 'bullmq';
 import { getRedisConnection } from '../config/redis.js';
 import { logger } from '../utils/logger.js';
-import { env } from '../config/env.js';
 import { userRepository } from '../db/repositories/user.repository.js';
 import { eventRepository } from '../db/repositories/event.repository.js';
 import { updateTicketCard } from '../services/topic.service.js';
-import { bot } from '../bot/bot.js';
+import { getSupportDesk } from '../bot/bot-registry.js';
 import { notifyVisitorChannels } from '../channels/notify.js';
 import { messages, formatMessage } from '../config/messages.js';
 import { getProjectSettings } from '../services/project-settings.service.js';
@@ -39,7 +38,14 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
   // постановке в очередь; если владелец успел поменять настройки, текст покажет новые.
   // Читаем до закрытия: сбой чтения повторит задачу, а не оставит закрытое без сообщения.
   const settings = await getProjectSettings(user.projectId);
-  const supportGroupId = Number(env.SUPPORT_GROUP_ID);
+  const desk = getSupportDesk(user.projectId);
+  if (desk === null) {
+    logger.warn(
+      { projectId: user.projectId, userId, topicId },
+      'Autoclose job: project support desk unavailable, skipping'
+    );
+    return;
+  }
 
   try {
     await userRepository.updateStatus(userId, 'CLOSED');
@@ -63,7 +69,7 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
 
   if (user.cardMessageId) {
     try {
-      await updateTicketCard(bot.api, user.cardMessageId, user, 'CLOSED');
+      await updateTicketCard(desk, user.cardMessageId, user, 'CLOSED');
     } catch (error) {
       captureError(error, { userId, topicId, action: 'autocloseUpdateCard' });
       logger.error({ error, userId, topicId }, 'Failed to update ticket card on autoclose');
@@ -76,7 +82,7 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
 
   try {
     const topicMessage = formatMessage(messages.autoclose.topic, { days: settings.autoclose.days });
-    await bot.api.sendMessage(supportGroupId, topicMessage, {
+    await desk.api.sendMessage(desk.groupId, topicMessage, {
       message_thread_id: topicId,
     });
   } catch (error) {

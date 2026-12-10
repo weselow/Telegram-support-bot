@@ -37,6 +37,7 @@ import {
   ensureWebhook,
   findWebhookTarget,
   getProjectBot,
+  getSupportDesk,
   removeWebhook,
   setWebhooks,
   startBots,
@@ -779,6 +780,38 @@ describe('bot-registry', () => {
       } finally {
         process.off('unhandledRejection', unhandled);
       }
+    });
+  });
+
+  describe('getSupportDesk', () => {
+    it('should give the bot and the support group of the project', async () => {
+      vi.mocked(telegramConnectionRepository.findStartable).mockResolvedValue([
+        { ...connection(1, FIRST_ID), groupId: -1001000000001n },
+        { ...connection(2, SECOND_ID), groupId: -1002000000002n },
+      ]);
+      await startBots();
+
+      expect(getSupportDesk(2)).toEqual({
+        api: getProjectBot(2)?.api,
+        projectId: 2,
+        groupId: -1002000000002,
+      });
+    });
+
+    it('should give nothing for a project without a support group', async () => {
+      await startBots();
+
+      expect(getProjectBot(2)).not.toBeNull();
+      expect(getSupportDesk(2)).toBeNull();
+    });
+
+    it('should give nothing for a project whose bot is not running', async () => {
+      vi.mocked(telegramConnectionRepository.findStartable).mockResolvedValue([
+        { ...connection(1, FIRST_ID), groupId: -1001000000001n },
+      ]);
+      await startBots();
+
+      expect(getSupportDesk(2)).toBeNull();
     });
   });
 

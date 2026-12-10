@@ -27,7 +27,7 @@ vi.mock('../../../config/sentry.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1007000000007 };
 
 type MockContext = {
   project: ProjectScope;
@@ -92,10 +92,13 @@ describe('edit', () => {
       await privateEditHandler(ctx as unknown as BotContext);
 
       expect(editMirroredUserMessage).toHaveBeenCalledWith(
-        (ctx as unknown as BotContext).api,
+        {
+          api: (ctx as unknown as BotContext).api,
+          projectId: PROJECT.projectId,
+          groupId: PROJECT.groupId,
+        },
         ctx.editedMessage,
-        'user-1',
-        PROJECT.groupId
+        'user-1'
       );
     });
 

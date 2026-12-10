@@ -40,7 +40,7 @@ vi.mock('../../../utils/logger.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1007000000007 };
 
 function buildVisitor(overrides: Partial<User>): User {
   return {
@@ -143,7 +143,7 @@ describe('callback', () => {
 
       await callbackHandler(ctx);
 
-      expect(updateTicketCard).toHaveBeenCalledWith(ctx.api, 700, user, 'IN_PROGRESS');
+      expect(updateTicketCard).toHaveBeenCalledWith({ api: ctx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId }, 700, user, 'IN_PROGRESS');
     });
 
     it('should update the ticket card of a Telegram visitor', async () => {
@@ -154,7 +154,7 @@ describe('callback', () => {
 
       await callbackHandler(ctx);
 
-      expect(updateTicketCard).toHaveBeenCalledWith(ctx.api, 700, user, 'IN_PROGRESS');
+      expect(updateTicketCard).toHaveBeenCalledWith({ api: ctx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId }, 700, user, 'IN_PROGRESS');
     });
 
     it('should finish the status change when the notification fails', async () => {

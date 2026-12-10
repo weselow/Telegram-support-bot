@@ -62,6 +62,11 @@ describe('resolve', () => {
       await resolveCallbackHandler(ctx as unknown as BotContext);
 
       expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: messages.callbacks.thanksClosed });
+      expect(autoChangeStatus).toHaveBeenCalledWith(
+        { api: ctx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
+        visitor,
+        'CLIENT_RESOLVED'
+      );
       expect(ctx.api.sendMessage).toHaveBeenCalledWith(
         PROJECT.groupId,
         messages.resolve.clientClosed,
@@ -75,7 +80,7 @@ describe('resolve', () => {
 
       await resolveCallbackHandler(ctx as unknown as BotContext);
 
-      expect(autoChangeStatus).toHaveBeenCalled();
+      expect(autoChangeStatus).toHaveBeenCalledWith(null, visitor, 'CLIENT_RESOLVED');
       expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: messages.callbacks.thanksClosed });
       expect(ctx.api.sendMessage).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(

@@ -1,4 +1,4 @@
-import { isVisitorOfBotProject, type BotContext } from '../context.js';
+import { isVisitorOfBotProject, requireSupportDesk, type BotContext } from '../context.js';
 import type { TicketStatus } from '../../generated/prisma/client.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
@@ -73,7 +73,7 @@ export async function callbackHandler(ctx: BotContext): Promise<void> {
 
     if (user.cardMessageId) {
       try {
-        await updateTicketCard(ctx.api, user.cardMessageId, user, status);
+        await updateTicketCard(requireSupportDesk(ctx), user.cardMessageId, user, status);
       } catch (cardError) {
         cardUpdateFailed = true;
         captureError(cardError, { userId, messageId: user.cardMessageId, action: 'updateTicketCard' });

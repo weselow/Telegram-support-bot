@@ -49,7 +49,7 @@ vi.mock('../../../utils/logger.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1007000000007 };
 
 type MockContext = {
   project: ProjectScope;
@@ -125,7 +125,7 @@ describe('message', () => {
 
       expect(findUserByTgId).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
 
-      expect(acceptVisitorMessage).toHaveBeenCalledWith(mockCtx.api, user, 342, {
+      expect(acceptVisitorMessage).toHaveBeenCalledWith({ api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId }, user, 342, {
         channel: 'TELEGRAM',
         text: 'второе сообщение клиента',
         telegramMessage: mockCtx.message,

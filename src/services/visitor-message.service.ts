@@ -1,4 +1,3 @@
-import type { Api } from 'grammy';
 import type { Message } from 'grammy/types';
 import type {
   MediaType,
@@ -12,6 +11,7 @@ import { extractStoredContent } from '../utils/media.js';
 import { cancelAutocloseTimer } from './autoclose.service.js';
 import { showToSupport, type ShownMessage } from './message.service.js';
 import { autoChangeStatus, reopenTicket } from './status.service.js';
+import type { SupportDesk } from './support-desk.js';
 
 /**
  * Приём сообщения посетителя — одна функция ядра для лички, знакомства в личке и виджета.
@@ -135,17 +135,17 @@ async function saveRecord(
  *
  * Сообщение, которое сотрудникам не показать, не записывается и статус не меняет.
  * Ошибки не глушатся: каждый вызывающий отвечает посетителю по-своему.
- * api — бот на стороне сотрудников: им переоткрывается обращение и обновляется карточка.
+ * desk — стол поддержки проекта посетителя: там переоткрывается обращение и обновляется карточка.
  */
 export async function acceptVisitorMessage(
-  api: Api,
+  desk: SupportDesk,
   visitor: User,
   topicId: number,
   message: VisitorMessage
 ): Promise<AcceptResult> {
-  const reopened = await reopenTicket(api, visitor, topicId);
+  const reopened = await reopenTicket(desk, visitor, topicId);
 
-  const shown = await showToSupport(api, visitor, topicId, message);
+  const shown = await showToSupport(desk, visitor, topicId, message);
   if (!shown) {
     logger.warn(
       { userId: visitor.id, messageId: message.telegramMessage?.message_id },
@@ -159,7 +159,7 @@ export async function acceptVisitorMessage(
   if (visitor.status === 'WAITING_CLIENT') {
     await cancelAutocloseTimer(visitor.id, topicId);
   }
-  await autoChangeStatus(api, visitor, 'CLIENT_REPLY');
+  await autoChangeStatus(desk, visitor, 'CLIENT_REPLY');
 
   return { record, reopened };
 }

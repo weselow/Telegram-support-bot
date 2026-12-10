@@ -1,7 +1,7 @@
 import type { Api } from 'grammy';
-import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/telegram-html.js';
+import type { SupportDesk } from './support-desk.js';
 
 export interface AdminInfo {
   userId: number;
@@ -10,8 +10,9 @@ export interface AdminInfo {
   isOwner: boolean;
 }
 
-export async function getGroupAdmins(api: Api): Promise<AdminInfo[]> {
-  const members = await api.getChatAdministrators(env.SUPPORT_GROUP_ID);
+/** Сотрудники-люди группы поддержки проекта — их зовут напоминания SLA */
+export async function getGroupAdmins(desk: SupportDesk): Promise<AdminInfo[]> {
+  const members = await desk.api.getChatAdministrators(desk.groupId);
 
   const admins: AdminInfo[] = members
     .filter((m) => !m.user.is_bot)
@@ -22,7 +23,7 @@ export async function getGroupAdmins(api: Api): Promise<AdminInfo[]> {
       isOwner: m.status === 'creator',
     }));
 
-  logger.debug({ count: admins.length }, 'Retrieved group admins');
+  logger.debug({ projectId: desk.projectId, count: admins.length }, 'Retrieved group admins');
   return admins;
 }
 

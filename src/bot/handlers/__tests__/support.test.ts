@@ -47,7 +47,7 @@ vi.mock('../../../db/repositories/message.repository.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1007000000007 };
 
 type MockContext = {
   project: ProjectScope;
@@ -297,14 +297,22 @@ describe('support', () => {
       await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
-      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, telegramUser, 'SUPPORT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
+        telegramUser,
+        'SUPPORT_REPLY'
+      );
       expect(mockCtx.reply).not.toHaveBeenCalled();
     });
 
     it('should auto change status on support reply', async () => {
       await supportMessageHandler(mockCtx as unknown as BotContext);
 
-      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, telegramUser, 'SUPPORT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
+        telegramUser,
+        'SUPPORT_REPLY'
+      );
     });
   });
 
@@ -529,7 +537,11 @@ describe('support', () => {
         { message_thread_id: 100 }
       );
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
-      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, linkedUser, 'SUPPORT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
+        linkedUser,
+        'SUPPORT_REPLY'
+      );
       expect(captureError).not.toHaveBeenCalled();
     });
 
@@ -549,7 +561,11 @@ describe('support', () => {
         { message_thread_id: 100 }
       );
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
-      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, linkedUser, 'SUPPORT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
+        linkedUser,
+        'SUPPORT_REPLY'
+      );
     });
 
     it('should warn the operator and leave SLA and status alone when every channel refuses', async () => {
@@ -625,7 +641,11 @@ describe('support', () => {
 
       expect(mockCtx.reply).not.toHaveBeenCalled();
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
-      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, linkedUser, 'SUPPORT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
+        linkedUser,
+        'SUPPORT_REPLY'
+      );
     });
 
     it('should not report the widget being offline as a refusal', async () => {
@@ -641,7 +661,11 @@ describe('support', () => {
 
       expect(mockCtx.reply).not.toHaveBeenCalled();
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
-      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, linkedUser, 'SUPPORT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(
+        { api: mockCtx.api, projectId: PROJECT.projectId, groupId: PROJECT.groupId },
+        linkedUser,
+        'SUPPORT_REPLY'
+      );
     });
   });
 

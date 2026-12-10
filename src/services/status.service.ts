@@ -1,12 +1,11 @@
-import type { Api } from 'grammy';
 import type { User, TicketStatus } from '../generated/prisma/client.js';
 import { userRepository } from '../db/repositories/user.repository.js';
 import { eventRepository } from '../db/repositories/event.repository.js';
 import { updateTicketCard } from './topic.service.js';
 import { cancelAllSlaTimers, startSlaTimers } from './sla.service.js';
 import { notifyVisitorChannels } from '../channels/notify.js';
+import type { SupportDesk } from './support-desk.js';
 import { messages } from '../config/messages.js';
-import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 
 export type StatusTrigger = 'SUPPORT_REPLY' | 'CLIENT_REPLY' | 'CLIENT_RESOLVED' | 'CLIENT_REOPEN';
@@ -39,8 +38,33 @@ function getEventType(trigger: StatusTrigger): 'CLOSED' | 'REOPENED' | 'STATUS_C
   return 'STATUS_CHANGED';
 }
 
+/**
+ * Сменить статус по событию. desk null — у проекта нет группы поддержки (посетитель
+ * закрывает обращение сам): статус меняется, карточку обновить негде.
+ */
+async function updateCardOnStatusChange(
+  desk: SupportDesk | null,
+  user: User,
+  cardMessageId: number,
+  status: TicketStatus
+): Promise<void> {
+  if (desk === null) {
+    logger.warn(
+      { projectId: user.projectId, userId: user.id },
+      'Project has no support group, ticket card not updated'
+    );
+    return;
+  }
+
+  try {
+    await updateTicketCard(desk, cardMessageId, user, status);
+  } catch (cardError) {
+    logger.error({ error: cardError, userId: user.id }, 'Failed to update ticket card on auto status change');
+  }
+}
+
 export async function autoChangeStatus(
-  api: Api,
+  desk: SupportDesk | null,
   user: User,
   trigger: StatusTrigger
 ): Promise<StatusChangeResult> {
@@ -66,11 +90,7 @@ export async function autoChangeStatus(
     );
 
     if (user.cardMessageId) {
-      try {
-        await updateTicketCard(api, user.cardMessageId, user, newStatus);
-      } catch (cardError) {
-        logger.error({ error: cardError, userId: user.id }, 'Failed to update ticket card on auto status change');
-      }
+      await updateCardOnStatusChange(desk, user, user.cardMessageId, newStatus);
     }
 
     logger.info({ userId: user.id, oldStatus, newStatus, trigger }, 'Auto status change');
@@ -91,14 +111,18 @@ export async function autoChangeStatus(
  *
  * Ошибки наружу не глушатся: каждый вызывающий обрабатывает их по-своему.
  */
-export async function reopenTicket(api: Api, user: User, topicId: number): Promise<boolean> {
-  const result = await autoChangeStatus(api, user, 'CLIENT_REOPEN');
+export async function reopenTicket(
+  desk: SupportDesk,
+  user: User,
+  topicId: number
+): Promise<boolean> {
+  const result = await autoChangeStatus(desk, user, 'CLIENT_REOPEN');
 
   if (!result.changed) {
     return false;
   }
 
-  await api.sendMessage(Number(env.SUPPORT_GROUP_ID), messages.reopened, {
+  await desk.api.sendMessage(desk.groupId, messages.reopened, {
     message_thread_id: topicId,
   });
 

@@ -7,7 +7,8 @@ import { autoChangeStatus } from './status.service.js';
 import { acceptVisitorMessage, type VisitorMessage } from './visitor-message.service.js';
 import { sendToUser } from '../http/ws/connection-manager.js';
 import { messages } from '../config/messages.js';
-import { bot } from '../bot/bot.js';
+import { getSupportDesk } from '../bot/bot-registry.js';
+import type { SupportDesk } from './support-desk.js';
 import { env } from '../config/env.js';
 import { DEFAULT_PROJECT_ID } from '../constants/project.js';
 import { logger } from '../utils/logger.js';
@@ -93,6 +94,23 @@ async function requireWebUser(sessionId: string): Promise<User> {
 }
 
 /**
+ * Стол поддержки проекта посетителя. Бот проекта не запущен или группы нет — сообщение
+ * некуда показать сотрудникам: посетитель получает ошибку, как при потерянной группе.
+ */
+function requireSupportDesk(user: User): SupportDesk {
+  const desk = getSupportDesk(user.projectId);
+  if (desk === null) {
+    logger.warn(
+      { projectId: user.projectId, userId: user.id },
+      'Project support desk unavailable, web chat request refused'
+    );
+    throw new Error('Support desk unavailable');
+  }
+
+  return desk;
+}
+
+/**
  * Send onboarding messages to a web user after their first message.
  * Messages are saved to database and sent via WebSocket.
  */
@@ -132,6 +150,7 @@ async function sendWebOnboardingMessages(userId: string, topicId: number): Promi
  * goes out from whichever request actually opened the ticket.
  */
 async function ensureTopic(
+  desk: SupportDesk,
   user: User,
   sessionId: string
 ): Promise<{ visitor: User; topicId: number }> {
@@ -139,7 +158,7 @@ async function ensureTopic(
     return { visitor: user, topicId: user.topicId };
   }
 
-  const opened = await openSupportTicket(bot.api, {
+  const opened = await openSupportTicket(desk, {
     visitorKey: user.id,
     topicName: `Web: ${sessionId.slice(0, 8)}`,
     card: {
@@ -187,8 +206,9 @@ async function acceptWebMessage(
   sessionId: string,
   message: VisitorMessage
 ): Promise<MessageMap> {
-  const { visitor, topicId } = await ensureTopic(user, sessionId);
-  const { record } = await acceptVisitorMessage(bot.api, visitor, topicId, message);
+  const desk = requireSupportDesk(user);
+  const { visitor, topicId } = await ensureTopic(desk, user, sessionId);
+  const { record } = await acceptVisitorMessage(desk, visitor, topicId, message);
   if (!record) {
     throw new Error('Web message was not shown to support');
   }
@@ -200,6 +220,7 @@ async function acceptWebMessage(
  * Tell support in the topic that the client has closed the ticket.
  */
 async function notifyTopicAboutClose(
+  desk: SupportDesk,
   topicId: number,
   resolved: boolean,
   feedback?: string
@@ -208,7 +229,7 @@ async function notifyTopicAboutClose(
     ? `[WEB] ✅ Клиент закрыл тикет: "${feedback ?? 'Вопрос решён'}"`
     : `[WEB] ❌ Клиент закрыл тикет без решения`;
 
-  await bot.api.sendMessage(Number(env.SUPPORT_GROUP_ID), message, {
+  await desk.api.sendMessage(desk.groupId, message, {
     message_thread_id: topicId,
   });
 }
@@ -364,13 +385,14 @@ export async function closeTicket(
     throw new Error('Ticket already closed');
   }
 
-  const result = await autoChangeStatus(bot.api, user, 'CLIENT_RESOLVED');
+  const desk = requireSupportDesk(user);
+  const result = await autoChangeStatus(desk, user, 'CLIENT_RESOLVED');
   if (!result.changed) {
     throw new Error('Failed to close ticket');
   }
 
   if (user.topicId) {
-    await notifyTopicAboutClose(user.topicId, resolved, feedback);
+    await notifyTopicAboutClose(desk, user.topicId, resolved, feedback);
   }
 
   logger.info({ userId: user.id, resolved, feedback }, 'Web ticket closed');
