@@ -202,6 +202,7 @@ describe('web-chat.service', () => {
         status: 'OPEN',
       });
       expect(userRepository.createWebUser).toHaveBeenCalledWith({
+        projectId: 1,
         webSessionId: 'session-123',
         sourceUrl: 'https://example.com',
         sourceCity: 'Moscow',

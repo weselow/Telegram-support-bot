@@ -49,7 +49,7 @@ vi.mock('../../../utils/logger.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
   project: ProjectScope;
@@ -122,6 +122,8 @@ describe('message', () => {
 
     it('should accept the message through the core in the ticket topic', async () => {
       await privateMessageHandler(mockCtx as unknown as BotContext);
+
+      expect(findUserByTgId).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
 
       expect(acceptVisitorMessage).toHaveBeenCalledWith(mockCtx.api, user, 342, {
         channel: 'TELEGRAM',
@@ -215,9 +217,11 @@ describe('message', () => {
 
       await privateMessageHandler(mockCtx as unknown as BotContext);
 
-      expect(onboardingService.setOnboardingState).toHaveBeenCalledWith(BigInt(123456), {
-        step: 'awaiting_question',
-      });
+      expect(onboardingService.setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
+        BigInt(123456),
+        { step: 'awaiting_question' }
+      );
       // До 9u9.5.8 название магазина в приветствие подставляет константа проекта: посетитель
       // должен видеть тот же текст, что и раньше
       expect(mockCtx.reply).toHaveBeenCalledWith(
