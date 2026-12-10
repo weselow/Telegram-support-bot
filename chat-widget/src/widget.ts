@@ -661,17 +661,6 @@ export class ChatWidget {
     applyBrandColor(this.button.getElement(), this.config.theme.brandColor)
   }
 
-  /** The greeting as the first support message, while the chat has no history */
-  private showGreeting(): void {
-    if (!this.config.greeting) return
-    this.messages?.addMessage({
-      id: 'greeting',
-      text: this.config.greeting,
-      from: 'support',
-      timestamp: new Date().toISOString()
-    })
-  }
-
   private createContainer(): void {
     // Create container
     this.container = new ChatContainer({
@@ -706,7 +695,6 @@ export class ChatWidget {
       onScrollTop: () => this.loadMoreHistory()
     })
     containerEl.appendChild(this.messages.getElement())
-    this.showGreeting()
 
     // Create status bar
     this.statusBar = new StatusBar(containerEl, {

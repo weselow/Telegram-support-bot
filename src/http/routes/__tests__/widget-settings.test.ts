@@ -95,7 +95,6 @@ describe('widget-settings', () => {
         color: '#9d174d',
         position: 'left',
         variant: 'auto',
-        greeting: '',
         sound: true,
         notifications: true,
         autoOpen: false,

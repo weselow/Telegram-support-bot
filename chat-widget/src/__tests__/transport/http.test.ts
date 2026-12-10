@@ -493,7 +493,6 @@ describe('HttpClient.getWidgetSettings', () => {
     color: '#0f766e',
     position: 'left',
     variant: 'auto',
-    greeting: '',
     sound: true,
     notifications: true,
     autoOpen: false

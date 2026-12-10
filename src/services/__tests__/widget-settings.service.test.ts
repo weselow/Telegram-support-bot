@@ -14,6 +14,7 @@ vi.mock('../bot-info.service.js', () => ({
 import {
   DEFAULT_WIDGET_SETTINGS,
   getPublicWidgetSettings,
+  getWidgetGreeting,
   parseWidgetSettings,
   readWidgetSettings,
 } from '../widget-settings.service.js';
@@ -106,7 +107,6 @@ describe('widget-settings.service', () => {
         color: '#0066cc',
         position: 'right',
         variant: 'auto',
-        greeting: '',
         sound: true,
         notifications: true,
         autoOpen: false,
@@ -121,6 +121,7 @@ describe('widget-settings.service', () => {
       expect(settings.operatorName).toBe('Анна');
       expect(settings.avatarUrl).toBeNull();
       expect(settings.color).toBe('#0f766e');
+      expect(settings).not.toHaveProperty('greeting');
       expect(getBotInfo).not.toHaveBeenCalled();
     });
 
@@ -134,6 +135,21 @@ describe('widget-settings.service', () => {
       expect(getBotInfo).toHaveBeenCalledWith(2, 'pk_key');
       expect(settings.operatorName).toBe('Поддержка');
       expect(settings.avatarUrl).toBe('/api/chat/bot-avatar?key=pk_key');
+    });
+  });
+
+  describe('getWidgetGreeting', () => {
+    it('should give the greeting saved in the widget settings', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue({ widgetSettings: CUSTOM } as never);
+
+      expect(await getWidgetGreeting(2)).toBe('Здравствуйте!\nЯ Анна.');
+      expect(projectRepository.findById).toHaveBeenCalledWith(2);
+    });
+
+    it('should give an empty greeting when nothing is saved', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue({ widgetSettings: null } as never);
+
+      expect(await getWidgetGreeting(1)).toBe('');
     });
   });
 });

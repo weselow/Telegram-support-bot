@@ -189,6 +189,22 @@ describe('websocket', () => {
       );
     });
 
+    it('should greet a new visitor with the greeting from the widget settings instead of the default welcome', async () => {
+      findProject.mockResolvedValue({
+        ...PROJECT_ROW,
+        widgetSettings: { greeting: 'Здравствуйте! Я Анна.' },
+        texts: { 'webOnboarding.welcome': 'Привет виджету от {site}' },
+      });
+
+      await connect();
+
+      expect(sendToSession.mock.calls.filter((call) => call[1] === 'message')).toHaveLength(1);
+      expect(sentWelcome()).toEqual(expect.objectContaining({ text: 'Здравствуйте! Я Анна.' }));
+      expect(createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ text: 'Здравствуйте! Я Анна.' })
+      );
+    });
+
     it('should take the web welcome of the project of the visitor, never the welcome of the personal chat', async () => {
       resolveWidgetProject.mockResolvedValue({ id: 8, allowAnyOrigin: false, domains: [] });
       findByWebSessionId.mockResolvedValue({ ...VISITOR, projectId: 8 });

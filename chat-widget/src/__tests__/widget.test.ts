@@ -244,7 +244,7 @@ describe('widget', () => {
       vi.restoreAllMocks()
     })
 
-    it('should show the color, side, name and greeting from the project settings', async () => {
+    it('should show the color, side and name from the project settings', async () => {
       serve(SERVER_SETTINGS)
       widget = new ChatWidget({ ...ADDRESSES, key: KEY })
 
@@ -259,8 +259,29 @@ describe('widget', () => {
       expect(button.style.left).toBe('20px')
       expect(header()).toBe('Анна, Мебель Дом')
       expect(document.querySelector('.chat-header__avatar-initial')?.textContent).toBe('А')
-      expect(document.querySelector('.chat-messages')?.textContent).toContain('Здравствуйте! Я Анна.')
       expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/api/chat/bot-info'))).toBe(false)
+    })
+
+    it('should draw no greeting of its own: the only greeting comes from the server in the chat', async () => {
+      serve(SERVER_SETTINGS)
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await widget.init()
+
+      expect(document.querySelector('.chat-messages')).not.toBeNull()
+      expect(document.querySelector('.chat-messages')?.textContent).not.toContain('Здравствуйте! Я Анна.')
+    })
+
+    it('should set no color of its own while the server gives the standard color', async () => {
+      serve({ ...SERVER_SETTINGS, color: '#0066cc', position: 'right' })
+      widget = new ChatWidget(ADDRESSES)
+
+      await widget.init()
+
+      expect(document.querySelector('.chat-button')?.getAttribute('style')).toBeNull()
+      const wrapper = document.querySelector<HTMLElement>('.chat-widget')!
+      expect(wrapper.style.getPropertyValue('--chat-primary')).toBe('')
+      expect(wrapper.style.getPropertyValue('--chat-primary-light')).toBe('')
     })
 
     it('should keep what the embed code sets explicitly over the server settings', async () => {

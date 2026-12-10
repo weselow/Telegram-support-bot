@@ -19,12 +19,17 @@ export interface ServerWidgetSettings {
   color: string
   position: 'right' | 'left'
   variant: 'auto' | 'modal' | 'drawer'
-  /** First message in the chat before the visitor writes; empty — none */
-  greeting: string
   sound: boolean
   notifications: boolean
   autoOpen: boolean
 }
+
+/**
+ * The standard color of the stylesheet (--chat-primary in styles/base.css). The
+ * server gives it while the owner has not picked a color; the widget then sets
+ * no color of its own, so the stylesheet shades and a site's CSS stay in force.
+ */
+const STANDARD_COLOR = '#0066cc'
 
 const POSITIONS = ['right', 'left']
 const VARIANTS = ['auto', 'modal', 'drawer']
@@ -39,7 +44,6 @@ export function isServerWidgetSettings(value: unknown): value is ServerWidgetSet
     typeof s.color === 'string' &&
     POSITIONS.includes(s.position as string) &&
     VARIANTS.includes(s.variant as string) &&
-    typeof s.greeting === 'string' &&
     typeof s.sound === 'boolean' &&
     typeof s.notifications === 'boolean' &&
     typeof s.autoOpen === 'boolean'
@@ -55,18 +59,20 @@ function definedOnly(config: PartialWidgetConfig): PartialWidgetConfig {
 
 /**
  * Page config on top of the server settings. The server color is skipped when
- * the page picked the chatgpt theme: that theme has its own colors.
+ * the page picked the chatgpt theme (it has its own colors) and when it is the
+ * standard color (the stylesheet already has it).
  */
 export function mergeServerSettings(
   page: PartialWidgetConfig,
   server: ServerWidgetSettings
 ): PartialWidgetConfig {
   const pageConfig = definedOnly(page)
-  const serverColor = pageConfig.themePreset === 'chatgpt' ? {} : { brandColor: server.color }
+  const keepStylesheetColor =
+    pageConfig.themePreset === 'chatgpt' || server.color.toLowerCase() === STANDARD_COLOR
+  const serverColor = keepStylesheetColor ? {} : { brandColor: server.color }
   return {
     variant: server.variant,
     position: server.position,
-    greeting: server.greeting,
     sound: server.sound,
     notifications: server.notifications,
     autoOpen: server.autoOpen,

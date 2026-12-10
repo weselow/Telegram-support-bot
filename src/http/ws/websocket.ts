@@ -12,6 +12,7 @@ import {
 } from './connection-manager.js';
 import { handleWebSocketMessage } from './handler.js';
 import { getVisitorText } from '../../services/visitor-texts.service.js';
+import { getWidgetGreeting } from '../../services/widget-settings.service.js';
 import { logger } from '../../utils/logger.js';
 import { isOriginAllowedForProject, isOriginCheckEnabled } from '../../utils/cors.js';
 import { captureError } from '../../config/sentry.js';
@@ -191,7 +192,10 @@ async function sendWelcomeMessage(
   userId: string,
   projectId: number
 ): Promise<void> {
-  const text = await getVisitorText(projectId, 'webOnboarding.welcome');
+  // Приветствие из настроек виджета — единственное приветствие чата; не задано — текст по умолчанию
+  const greeting = await getWidgetGreeting(projectId);
+  const text =
+    greeting !== '' ? greeting : await getVisitorText(projectId, 'webOnboarding.welcome');
   const welcomeMessage = await messageRepository.createWebMessage({
     userId,
     topicMessageId: undefined,

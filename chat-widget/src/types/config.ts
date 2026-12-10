@@ -57,9 +57,6 @@ export interface WidgetConfig {
 
   /** Enable browser notifications */
   notifications: boolean
-
-  /** First message in the chat before the visitor writes; empty — none */
-  greeting: string
 }
 
 /** Anything a caller may pass in: nested groups can be filled in piece by piece. */
@@ -89,8 +86,7 @@ export const DEFAULT_CONFIG: Omit<WidgetConfig, 'apiUrl' | 'wsUrl' | 'baseUrl'> 
   debug: false,
   autoOpen: false,
   sound: true,
-  notifications: true,
-  greeting: ''
+  notifications: true
 }
 
 /** Shown when the widget cannot tell which host to talk to. */

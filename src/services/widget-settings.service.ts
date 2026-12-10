@@ -45,8 +45,11 @@ export type WidgetSettings = {
   autoOpen: boolean;
 };
 
-/** Что получает виджет на сайте: имя и картинка уже выбраны между ботом и своими */
-export type PublicWidgetSettings = Omit<WidgetSettings, 'useBotIdentity'> & {
+/**
+ * Что получает виджет на сайте: имя и картинка уже выбраны между ботом и своими.
+ * Приветствия здесь нет: его шлёт сервер первым сообщением чата (getWidgetGreeting).
+ */
+export type PublicWidgetSettings = Omit<WidgetSettings, 'useBotIdentity' | 'greeting'> & {
   /** Адрес картинки оператора (относительный, от сервера); null — первая буква имени */
   avatarUrl: string | null;
 };
@@ -167,10 +170,29 @@ export async function getPublicWidgetSettings(
   publicKey?: string
 ): Promise<PublicWidgetSettings> {
   const project = await projectRepository.findById(projectId);
-  const { useBotIdentity, ...settings } = readWidgetSettings(project?.widgetSettings);
-  if (!useBotIdentity && settings.operatorName !== '') {
+  const stored = readWidgetSettings(project?.widgetSettings);
+  const settings = {
+    operatorName: stored.operatorName,
+    color: stored.color,
+    position: stored.position,
+    variant: stored.variant,
+    sound: stored.sound,
+    notifications: stored.notifications,
+    autoOpen: stored.autoOpen,
+  };
+  if (!stored.useBotIdentity && settings.operatorName !== '') {
     return { ...settings, avatarUrl: null };
   }
   const bot = await getBotInfo(projectId, publicKey);
   return { ...settings, operatorName: bot.name, avatarUrl: bot.avatarUrl };
+}
+
+/**
+ * Приветствие чата на сайте из настроек виджета; пусто — не задано, тогда сервер
+ * шлёт текст webOnboarding.welcome. Приветствие у чата одно: его шлёт сервер
+ * первым сообщением и пишет в историю, сам виджет своего не рисует.
+ */
+export async function getWidgetGreeting(projectId: number): Promise<string> {
+  const project = await projectRepository.findById(projectId);
+  return readWidgetSettings(project?.widgetSettings).greeting;
 }

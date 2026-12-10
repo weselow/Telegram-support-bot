@@ -11,7 +11,6 @@ const SERVER: ServerWidgetSettings = {
   color: '#0f766e',
   position: 'left',
   variant: 'drawer',
-  greeting: 'Здравствуйте!',
   sound: false,
   notifications: false,
   autoOpen: true
@@ -38,7 +37,6 @@ describe('server-settings', () => {
         apiUrl: 'https://chat.example.com',
         variant: 'drawer',
         position: 'left',
-        greeting: 'Здравствуйте!',
         sound: false,
         notifications: false,
         autoOpen: true,
@@ -60,6 +58,11 @@ describe('server-settings', () => {
 
     it('should not let an undefined page key wipe the server value', () => {
       expect(mergeServerSettings({ sound: undefined }, SERVER).sound).toBe(false)
+    })
+
+    it('should leave the stylesheet color while the server gives the standard one', () => {
+      expect(mergeServerSettings({}, { ...SERVER, color: '#0066cc' }).theme).toEqual({})
+      expect(mergeServerSettings({}, { ...SERVER, color: '#0066CC' }).theme).toEqual({})
     })
 
     it('should skip the server color under the chatgpt theme of the page', () => {
