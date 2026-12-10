@@ -6,7 +6,7 @@ import { openSupportTicket } from './topic.service.js';
 import { autoChangeStatus } from './status.service.js';
 import { acceptVisitorMessage, type VisitorMessage } from './visitor-message.service.js';
 import { sendToUser } from '../http/ws/connection-manager.js';
-import { messages } from '../config/messages.js';
+import { getVisitorText, type VisitorTextKey } from './visitor-texts.service.js';
 import { getProjectBot, getSupportDesk } from '../bot/bot-registry.js';
 import type { SupportDesk } from './support-desk.js';
 import { logger } from '../utils/logger.js';
@@ -112,15 +112,21 @@ function getDeskForVisitor(user: User): SupportDesk {
 
 /**
  * Send onboarding messages to a web user after their first message.
- * Messages are saved to database and sent via WebSocket.
+ * Messages are saved to database and sent via WebSocket. The texts come from
+ * the project of the visitor (visitor-texts.service).
  */
-async function sendWebOnboardingMessages(userId: string, topicId: number): Promise<void> {
-  const onboardingTexts = [messages.webOnboarding.ticketCreated, messages.webOnboarding.askPhone];
+async function sendWebOnboardingMessages(
+  user: Pick<User, 'id' | 'projectId'>,
+  topicId: number
+): Promise<void> {
+  const keys: VisitorTextKey[] = ['webOnboarding.ticketCreated', 'webOnboarding.askPhone'];
 
-  for (const text of onboardingTexts) {
+  for (const key of keys) {
+    const text = await getVisitorText(user.projectId, key);
+
     // Save to database
     const savedMessage = await messageRepository.createWebMessage({
-      userId,
+      userId: user.id,
       topicMessageId: undefined, // System messages, not from topic
       direction: 'SUPPORT_TO_USER',
       channel: 'WEB',
@@ -128,7 +134,7 @@ async function sendWebOnboardingMessages(userId: string, topicId: number): Promi
     });
 
     // Send via WebSocket
-    sendToUser(userId, 'message', {
+    sendToUser(user.id, 'message', {
       id: savedMessage.id,
       text,
       from: 'support',
@@ -137,7 +143,7 @@ async function sendWebOnboardingMessages(userId: string, topicId: number): Promi
     });
   }
 
-  logger.info({ userId, topicId }, 'Web onboarding messages sent');
+  logger.info({ userId: user.id, topicId }, 'Web onboarding messages sent');
 }
 
 /**
@@ -168,7 +174,7 @@ async function ensureTopic(
   });
 
   if (opened.created) {
-    await sendWebOnboardingMessages(user.id, opened.topicId);
+    await sendWebOnboardingMessages(user, opened.topicId);
   }
 
   return opened;
