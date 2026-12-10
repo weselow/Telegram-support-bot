@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { BotContext, ProjectScope } from '../../context.js';
-import { handleOnboarding } from '../onboarding.js';
+import {
+  handleOnboarding,
+  handleOnboardingCallback,
+  handleOnboardingContact,
+} from '../onboarding.js';
 import { messages } from '../../../config/messages.js';
 
 vi.mock('../../../services/onboarding.service.js', () => ({
@@ -35,6 +39,8 @@ vi.mock('../../../services/visitor-message.service.js', () => ({
 vi.mock('../../../db/repositories/user.repository.js', () => ({
   userRepository: {
     updateSourceUrl: vi.fn(),
+    findByTgUserId: vi.fn(),
+    updatePhone: vi.fn(),
   },
 }));
 
@@ -58,7 +64,7 @@ vi.mock('../../../utils/logger.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
   project: ProjectScope;
@@ -71,6 +77,7 @@ type MockContext = {
 describe('onboarding', () => {
   let getOnboardingState: Mock;
   let setOnboardingState: Mock;
+  let clearOnboardingState: Mock;
   let findUserByTgId: Mock;
   let createTicket: Mock;
   let openSupportTicket: Mock;
@@ -100,6 +107,7 @@ describe('onboarding', () => {
     const onboardingService = await import('../../../services/onboarding.service.js');
     getOnboardingState = onboardingService.getOnboardingState as Mock;
     setOnboardingState = onboardingService.setOnboardingState as Mock;
+    clearOnboardingState = onboardingService.clearOnboardingState as Mock;
 
     const ticketService = await import('../../../services/ticket.service.js');
     findUserByTgId = ticketService.findUserByTgId as Mock;
@@ -131,6 +139,35 @@ describe('onboarding', () => {
   });
 
   describe('handleOnboarding', () => {
+    it('should read the state and look the visitor up in the bot project', async () => {
+      await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(getOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+      expect(findUserByTgId).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+    });
+
+    it('should finish onboarding of the bot project when the phone is skipped by text', async () => {
+      getOnboardingState.mockResolvedValue({ step: 'awaiting_phone' });
+      mockCtx.message.text = messages.buttons.onboardingSkipPhone;
+
+      const handled = await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(handled).toBe(true);
+      expect(clearOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+    });
+
+    it('should ask a visitor with a phone to confirm it in the bot project', async () => {
+      findUserByTgId.mockResolvedValue({ ...closedUser, phone: '+79001234567' });
+
+      await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
+        BigInt(123456),
+        expect.objectContaining({ step: 'confirming_phone' }),
+      );
+    });
+
     it.each([
       ['a new visitor', null],
       ['a returning visitor', closedUser],
@@ -147,7 +184,7 @@ describe('onboarding', () => {
       expect(acceptVisitorMessage).not.toHaveBeenCalled();
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.ticketCreateError);
       expect(mockCtx.reply).toHaveBeenCalledTimes(1);
-      expect(clearOnboardingState).toHaveBeenCalledWith(BigInt(123456));
+      expect(clearOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({ projectId: PROJECT.projectId }),
         'Project has no support group, ticket not opened'
@@ -211,6 +248,7 @@ describe('onboarding', () => {
 
       expect(saved).toBe(newUser);
       expect(createTicket).toHaveBeenCalledWith({
+        projectId: PROJECT.projectId,
         tgUserId: BigInt(123456),
         tgUsername: 'testuser',
         tgFirstName: 'TestUser',
@@ -230,7 +268,7 @@ describe('onboarding', () => {
 
       await options.findVisitor();
 
-      expect(findUserByTgId).toHaveBeenCalledWith(BigInt(123456));
+      expect(findUserByTgId).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
     });
 
     it('should go on with the ticket a parallel message has already opened', async () => {
@@ -253,6 +291,7 @@ describe('onboarding', () => {
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.onboarding.ticketCreated);
       expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
         BigInt(123456),
         expect.objectContaining({ step: 'awaiting_phone' }),
       );
@@ -348,6 +387,7 @@ describe('onboarding', () => {
 
       expect(acceptVisitorMessage).not.toHaveBeenCalled();
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.ticketCreateError);
+      expect(clearOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
     });
 
     it('should ignore messages when onboarding is not started', async () => {
@@ -368,6 +408,90 @@ describe('onboarding', () => {
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.deliveryFailed);
       expect(mockCtx.reply).not.toHaveBeenCalledWith(messages.ticketCreateError);
       expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
+        BigInt(123456),
+        expect.objectContaining({ step: 'awaiting_phone' }),
+      );
+    });
+  });
+
+  describe('handleOnboardingContact', () => {
+    let findByTgUserId: Mock;
+    let contactCtx: MockContext & { message: { contact: { user_id: number; phone_number: string } } };
+
+    beforeEach(async () => {
+      const userRepo = await import('../../../db/repositories/user.repository.js');
+      findByTgUserId = userRepo.userRepository.findByTgUserId as Mock;
+      findByTgUserId.mockResolvedValue(newUser);
+      getOnboardingState.mockResolvedValue({ step: 'awaiting_phone' });
+      contactCtx = {
+        ...mockCtx,
+        message: { message_id: 43, contact: { user_id: 123456, phone_number: '+79001112233' } },
+      };
+    });
+
+    it('should save the phone and finish onboarding in the bot project', async () => {
+      const handled = await handleOnboardingContact(contactCtx as unknown as BotContext);
+
+      expect(handled).toBe(true);
+      expect(getOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+      expect(findByTgUserId).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+      expect(clearOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+    });
+
+    it('should finish onboarding in the bot project when the visitor is not found', async () => {
+      findByTgUserId.mockResolvedValue(null);
+
+      const handled = await handleOnboardingContact(contactCtx as unknown as BotContext);
+
+      expect(handled).toBe(true);
+      expect(contactCtx.reply).not.toHaveBeenCalled();
+      expect(clearOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+    });
+  });
+
+  describe('handleOnboardingCallback', () => {
+    let findByTgUserId: Mock;
+    let callbackCtx: MockContext & {
+      callbackQuery: { data: string };
+      answerCallbackQuery: Mock;
+      editMessageReplyMarkup: Mock;
+    };
+
+    beforeEach(async () => {
+      const userRepo = await import('../../../db/repositories/user.repository.js');
+      findByTgUserId = userRepo.userRepository.findByTgUserId as Mock;
+      findByTgUserId.mockResolvedValue({ ...newUser, phone: '+79001234567' });
+      getOnboardingState.mockResolvedValue({ step: 'confirming_phone' });
+      callbackCtx = {
+        ...mockCtx,
+        callbackQuery: { data: '' },
+        answerCallbackQuery: vi.fn().mockResolvedValue(true),
+        editMessageReplyMarkup: vi.fn().mockResolvedValue(true),
+      };
+    });
+
+    it.each([['onboard_phone_skip'], ['onboard_phone_yes'], ['onboard_phone_keep']])(
+      'should finish onboarding in the bot project on %s',
+      async (data) => {
+        callbackCtx.callbackQuery.data = data;
+
+        const handled = await handleOnboardingCallback(callbackCtx as unknown as BotContext);
+
+        expect(handled).toBe(true);
+        expect(getOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+        expect(findByTgUserId).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+        expect(clearOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
+      },
+    );
+
+    it('should wait for a new phone in the bot project on onboard_phone_change', async () => {
+      callbackCtx.callbackQuery.data = 'onboard_phone_change';
+
+      await handleOnboardingCallback(callbackCtx as unknown as BotContext);
+
+      expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
         BigInt(123456),
         expect.objectContaining({ step: 'awaiting_phone' }),
       );

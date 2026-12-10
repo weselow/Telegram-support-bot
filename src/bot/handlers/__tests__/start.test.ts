@@ -42,7 +42,7 @@ vi.mock('../../../utils/logger.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
   project: ProjectScope;
@@ -92,6 +92,7 @@ describe('startHandler', () => {
     await startHandler(mockCtx as unknown as BotContext);
 
     expect(setOnboardingState).toHaveBeenCalledWith(
+      PROJECT.projectId,
       BigInt(123456),
       expect.objectContaining({ step: 'awaiting_question' })
     );
@@ -141,6 +142,7 @@ describe('startHandler', () => {
         'User arrived from website redirect',
       );
       expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
         BigInt(123456),
         expect.objectContaining({
           step: 'awaiting_question',
@@ -177,6 +179,7 @@ describe('startHandler', () => {
         'No redirect data found for payload',
       );
       expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
         BigInt(123456),
         { step: 'awaiting_question' },
       );
@@ -203,6 +206,7 @@ describe('startHandler', () => {
 
       expect(getRedirectData).not.toHaveBeenCalled();
       expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
         BigInt(123456),
         { step: 'awaiting_question' },
       );
@@ -250,6 +254,7 @@ describe('startHandler', () => {
 
       expect(getRedirectData).not.toHaveBeenCalled();
       expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
         BigInt(123456),
         { step: 'awaiting_question' },
       );
@@ -282,6 +287,7 @@ describe('startHandler', () => {
 
       // Only ip should be set, not sourceUrl or sourceCity
       expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
         BigInt(123456),
         expect.objectContaining({
           step: 'awaiting_question',
@@ -291,8 +297,8 @@ describe('startHandler', () => {
 
       // Verify sourceUrl and sourceCity are NOT in the call
       const call = vi.mocked(setOnboardingState).mock.calls[0];
-      expect(call?.[1]).not.toHaveProperty('sourceUrl');
-      expect(call?.[1]).not.toHaveProperty('sourceCity');
+      expect(call?.[2]).not.toHaveProperty('sourceUrl');
+      expect(call?.[2]).not.toHaveProperty('sourceCity');
     });
   });
 

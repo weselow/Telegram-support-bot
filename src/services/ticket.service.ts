@@ -4,6 +4,7 @@ import { eventRepository } from '../db/repositories/event.repository.js';
 import { logger } from '../utils/logger.js';
 
 export interface CreateTicketData {
+  projectId: number;
   tgUserId: bigint;
   tgUsername: string | null;
   tgFirstName: string;
@@ -13,14 +14,18 @@ export interface CreateTicketData {
   question?: string | undefined;
 }
 
-export async function findUserByTgId(tgUserId: bigint): Promise<User | null> {
-  return userRepository.findByTgUserId(tgUserId);
+export async function findUserByTgId(projectId: number, tgUserId: bigint): Promise<User | null> {
+  return userRepository.findByTgUserId(projectId, tgUserId);
 }
 
 export async function createTicket(data: CreateTicketData): Promise<User> {
-  logger.info({ tgUserId: data.tgUserId.toString() }, 'Creating new ticket');
+  logger.info(
+    { projectId: data.projectId, tgUserId: data.tgUserId.toString() },
+    'Creating new ticket'
+  );
 
   const user = await userRepository.create({
+    projectId: data.projectId,
     tgUserId: data.tgUserId,
     tgUsername: data.tgUsername,
     tgFirstName: data.tgFirstName,
@@ -44,6 +49,6 @@ export async function createTicket(data: CreateTicketData): Promise<User> {
   return user;
 }
 
-export async function findUserByTopicId(topicId: number): Promise<User | null> {
-  return userRepository.findByTopicId(topicId);
+export async function findUserByTopicId(projectId: number, topicId: number): Promise<User | null> {
+  return userRepository.findByTopicId(projectId, topicId);
 }

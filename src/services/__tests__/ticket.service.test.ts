@@ -43,16 +43,16 @@ describe('ticket.service', () => {
       };
       userRepository.findByTgUserId.mockResolvedValue(mockUser);
 
-      const result = await findUserByTgId(BigInt(123456));
+      const result = await findUserByTgId(7, BigInt(123456));
 
       expect(result).toEqual(mockUser);
-      expect(userRepository.findByTgUserId).toHaveBeenCalledWith(BigInt(123456));
+      expect(userRepository.findByTgUserId).toHaveBeenCalledWith(7, BigInt(123456));
     });
 
     it('should return null when user not found', async () => {
       userRepository.findByTgUserId.mockResolvedValue(null);
 
-      const result = await findUserByTgId(BigInt(999999));
+      const result = await findUserByTgId(7, BigInt(999999));
 
       expect(result).toBeNull();
     });
@@ -67,16 +67,16 @@ describe('ticket.service', () => {
       };
       userRepository.findByTopicId.mockResolvedValue(mockUser);
 
-      const result = await findUserByTopicId(100);
+      const result = await findUserByTopicId(7, 100);
 
       expect(result).toEqual(mockUser);
-      expect(userRepository.findByTopicId).toHaveBeenCalledWith(100);
+      expect(userRepository.findByTopicId).toHaveBeenCalledWith(7, 100);
     });
 
     it('should return null when topic not found', async () => {
       userRepository.findByTopicId.mockResolvedValue(null);
 
-      const result = await findUserByTopicId(999);
+      const result = await findUserByTopicId(7, 999);
 
       expect(result).toBeNull();
     });
@@ -84,6 +84,7 @@ describe('ticket.service', () => {
 
   describe('createTicket', () => {
     const ticketData = {
+      projectId: 7,
       tgUserId: BigInt(123456),
       tgUsername: 'johndoe',
       tgFirstName: 'John',
@@ -105,6 +106,7 @@ describe('ticket.service', () => {
 
       expect(result).toEqual(mockUser);
       expect(userRepository.create).toHaveBeenCalledWith({
+        projectId: 7,
         tgUserId: ticketData.tgUserId,
         tgUsername: ticketData.tgUsername,
         tgFirstName: ticketData.tgFirstName,
@@ -122,6 +124,7 @@ describe('ticket.service', () => {
 
     it('should create ticket without optional fields', async () => {
       const minimalData = {
+        projectId: 7,
         tgUserId: BigInt(123456),
         tgUsername: null,
         tgFirstName: 'John',
@@ -135,6 +138,7 @@ describe('ticket.service', () => {
 
       expect(result.id).toBe('user-2');
       expect(userRepository.create).toHaveBeenCalledWith({
+        projectId: 7,
         tgUserId: minimalData.tgUserId,
         tgUsername: null,
         tgFirstName: 'John',

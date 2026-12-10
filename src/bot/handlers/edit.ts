@@ -12,7 +12,7 @@ export async function privateEditHandler(ctx: BotContext): Promise<void> {
   }
 
   const tgUserId = BigInt(ctx.from.id);
-  const user = await findUserByTgId(tgUserId);
+  const user = await findUserByTgId(ctx.project.projectId, tgUserId);
 
   if (!user) {
     // User not registered yet, nothing to mirror
@@ -58,7 +58,7 @@ export async function supportEditHandler(ctx: BotContext): Promise<void> {
   }
 
   // Find user by topic ID
-  const user = await findUserByTopicId(topicId);
+  const user = await findUserByTopicId(ctx.project.projectId, topicId);
   if (!user) {
     return;
   }

@@ -69,7 +69,7 @@ export async function historyHandler(ctx: BotContext): Promise<void> {
   }
 
   try {
-    const user = await findUserByTopicId(topicId);
+    const user = await findUserByTopicId(ctx.project.projectId, topicId);
     if (!user) {
       logger.warn({ topicId }, 'History requested for unknown topic');
       await ctx.reply(messages.history.userNotFound, {

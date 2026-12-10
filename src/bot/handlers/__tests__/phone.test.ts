@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { BotContext } from '../../context.js';
-import { phoneChangeHandler, phoneConfirmHandler } from '../phone.js';
+import { contactHandler, phoneChangeHandler, phoneConfirmHandler } from '../phone.js';
 import { messages } from '../../../config/messages.js';
 
 vi.mock('../../../db/repositories/user.repository.js', () => ({
@@ -20,7 +20,7 @@ vi.mock('../../../utils/logger.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
 
 describe('phone', () => {
   let findById: Mock;
@@ -75,6 +75,24 @@ describe('phone', () => {
       });
       expect(ctx.editMessageReplyMarkup).not.toHaveBeenCalled();
       expect(ctx.reply).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('contactHandler', () => {
+    it('should save the phone of the visitor found in the bot project', async () => {
+      const repo = (await import('../../../db/repositories/user.repository.js')).userRepository;
+      const findByTgUserId = repo.findByTgUserId as Mock;
+      findByTgUserId.mockResolvedValue(visitor);
+      const contactCtx = {
+        ...ctx,
+        message: { message_id: 1, contact: { user_id: 555, phone_number: '+79001112233' } },
+      };
+
+      await contactHandler(contactCtx as unknown as BotContext);
+
+      expect(findByTgUserId).toHaveBeenCalledWith(PROJECT.projectId, BigInt(555));
+      expect(repo.updatePhone).toHaveBeenCalledWith('user-1', '+79001112233');
+      expect(ctx.reply).toHaveBeenCalledWith(messages.phone.updated);
     });
   });
 });

@@ -58,7 +58,7 @@ export async function startHandler(ctx: BotContext): Promise<void> {
   }
 
   // Start onboarding flow
-  await setOnboardingState(BigInt(tgUserId), onboardingState);
+  await setOnboardingState(ctx.project.projectId, BigInt(tgUserId), onboardingState);
 
   await ctx.reply(formatMessage(messages.welcome, { site: DEFAULT_PROJECT_SITE_NAME }));
 }

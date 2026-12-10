@@ -116,7 +116,7 @@ export async function contactHandler(ctx: BotContext): Promise<void> {
     return;
   }
 
-  const user = await userRepository.findByTgUserId(BigInt(ctx.from.id));
+  const user = await userRepository.findByTgUserId(ctx.project.projectId, BigInt(ctx.from.id));
   if (!user) {
     logger.warn({ tgUserId: ctx.from.id }, 'Contact received from unknown user');
     await ctx.reply(messages.phone.noTicket);
