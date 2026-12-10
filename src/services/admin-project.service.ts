@@ -9,8 +9,12 @@ import { logger } from '../utils/logger.js';
 /** Самое длинное название проекта, в знаках */
 export const PROJECT_NAME_MAX_LENGTH = 100;
 
-/** Управляющие знаки (C0, DEL, C1) — в названии не допускаются */
-const CONTROL_CHARS = /\p{Cc}/u;
+/**
+ * Управляющие знаки — в названии не допускаются: C0, DEL, C1 (Cc), невидимые знаки
+ * форматирования и смены направления текста (Cf: U+200B, U+202E…), разделители строки
+ * и абзаца (U+2028, U+2029)
+ */
+const CONTROL_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 export interface ProjectConnectionView {
   status: TelegramConnectionStatus;

@@ -127,6 +127,23 @@ describe('ProjectsPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(5)
   })
 
+  it.each([
+    [1, 'занято 1 место из 1'],
+    [2, 'занято 2 места из 2'],
+    [5, 'занято 5 мест из 5'],
+    [11, 'занято 11 мест из 11'],
+    [21, 'занято 21 место из 21'],
+    [22, 'занято 22 места из 22'],
+  ])('should agree the word with %d places taken', async (count, text) => {
+    openProjects({
+      projects: Array.from({ length: count }, (_, index) => project({ id: index + 1, name: `Сайт ${String(index + 1)}` })),
+      limit: { used: count, max: count },
+    })
+
+    const heading = await screen.findByRole('heading', { level: 2, name: /Больше сайтов добавить нельзя/ })
+    expect(heading).toHaveTextContent(`Больше сайтов добавить нельзя: ${text}`)
+  })
+
   it('should explain the limit instead of the invitation when no project is allowed at all', async () => {
     openProjects({ projects: [], limit: { used: 0, max: 0 } })
 

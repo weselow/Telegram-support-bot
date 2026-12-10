@@ -83,14 +83,14 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
 }
 
 function LimitNotice({ limit }: { limit: ProjectList['limit'] }) {
-  const places = plural(limit.max, 'места', 'мест', 'мест')
+  const places = plural(limit.used, 'место', 'места', 'мест')
   return (
     <div className="notice info" role="status">
       <span className="dot info" aria-hidden="true" />
       <div>
-        <h3>
+        <h2>
           Больше сайтов добавить нельзя: занято {limit.used} {places} из {limit.max}
-        </h3>
+        </h2>
         <p>Столько проектов разрешено одному аккаунту. Те, что уже подключены, работают как раньше.</p>
         <p>
           <strong className="medium">Что сделать:</strong> напишите служебному боту, через который вы

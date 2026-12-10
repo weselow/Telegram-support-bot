@@ -27,6 +27,13 @@ describe('projects', () => {
     await expect(getProject('8')).rejects.toMatchObject({ status: 404, code: 'PROJECT_NOT_FOUND' })
   })
 
+  it('should keep a project number taken from the address inside one path segment', async () => {
+    const fetchMock = fakeServer({ 'GET /api/admin/projects/8%2F..%2F..': fail(404, 'PROJECT_NOT_FOUND') })
+
+    await expect(getProject('8/../..')).rejects.toMatchObject({ status: 404 })
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/admin/projects/8%2F..%2F..')
+  })
+
   it('should send the name to create a project and pass the limit error on', async () => {
     const fetchMock = fakeServer({
       'POST /api/admin/projects': [{ status: 201, body: { success: true, data: PROJECT } }, fail(409, 'PROJECT_LIMIT_REACHED')],

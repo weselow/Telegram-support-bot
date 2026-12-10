@@ -300,6 +300,11 @@ describe('admin-projects', () => {
       ['too long', { name: 'я'.repeat(101) }],
       ['control character', { name: 'Сайт\u0007' }],
       ['line break inside', { name: 'Сай\nт' }],
+      ['zero width space (Cf)', { name: 'Сай\u200Bт' }],
+      ['right-to-left override (Cf)', { name: '\u202EСайт' }],
+      ['soft hyphen (Cf)', { name: 'Сай\u00ADт' }],
+      ['line separator (Zl)', { name: 'Сай\u2028т' }],
+      ['paragraph separator (Zp)', { name: 'Сай\u2029т' }],
       ['not a string', { name: 42 }],
     ])('should answer 400 INVALID_NAME for %s', async (_case, payload) => {
       const response = await create(payload);

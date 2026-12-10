@@ -36,7 +36,7 @@ export function listProjects(signal?: AbortSignal): Promise<ProjectList> {
 
 /** Один проект; чужой или несуществующий — ApiError 404 PROJECT_NOT_FOUND */
 export function getProject(projectId: number | string, signal?: AbortSignal): Promise<ProjectSummary> {
-  return apiRequest<ProjectSummary>(`${PROJECTS_PATH}/${String(projectId)}`, signal ? { signal } : {})
+  return apiRequest<ProjectSummary>(`${PROJECTS_PATH}/${encodeURIComponent(String(projectId))}`, signal ? { signal } : {})
 }
 
 /**
