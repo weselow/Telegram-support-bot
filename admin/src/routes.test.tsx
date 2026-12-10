@@ -113,7 +113,10 @@ describe('routes', () => {
   })
 
   it('should open the first settings tab and switch between tabs', async () => {
-    fakeServer({ 'GET /api/admin/me': ok(meOf('owner')) })
+    fakeServer({
+      'GET /api/admin/me': ok(meOf('owner')),
+      'GET /api/admin/projects/5/widget-settings': fail(503, 'UNAVAILABLE'),
+    })
 
     const { router } = renderApp('/projects/5/settings')
 
@@ -129,11 +132,16 @@ describe('routes', () => {
     ])
     for (const [tab, heading] of [
       ['Telegram', 'Telegram'],
-      ['Виджет', 'Виджет'],
+      ['Виджет', null],
       ['Сроки', 'Сроки'],
       ['Тексты', 'Тексты'],
     ] as const) {
       fireEvent.click(within(tabs).getByRole('link', { name: tab }))
+      if (heading === null) {
+        // Вкладка «Виджет» — настоящий экран, у него своя проверка в WidgetSettingsPage.test.tsx
+        expect(await screen.findByText(/Не удалось загрузить настройки виджета/)).toBeInTheDocument()
+        continue
+      }
       expect(await screen.findByRole('heading', { level: 2, name: heading })).toBeInTheDocument()
     }
   })
