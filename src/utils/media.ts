@@ -1,9 +1,10 @@
 import type { Message } from 'grammy/types';
 import type { MediaType } from '../generated/prisma/client.js';
+import { signMediaPath } from './media-url.js';
 
 /**
  * Вложение сообщения: короткая подпись для истории и ссылка на файл Telegram,
- * чтобы веб-чат открывал вложение через /api/media/:fileId.
+ * чтобы веб-чат открывал вложение подписанным адресом /api/media/:fileId (media-url.ts).
  */
 interface MediaContent {
   placeholder: string;
@@ -105,16 +106,17 @@ interface StoredMedia {
 }
 
 /**
- * Разложить сохранённое вложение по полям виджета.
+ * Разложить сохранённое вложение по полям виджета. Адрес подписан для проекта
+ * посетителя: без подписи /api/media файл не отдаёт.
  * Записи без типа сделаны до его появления в схеме — отдаём их ссылкой:
  * ссылка работает для любого файла, а тег img на документе даёт битую картинку.
  */
-export function buildMediaUrls(media: StoredMedia): MediaUrls {
+export function buildMediaUrls(media: StoredMedia, projectId: number): MediaUrls {
   if (!media.mediaFileId) {
     return {};
   }
 
-  const url = `/api/media/${media.mediaFileId}`;
+  const url = signMediaPath(media.mediaFileId, projectId);
 
   if (media.mediaType === 'IMAGE') {
     return { imageUrl: url };

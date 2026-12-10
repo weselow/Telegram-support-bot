@@ -192,7 +192,12 @@ describe('Repositories Integration Tests', () => {
 
     it('should keep one tgUserId in two projects as two different visitors', async () => {
       const otherProjectId = await createOtherProject();
-      const visitor = { tgUserId: BigInt(505050), tgUsername: null, tgFirstName: 'Двое', topicId: 960 };
+      const visitor = {
+        tgUserId: BigInt(505050),
+        tgUsername: null,
+        tgFirstName: 'Двое',
+        topicId: 960,
+      };
       const inDefault = await userRepository.create({ ...visitor, projectId: DEFAULT_PROJECT_ID });
       const inOther = await userRepository.create({ ...visitor, projectId: otherProjectId });
 
@@ -483,6 +488,77 @@ describe('Repositories Integration Tests', () => {
       });
 
       expect(messages).toHaveLength(0);
+    });
+  });
+
+  describe('MessageMap Repository: media access', () => {
+    const OWN_SESSION = 'media-session-own';
+    const OTHER_SESSION = 'media-session-other';
+    let otherProjectId: number;
+    let ownUserId: string;
+    let otherUserId: string;
+
+    beforeEach(async () => {
+      const otherProject = await testPrisma.project.create({
+        data: {
+          accountId: 1,
+          name: 'Чужой проект',
+          publicKey: 'pk_00000000000000000000000000000003',
+        },
+      });
+      otherProjectId = otherProject.id;
+      ownUserId = (
+        await userRepository.createWebUser({
+          projectId: DEFAULT_PROJECT_ID,
+          webSessionId: OWN_SESSION,
+        })
+      ).id;
+      otherUserId = (
+        await userRepository.createWebUser({
+          projectId: otherProjectId,
+          webSessionId: OTHER_SESSION,
+        })
+      ).id;
+    });
+
+    function addMedia(userId: string, mediaFileId: string, isInternal = false) {
+      return testPrisma.messageMap.create({
+        data: { userId, direction: 'SUPPORT_TO_USER', channel: 'WEB', mediaFileId, isInternal },
+      });
+    }
+
+    it('should find a visitor file only in its own project', async () => {
+      const own = await addMedia(ownUserId, 'file-own');
+
+      expect(
+        (await messageRepository.findByMediaFileIdForVisitor('file-own', DEFAULT_PROJECT_ID))?.id
+      ).toBe(own.id);
+      expect(
+        await messageRepository.findByMediaFileIdForVisitor('file-own', otherProjectId)
+      ).toBeNull();
+    });
+
+    it('should not find a file of an internal note for the visitor but find it for the project', async () => {
+      const note = await addMedia(ownUserId, 'file-note', true);
+
+      expect(
+        await messageRepository.findByMediaFileIdForVisitor('file-note', DEFAULT_PROJECT_ID)
+      ).toBeNull();
+      expect(
+        (await messageRepository.findByMediaFileIdInProject('file-note', DEFAULT_PROJECT_ID))?.id
+      ).toBe(note.id);
+    });
+
+    it('should find a file for the project only among its own tickets', async () => {
+      await addMedia(otherUserId, 'file-other-project');
+
+      expect(
+        await messageRepository.findByMediaFileIdInProject('file-other-project', DEFAULT_PROJECT_ID)
+      ).toBeNull();
+      expect(
+        (await messageRepository.findByMediaFileIdInProject('file-other-project', otherProjectId))
+          ?.userId
+      ).toBe(otherUserId);
     });
   });
 
