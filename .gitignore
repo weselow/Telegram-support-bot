@@ -71,3 +71,6 @@ prisma/*.db-journal
 # Project memory
 /.memory/
 .beads.gate.lock
+
+# Кэш сборки TypeScript (incremental)
+*.tsbuildinfo
