@@ -10,6 +10,16 @@ import type {
   FileUploadResponse
 } from '../types/messages'
 import { errorLogger } from '../utils/error-logger'
+import { withWidgetKey } from '../utils/widget-key'
+
+/** Error code of the server for a project key it does not know */
+const WIDGET_KEY_UNKNOWN = 'WIDGET_KEY_UNKNOWN'
+
+/**
+ * Outcome of the presence signal: 'key-unknown' — the server does not know the
+ * project key; 'failed' — anything else went wrong (network, refused origin, 5xx)
+ */
+export type PresenceResult = 'ok' | 'key-unknown' | 'failed'
 
 export class ChatHttpError extends Error {
   constructor(
@@ -37,10 +47,34 @@ export interface HistoryParams {
   after?: string
 }
 
+/** Error code from the server's { success: false, error: { code } } answer, if there is one */
+async function readErrorCode(response: Response): Promise<string | undefined> {
+  try {
+    const body = (await response.json()) as { error?: { code?: string } } | null
+    return body?.error?.code
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * How long the presence signal may wait for an answer. Past it the widget shows the
+ * chat button anyway: only a definite "unknown key" answer may keep it hidden.
+ */
+export const PRESENCE_TIMEOUT_MS = 3000
+
 export class HttpClient {
   private isReinitializing = false
 
-  constructor(private baseUrl: string) {}
+  constructor(
+    private baseUrl: string,
+    private key?: string
+  ) {}
+
+  /** Full server address of an endpoint with the project key */
+  private url(endpoint: string): string {
+    return withWidgetKey(`${this.baseUrl}${endpoint}`, this.key)
+  }
 
   /**
    * Make raw HTTP request (no retry logic)
@@ -49,7 +83,7 @@ export class HttpClient {
     endpoint: string,
     options: RequestInit = {}
   ): Promise<T> {
-    const url = `${this.baseUrl}${endpoint}`
+    const url = this.url(endpoint)
 
     // For POST requests without body, send empty JSON to satisfy Fastify's
     // Content-Type: application/json requirement
@@ -127,6 +161,39 @@ export class HttpClient {
   }
 
   /**
+   * Presence signal ("the widget is on this page") that also tells whether the
+   * server knows the project key. No body and no Content-Type: a simple request
+   * without a CORS preflight; the server takes the site from Origin. Never throws:
+   * only a definitely unknown key may keep the chat button hidden.
+   */
+  async reportPresence(): Promise<PresenceResult> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => { controller.abort() }, PRESENCE_TIMEOUT_MS)
+    try {
+      const response = await fetch(this.url('/api/chat/presence'), {
+        method: 'POST',
+        signal: controller.signal
+      })
+      if (response.ok) return 'ok'
+      if (response.status === 404 && (await readErrorCode(response)) === WIDGET_KEY_UNKNOWN) {
+        return 'key-unknown'
+      }
+      errorLogger.logWarning('Presence signal refused', {
+        endpoint: '/api/chat/presence',
+        status: response.status
+      })
+    } catch (error) {
+      errorLogger.logWarning('Presence signal failed', {
+        endpoint: '/api/chat/presence',
+        reason: controller.signal.aborted ? 'timeout' : (error as Error).message
+      })
+    } finally {
+      clearTimeout(timer)
+    }
+    return 'failed'
+  }
+
+  /**
    * Get message history
    */
   async getHistory(params: HistoryParams = {}): Promise<HistoryResponse> {
@@ -180,7 +247,7 @@ export class HttpClient {
     file: File,
     onProgress?: (progress: number) => void
   ): Promise<FileUploadResponse> {
-    const url = `${this.baseUrl}/api/chat/upload`
+    const url = this.url('/api/chat/upload')
     const formData = new FormData()
     formData.append('file', file)
 

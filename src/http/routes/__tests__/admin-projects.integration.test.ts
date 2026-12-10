@@ -114,7 +114,9 @@ describe('admin projects (integration)', () => {
     expect(list.json()).toEqual({
       success: true,
       data: {
-        projects: [{ id, name: 'Мебель Дом', domain: null, connection: null, openTickets: 0 }],
+        projects: [
+          { id, name: 'Мебель Дом', domain: null, connection: null, openTickets: 0, deletable: true },
+        ],
         limit: { used: 1, max: 5 },
       },
     });
@@ -172,8 +174,16 @@ describe('admin projects (integration)', () => {
         domain: 'b.example',
         connection: { status: 'GROUP_LOST', hasGroup: true, botUsername: 'first_bot' },
         openTickets: 3,
+        deletable: true,
       },
-      { id: second, name: 'Второй', domain: null, connection: null, openTickets: 0 },
+      {
+        id: second,
+        name: 'Второй',
+        domain: null,
+        connection: null,
+        openTickets: 0,
+        deletable: true,
+      },
     ]);
   });
 
@@ -194,5 +204,106 @@ describe('admin projects (integration)', () => {
     expect(foreignResponse.statusCode).toBe(404);
     expect(missingResponse.statusCode).toBe(404);
     expect(foreignResponse.json()).toEqual(missingResponse.json());
+  });
+  /** Проект с обращением, историей, перепиской, ссылкой входа, журналом, доменом и связкой */
+  async function newFilledProject(accountId: number, name: string, tag: string) {
+    const projectId = await newProject(accountId, name);
+    const user = await testPrisma.user.create({
+      data: { projectId, webSessionId: `session-${tag}`, status: 'NEW' },
+    });
+    await testPrisma.ticketEvent.create({ data: { userId: user.id, eventType: 'OPENED' } });
+    await testPrisma.messageMap.create({
+      data: { userId: user.id, direction: 'USER_TO_SUPPORT', channel: 'WEB', text: 'Привет' },
+    });
+    await testPrisma.webLinkToken.create({
+      data: { userId: user.id, token: `token-${tag}`, expiresAt: new Date(Date.now() + 60_000) },
+    });
+    await testPrisma.projectEvent.create({
+      data: {
+        projectId,
+        userId: user.id,
+        severity: 'WARNING',
+        kind: 'DELIVERY',
+        code: 'TEST',
+        message: 'Сбой доставки',
+      },
+    });
+    await testPrisma.projectDomain.create({ data: { projectId, domain: `${tag}.example` } });
+    await testPrisma.telegramConnection.create({
+      data: {
+        projectId,
+        botId: BigInt(projectId) + 5_000_000n,
+        botUsername: `${tag}_bot`,
+        botTokenEncrypted: 'x',
+        webhookSecret: `secret-${tag}`,
+      },
+    });
+    return { projectId, userId: user.id };
+  }
+
+  async function leftOf(projectId: number, userId: string) {
+    return {
+      projects: await testPrisma.project.count({ where: { id: projectId } }),
+      users: await testPrisma.user.count({ where: { projectId } }),
+      ticketEvents: await testPrisma.ticketEvent.count({ where: { userId } }),
+      messages: await testPrisma.messageMap.count({ where: { userId } }),
+      linkTokens: await testPrisma.webLinkToken.count({ where: { userId } }),
+      projectEvents: await testPrisma.projectEvent.count({ where: { projectId } }),
+      domains: await testPrisma.projectDomain.count({ where: { projectId } }),
+      connections: await testPrisma.telegramConnection.count({ where: { projectId } }),
+    };
+  }
+
+  function remove(cookie: string, projectId: number, confirmName: string) {
+    return app.inject({
+      method: 'DELETE',
+      url: `/api/admin/projects/${String(projectId)}`,
+      headers: { cookie },
+      payload: { confirmName },
+    });
+  }
+
+  it('should delete the project with everything it owns and keep the project of another account', async () => {
+    const owner = await newAccount('APPROVED');
+    const stranger = await newAccount('APPROVED');
+    const doomed = await newFilledProject(owner.id, 'Мебель Дом', 'doomed');
+    const kept = await newFilledProject(stranger.id, 'Кухни', 'kept');
+
+    const response = await remove(owner.cookie, doomed.projectId, 'Мебель Дом');
+
+    expect(response.statusCode).toBe(200);
+    expect(await leftOf(doomed.projectId, doomed.userId)).toEqual({
+      projects: 0,
+      users: 0,
+      ticketEvents: 0,
+      messages: 0,
+      linkTokens: 0,
+      projectEvents: 0,
+      domains: 0,
+      connections: 0,
+    });
+    expect(await leftOf(kept.projectId, kept.userId)).toEqual({
+      projects: 1,
+      users: 1,
+      ticketEvents: 1,
+      messages: 1,
+      linkTokens: 1,
+      projectEvents: 1,
+      domains: 1,
+      connections: 1,
+    });
+    const again = await remove(owner.cookie, doomed.projectId, 'Мебель Дом');
+    expect(again.statusCode).toBe(404);
+  });
+
+  it('should not let another account delete the project', async () => {
+    const owner = await newAccount('APPROVED');
+    const stranger = await newAccount('APPROVED');
+    const own = await newFilledProject(owner.id, 'Мебель Дом', 'own');
+
+    const response = await remove(stranger.cookie, own.projectId, 'Мебель Дом');
+
+    expect(response.statusCode).toBe(404);
+    expect(await testPrisma.project.count({ where: { id: own.projectId } })).toBe(1);
   });
 });

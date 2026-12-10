@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { captureError } from '../../../config/sentry.js';
 import {
   createAccountProject,
+  deleteAccountProject,
   getProjectView,
   listAccountProjects,
   parseProjectName,
@@ -74,6 +75,38 @@ async function getProject(request: FastifyRequest, reply: FastifyReply) {
   }
 }
 
+const DELETE_REFUSALS = {
+  protected: {
+    status: 409,
+    code: 'PROJECT_PROTECTED',
+    message: 'This project cannot be deleted',
+  },
+  'name-mismatch': {
+    status: 400,
+    code: 'CONFIRM_NAME_MISMATCH',
+    message: 'Confirm name does not match the project name',
+  },
+  'not-found': { status: 404, code: 'PROJECT_NOT_FOUND', message: 'Project not found' },
+} as const;
+
+/** DELETE /api/admin/projects/:projectId { confirmName } — удалить проект целиком */
+async function deleteProject(request: FastifyRequest, reply: FastifyReply) {
+  const project = getAdminProject(request);
+  try {
+    const result = await deleteAccountProject(project, request.body);
+    if (result !== 'deleted') {
+      const { status, code, message } = DELETE_REFUSALS[result];
+      return await reply.code(status).send({ success: false, error: { code, message } });
+    }
+    return await reply.send({ success: true, data: { id: project.id } });
+  } catch (error) {
+    return failInternal(reply, error, 'deleteAdminProject', {
+      accountId: project.accountId,
+      projectId: project.id,
+    });
+  }
+}
+
 /**
  * Маршруты одного проекта: каждый запрос проходит requireAdminProject.
  * Новый раздел проекта (мастер, настройки, обращения, журнал) регистрирует
@@ -83,6 +116,7 @@ function projectScope(scope: FastifyInstance): void {
   scope.decorateRequest('adminProject', null);
   scope.addHook('preHandler', requireAdminProject);
   scope.get(`${PROJECTS_PATH}/:projectId`, getProject);
+  scope.delete(`${PROJECTS_PATH}/:projectId`, deleteProject);
   adminMediaRoute(scope);
 }
 

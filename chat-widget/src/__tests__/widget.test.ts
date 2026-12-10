@@ -1,7 +1,15 @@
-import { describe, it, expect } from 'vitest'
-import { ChatWidget } from '../widget'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { ChatWidget, WIDGET_KEY_UNKNOWN_MESSAGE } from '../widget'
+import { PRESENCE_TIMEOUT_MS } from '../transport/http'
 import { MISSING_SERVER_URLS_MESSAGE } from '../types/config'
 import type { Message } from '../types'
+
+const ADDRESSES = {
+  apiUrl: 'https://chat.example.com',
+  wsUrl: 'wss://chat.example.com/ws/chat',
+  baseUrl: 'https://chat.example.com/chat-widget'
+}
+const KEY = 'pk_' + 'a'.repeat(32)
 
 describe('widget', () => {
   describe('constructor', () => {
@@ -16,14 +24,156 @@ describe('widget', () => {
     })
 
     it('should start when all addresses are given', () => {
-      expect(
-        () =>
-          new ChatWidget({
-            apiUrl: 'https://chat.example.com',
-            wsUrl: 'wss://chat.example.com/ws/chat',
-            baseUrl: 'https://chat.example.com/chat-widget'
+      expect(() => new ChatWidget(ADDRESSES)).not.toThrow()
+    })
+  })
+
+  describe('init', () => {
+    const mockFetch = vi.fn()
+    let warnSpy: ReturnType<typeof vi.spyOn>
+    let widget: ChatWidget | null = null
+
+    function keyUnknownResponse() {
+      return {
+        ok: false,
+        status: 404,
+        json: () =>
+          Promise.resolve({
+            success: false,
+            error: { code: 'WIDGET_KEY_UNKNOWN', message: 'Unknown widget key' }
           })
-      ).not.toThrow()
+      }
+    }
+
+    beforeEach(() => {
+      // jsdom never loads stylesheets: an already present link lets loadCSS resolve at once
+      const link = document.createElement('link')
+      link.rel = 'stylesheet'
+      link.href = `${ADDRESSES.baseUrl}/base.css`
+      document.head.appendChild(link)
+      mockFetch.mockReset()
+      vi.stubGlobal('fetch', mockFetch)
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    })
+
+    afterEach(() => {
+      widget?.destroy()
+      widget = null
+      document.head.innerHTML = ''
+      document.body.innerHTML = ''
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    it('should report presence with the project key on start', async () => {
+      mockFetch.mockResolvedValue({ ok: true, status: 204, json: () => Promise.resolve({}) })
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await widget.init()
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        `https://chat.example.com/api/chat/presence?key=${KEY}`,
+        { method: 'POST', signal: expect.any(AbortSignal) }
+      )
+      expect(document.querySelector('.chat-button')).not.toBeNull()
+    })
+
+    it('should not show the button and warn once when the key is unknown', async () => {
+      mockFetch.mockResolvedValue(keyUnknownResponse())
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await widget.init()
+      await widget.init()
+      await widget.open()
+
+      expect(document.querySelector('.chat-button')).toBeNull()
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(WIDGET_KEY_UNKNOWN_MESSAGE)
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('should show the button when the presence signal gets no answer in time', async () => {
+      vi.useFakeTimers()
+      mockFetch.mockImplementation(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'))
+            })
+          })
+      )
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      const started = widget.init()
+      await vi.advanceTimersByTimeAsync(PRESENCE_TIMEOUT_MS)
+      await started
+
+      expect(document.querySelector('.chat-button')).not.toBeNull()
+    })
+
+    it('should send one presence signal and mount one button when init runs twice at once', async () => {
+      mockFetch.mockResolvedValue({ ok: true, status: 204, json: () => Promise.resolve({}) })
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await Promise.all([widget.init(), widget.init()])
+
+      const presenceCalls = mockFetch.mock.calls.filter(([url]) =>
+        String(url).includes('/api/chat/presence')
+      )
+      expect(presenceCalls).toHaveLength(1)
+      expect(document.querySelectorAll('.chat-button')).toHaveLength(1)
+    })
+
+    it('should warn once when open is called while the first init waits for the key check', async () => {
+      mockFetch.mockResolvedValue(keyUnknownResponse())
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await Promise.all([widget.init(), widget.open()])
+
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(document.querySelector('.chat-button')).toBeNull()
+    })
+
+    it('should still show the button when the presence signal fails', async () => {
+      mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) })
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await widget.init()
+
+      expect(document.querySelector('.chat-button')).not.toBeNull()
+    })
+
+    it('should open the web socket at an address with the project key and the session', async () => {
+      const socketUrls: string[] = []
+      class FakeWebSocket {
+        static readonly OPEN = 1
+        readyState = 0
+        constructor(url: string) {
+          socketUrls.push(url)
+        }
+        close(): void {}
+      }
+      vi.stubGlobal('WebSocket', FakeWebSocket)
+      mockFetch.mockImplementation((url: string) =>
+        Promise.resolve(
+          String(url).includes('/api/chat/init')
+            ? {
+                ok: true,
+                status: 200,
+                json: () => Promise.resolve({ success: true, data: { sessionId: 's1', hasHistory: false } })
+              }
+            : { ok: true, status: 204, json: () => Promise.resolve({ success: true, data: {} }) }
+        )
+      )
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await widget.open()
+
+      expect(socketUrls).toEqual([`wss://chat.example.com/ws/chat?key=${KEY}&session=s1`])
     })
   })
 

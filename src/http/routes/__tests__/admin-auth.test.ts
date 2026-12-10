@@ -33,7 +33,8 @@ vi.mock('../../../db/repositories/account.repository.js', () => ({
 }));
 vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
 vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
-vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn() }));
+// Маршруты проектов: бот проекта для вложений владельца и остановка бота при удалении
+vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn(), stopProjectBot: vi.fn() }));
 
 import { adminRoutes } from '../admin/index.js';
 import { decideLogin, openLoginLink } from '../../../services/admin-login.service.js';

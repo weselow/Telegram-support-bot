@@ -31,13 +31,16 @@ vi.mock('../../../db/repositories/project.repository.js', () => ({
     findWithLinksByAccountId: vi.fn(),
     findWithLinksById: vi.fn(),
     createWithinLimit: vi.fn(),
+    deleteWithTickets: vi.fn(),
   },
 }));
+vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn(), stopProjectBot: vi.fn() }));
+vi.mock('../../../services/bot-info.service.js', () => ({ forgetProjectBotInfo: vi.fn() }));
+vi.mock('../../utils/widget-project.js', () => ({ forgetWidgetProject: vi.fn() }));
 vi.mock('../../../db/repositories/user.repository.js', () => ({
   userRepository: { countOpenByProject: vi.fn() },
 }));
 vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
-vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn() }));
 vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
 
 import { adminRoutes } from '../admin/index.js';
@@ -45,6 +48,9 @@ import { touchAdminSession } from '../../../services/admin-session.service.js';
 import { accountRepository } from '../../../db/repositories/account.repository.js';
 import { projectRepository } from '../../../db/repositories/project.repository.js';
 import { userRepository } from '../../../db/repositories/user.repository.js';
+import { stopProjectBot } from '../../../bot/bot-registry.js';
+import { forgetProjectBotInfo } from '../../../services/bot-info.service.js';
+import { forgetWidgetProject } from '../../utils/widget-project.js';
 import { captureError } from '../../../config/sentry.js';
 import { logger } from '../../../utils/logger.js';
 
@@ -163,6 +169,7 @@ describe('admin-projects', () => {
               domain: 'mebel-dom.example',
               connection: { status: 'ACTIVE', hasGroup: true, botUsername: 'mebel_bot' },
               openTickets: 3,
+              deletable: true,
             },
             {
               id: 11,
@@ -170,11 +177,32 @@ describe('admin-projects', () => {
               domain: null,
               connection: { status: 'GROUP_LOST', hasGroup: false, botUsername: 'kuhni_bot' },
               openTickets: 0,
+              deletable: true,
             },
-            { id: 12, name: 'Матрасы', domain: null, connection: null, openTickets: 0 },
+            {
+              id: 12,
+              name: 'Матрасы',
+              domain: null,
+              connection: null,
+              openTickets: 0,
+              deletable: true,
+            },
           ],
           limit: { used: 3, max: 5 },
         },
+      });
+    });
+
+    it('should mark the first project as not deletable', async () => {
+      vi.mocked(projectRepository.findWithLinksByAccountId).mockResolvedValue([
+        withLinks({ id: 1, name: 'Первый' }),
+        withLinks({ id: 10 }),
+      ]);
+
+      const response = await app.inject({ url: '/api/admin/projects', headers: cookieOf(4) });
+
+      expect(response.json()).toMatchObject({
+        data: { projects: [{ id: 1, deletable: false }, { id: 10, deletable: true }] },
       });
     });
 
@@ -225,6 +253,7 @@ describe('admin-projects', () => {
       ['GET', '/api/admin/projects'],
       ['POST', '/api/admin/projects'],
       ['GET', '/api/admin/projects/10'],
+      ['DELETE', '/api/admin/projects/10'],
     ] as const)('should answer 403 on %s %s', async (method, url) => {
       vi.mocked(projectRepository.findById).mockResolvedValue(project({ accountId: 5 }));
 
@@ -240,6 +269,7 @@ describe('admin-projects', () => {
       expect(projectRepository.createWithinLimit).not.toHaveBeenCalled();
       expect(projectRepository.findWithLinksByAccountId).not.toHaveBeenCalled();
       expect(projectRepository.findWithLinksById).not.toHaveBeenCalled();
+      expect(projectRepository.deleteWithTickets).not.toHaveBeenCalled();
     });
   });
 
@@ -263,7 +293,14 @@ describe('admin-projects', () => {
       expect(response.statusCode).toBe(201);
       expect(response.json()).toEqual({
         success: true,
-        data: { id: 20, name: 'Новый сайт', domain: null, connection: null, openTickets: 0 },
+        data: {
+          id: 20,
+          name: 'Новый сайт',
+          domain: null,
+          connection: null,
+          openTickets: 0,
+          deletable: true,
+        },
       });
       expect(projectRepository.createWithinLimit).toHaveBeenCalledWith(
         { accountId: 4, name: 'Новый сайт' },
@@ -357,6 +394,7 @@ describe('admin-projects', () => {
           domain: 'mebel-dom.example',
           connection: null,
           openTickets: 2,
+          deletable: true,
         },
       });
     });
@@ -386,11 +424,117 @@ describe('admin-projects', () => {
     });
   });
 
+  describe('DELETE /api/admin/projects/:projectId', () => {
+    const KEY = 'pk_' + 'a'.repeat(32);
+
+    function remove(payload: unknown, projectId = 10) {
+      return app.inject({
+        method: 'DELETE',
+        url: `/api/admin/projects/${String(projectId)}`,
+        headers: cookieOf(4),
+        payload: payload as Record<string, unknown>,
+      });
+    }
+
+    beforeEach(() => {
+      vi.mocked(projectRepository.findById).mockImplementation((id) =>
+        Promise.resolve(project({ id, publicKey: KEY }))
+      );
+      vi.mocked(projectRepository.deleteWithTickets).mockResolvedValue(3);
+    });
+
+    it('should stop the bot, delete the project, forget its caches and log the count', async () => {
+      const order: string[] = [];
+      vi.mocked(stopProjectBot).mockImplementation(() => {
+        order.push('stop bot');
+        return Promise.resolve();
+      });
+      vi.mocked(projectRepository.deleteWithTickets).mockImplementation(() => {
+        order.push('delete');
+        return Promise.resolve(3);
+      });
+      vi.mocked(forgetProjectBotInfo).mockImplementation(() => {
+        order.push('forget bot info');
+      });
+      vi.mocked(forgetWidgetProject).mockImplementation(() => {
+        order.push('forget key');
+      });
+
+      const response = await remove({ confirmName: '  Мебель Дом ' });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ success: true, data: { id: 10 } });
+      expect(order).toEqual(['stop bot', 'delete', 'forget bot info', 'forget key']);
+      expect(stopProjectBot).toHaveBeenCalledWith(10);
+      expect(projectRepository.deleteWithTickets).toHaveBeenCalledWith(10);
+      expect(forgetProjectBotInfo).toHaveBeenCalledWith(10);
+      expect(forgetWidgetProject).toHaveBeenCalledWith(KEY, 10);
+      expect(logger.info).toHaveBeenCalledWith(
+        { accountId: 4, projectId: 10, users: 3 },
+        'Project deleted'
+      );
+    });
+
+    it.each([
+      ['another name', { confirmName: 'Кухни' }],
+      ['a name in another case', { confirmName: 'мебель дом' }],
+      ['no name', {}],
+      ['an empty name', { confirmName: '' }],
+      ['not a string', { confirmName: 42 }],
+      ['no body', undefined],
+    ])('should answer 400 CONFIRM_NAME_MISMATCH for %s and touch nothing', async (_c, payload) => {
+      const response = await remove(payload);
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: { code: 'CONFIRM_NAME_MISMATCH' } });
+      expect(stopProjectBot).not.toHaveBeenCalled();
+      expect(projectRepository.deleteWithTickets).not.toHaveBeenCalled();
+    });
+
+    it('should answer 409 PROJECT_PROTECTED for project 1 and touch nothing', async () => {
+      const response = await remove({ confirmName: 'Мебель Дом' }, 1);
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: { code: 'PROJECT_PROTECTED' } });
+      expect(stopProjectBot).not.toHaveBeenCalled();
+      expect(projectRepository.deleteWithTickets).not.toHaveBeenCalled();
+    });
+
+    it('should answer 404 when the project vanished meanwhile', async () => {
+      vi.mocked(projectRepository.deleteWithTickets).mockResolvedValue(null);
+
+      const response = await remove({ confirmName: 'Мебель Дом' });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ error: { code: 'PROJECT_NOT_FOUND' } });
+    });
+
+    it('should answer 500 and report when the database fails after the bot stopped', async () => {
+      const error = new Error('db down');
+      vi.mocked(projectRepository.deleteWithTickets).mockRejectedValue(error);
+
+      const response = await remove({ confirmName: 'Мебель Дом' });
+
+      expect(response.statusCode).toBe(500);
+      expect(stopProjectBot).toHaveBeenCalledWith(10);
+      expect(forgetWidgetProject).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalled();
+      expect(captureError).toHaveBeenCalledWith(error, {
+        action: 'deleteAdminProject',
+        accountId: 4,
+        projectId: 10,
+      });
+    });
+  });
+
   /**
    * Каждый маршрут проекта (/api/admin/projects/:projectId*). Новый маршрут
    * в области проекта добавляет сюда строку.
    */
-  const PROJECT_ROUTES = [['GET', '']] as const;
+  const PROJECT_ROUTES = [
+    ['GET', ''],
+    ['DELETE', ''],
+  ] as const;
   const NOT_FOUND = {
     success: false,
     error: { code: 'PROJECT_NOT_FOUND', message: 'Project not found' },
@@ -415,6 +559,7 @@ describe('admin-projects', () => {
         expect(response.statusCode).toBe(404);
         expect(response.json()).toEqual(NOT_FOUND);
         expect(projectRepository.findWithLinksById).not.toHaveBeenCalled();
+        expect(projectRepository.deleteWithTickets).not.toHaveBeenCalled();
       });
 
       it('should answer the same 404 to the service owner for a foreign project', async () => {

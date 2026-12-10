@@ -13,6 +13,7 @@ import {
 import { getLocationByIp } from '../../services/geoip.service.js';
 import { checkIpRateLimit } from '../../services/rate-limit.service.js';
 import { getBotInfo, getBotAvatar } from '../../services/bot-info.service.js';
+import { recordWidgetPresence } from '../../services/widget-presence.service.js';
 import { logger } from '../../utils/logger.js';
 import { env } from '../../config/env.js';
 import { validateFile, sanitizeFilename } from '../../utils/file-validation.js';
@@ -189,6 +190,26 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
         error: { code: 'INTERNAL_ERROR', message: 'Failed to get bot avatar' },
       });
     }
+  });
+
+  // POST /api/chat/presence - сигнал «я на связи»: страница с виджетом загрузилась.
+  // Без тела и без Content-Type, поэтому браузер шлёт его без предварительного запроса.
+  // Сайт берётся из Origin: openChatRequest пропускает только проверенный Origin
+  fastify.post('/api/chat/presence', async (request: FastifyRequest, reply) => {
+    const project = await openChatRequest(request, reply);
+    if (!project) {
+      return reply;
+    }
+
+    // Ответ не ждёт Redis: медленный Redis не должен задерживать кнопку чата на сайте.
+    // recordWidgetPresence не бросает — свой сбой пишет в журнал и Sentry сама
+    const host = new URL(request.headers.origin ?? '').host;
+    void recordWidgetPresence(project.id, host).then((recorded) => {
+      if (recorded) {
+        logger.info({ projectId: project.id, host }, 'Widget presence recorded');
+      }
+    });
+    return reply.status(204).send();
   });
 
   // POST /api/chat/init - Initialize session
