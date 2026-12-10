@@ -1,0 +1,115 @@
+import type { AccessAction, ServiceAccount } from '../../api/invites'
+import { ConfirmAction } from './ConfirmAction'
+import { formatWhen, personLabel, plural } from './format'
+
+interface AccountsCardProps {
+  accounts: ServiceAccount[]
+  myAccountId: number | null
+  busyId: number | null
+  onDecide: (person: ServiceAccount, action: AccessAction) => void
+}
+
+interface RowProps {
+  account: ServiceAccount
+  isMe: boolean
+  busy: boolean
+  onDecide: (action: AccessAction) => void
+}
+
+/** Закрыть или вернуть доступ; себе и владельцам сервиса — ничего */
+function AccountAction({ account, isMe, busy, onDecide }: RowProps) {
+  if (isMe || account.isServiceOwner) {
+    return null
+  }
+  if (account.status === 'BLOCKED') {
+    return (
+      <button className="btn small" type="button" disabled={busy} onClick={() => { onDecide('unblock') }}>
+        Вернуть доступ
+      </button>
+    )
+  }
+  return (
+    <ConfirmAction
+      label="Закрыть доступ"
+      question="Закрыть доступ?"
+      confirmLabel="Да, закрыть"
+      disabled={busy}
+      onConfirm={() => { onDecide('block') }}
+    />
+  )
+}
+
+function AccountRow(props: RowProps) {
+  const { account, isMe } = props
+  const blocked = account.status === 'BLOCKED'
+  return (
+    <tr>
+      <td>
+        {personLabel(account)}{' '}
+        {isMe ? (
+          <span className="caption">— это вы</span>
+        ) : (
+          account.isServiceOwner && <span className="caption">— владелец сервиса</span>
+        )}
+      </td>
+      <td>
+        <span className="tag">
+          <span className={blocked ? 'dot bad' : 'dot ok'} />
+          {blocked ? 'Заблокирован' : 'Допущен'}
+        </span>
+      </td>
+      <td className="hide-narrow num">
+        {account.projectCount} из {account.projectLimit}
+      </td>
+      <td className={account.lastLoginAt ? 'hide-narrow muted num' : 'hide-narrow muted'}>
+        {account.lastLoginAt ? formatWhen(account.lastLoginAt) : 'ещё не входил'}
+      </td>
+      <td>
+        <AccountAction {...props} />
+      </td>
+    </tr>
+  )
+}
+
+/** Аккаунты с доступом и с закрытым доступом */
+export function AccountsCard({ accounts, myAccountId, busyId, onDecide }: AccountsCardProps) {
+  return (
+    <section className="card" aria-labelledby="accounts-heading">
+      <div className="card-head">
+        <h2 id="accounts-heading">Аккаунты</h2>
+        <span className="caption">{plural(accounts.length, ['аккаунт', 'аккаунта', 'аккаунтов'])}</span>
+      </div>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Кто</th>
+            <th>Состояние</th>
+            <th className="hide-narrow">Проектов</th>
+            <th className="hide-narrow">Последний вход</th>
+            <th>
+              <span className="visually-hidden">Доступ</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {accounts.map((account) => (
+            <AccountRow
+              key={account.id}
+              account={account}
+              isMe={account.id === myAccountId}
+              busy={busyId === account.id}
+              onDecide={(action) => {
+                onDecide(account, action)
+              }}
+            />
+          ))}
+        </tbody>
+      </table>
+      <p className="caption accounts-hint">
+        {accounts.length > 1
+          ? 'Если закрыть доступ, человек не сможет войти в кабинет. Его проекты не удаляются и продолжают принимать обращения.'
+          : 'Пока сервисом пользуетесь только вы. Пригласите человека по имени в Telegram — строка выше.'}
+      </p>
+    </section>
+  )
+}

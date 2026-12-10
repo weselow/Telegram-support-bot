@@ -45,7 +45,9 @@ function sendFailure(reply: FastifyReply, error: unknown, action: string) {
 }
 
 function fieldOf(body: unknown, name: string): unknown {
-  return typeof body === 'object' && body !== null ? (body as Record<string, unknown>)[name] : undefined;
+  return typeof body === 'object' && body !== null
+    ? (body as Record<string, unknown>)[name]
+    : undefined;
 }
 
 /** Номер аккаунта из адреса; null — не целое положительное число */
@@ -73,7 +75,11 @@ async function listAccounts(_request: FastifyRequest, reply: FastifyReply) {
 const DECISION_REFUSALS = {
   not_found: [404, 'NOT_FOUND', 'Account not found'],
   state_changed: [409, 'ACCOUNT_STATE_CHANGED', 'Account status has already changed'],
-  service_owner_protected: [409, 'SERVICE_OWNER_PROTECTED', 'Service owner access cannot be closed'],
+  service_owner_protected: [
+    409,
+    'SERVICE_OWNER_PROTECTED',
+    'Service owner access cannot be closed',
+  ],
 } as const;
 
 /** POST /api/admin/service/accounts/:id/:action — допустить, отклонить, закрыть, вернуть */
@@ -94,7 +100,10 @@ async function decide(
       return await sendError(reply, status, code, message);
     }
     const { accountStatus, notified } = outcome;
-    return await reply.send({ success: true, data: { accountId, status: accountStatus, notified } });
+    return await reply.send({
+      success: true,
+      data: { accountId, status: accountStatus, notified },
+    });
   } catch (error) {
     return sendFailure(reply, error, 'decideAccountAccess');
   }
@@ -164,7 +173,12 @@ async function apply(request: FastifyRequest, reply: FastifyReply) {
   }
   try {
     if (!(await submitApplication(getAdminSession(request).account, { site, note }))) {
-      return await sendError(reply, 409, 'ACCOUNT_NOT_PENDING', 'Account is not waiting for access');
+      return await sendError(
+        reply,
+        409,
+        'ACCOUNT_NOT_PENDING',
+        'Account is not waiting for access'
+      );
     }
     return await reply.send({ success: true, data: { requestSite: site, requestNote: note } });
   } catch (error) {

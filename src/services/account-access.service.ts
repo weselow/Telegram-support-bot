@@ -29,7 +29,12 @@ const TRANSITIONS: Record<AccessAction, Transition> = {
   approve: { from: 'PENDING', to: 'APPROVED', decision: 'approved', refusedForServiceOwner: false },
   reject: { from: 'PENDING', to: 'BLOCKED', decision: 'rejected', refusedForServiceOwner: true },
   block: { from: 'APPROVED', to: 'BLOCKED', decision: 'blocked', refusedForServiceOwner: true },
-  unblock: { from: 'BLOCKED', to: 'APPROVED', decision: 'unblocked', refusedForServiceOwner: false },
+  unblock: {
+    from: 'BLOCKED',
+    to: 'APPROVED',
+    decision: 'unblocked',
+    refusedForServiceOwner: false,
+  },
 };
 
 export const ACCESS_ACTIONS = Object.keys(TRANSITIONS) as AccessAction[];
@@ -111,7 +116,10 @@ async function applyTransition(
 ): Promise<boolean | null> {
   const { from, to } = transition;
   if (!(await accountRepository.changeStatus(account.id, from, to))) {
-    logger.info({ actorAccountId, accountId: account.id, from, to }, 'Account access already changed');
+    logger.info(
+      { actorAccountId, accountId: account.id, from, to },
+      'Account access already changed'
+    );
     return null;
   }
   logger.info({ actorAccountId, accountId: account.id, from, to }, 'Account access changed');
@@ -140,7 +148,10 @@ export async function decideAccess(
 }
 
 /** Уже входивший с этим @именем: заявку — допустить, остальное — отказ с причиной */
-async function inviteSignedIn(actorAccountId: number, account: Account): Promise<InvitationOutcome> {
+async function inviteSignedIn(
+  actorAccountId: number,
+  account: Account
+): Promise<InvitationOutcome> {
   if (account.status === 'APPROVED') {
     return { status: 'already_has_access' };
   }

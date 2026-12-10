@@ -48,7 +48,10 @@ describe('account.repository: access decisions', () => {
     it('should count projects of approved and blocked accounts, invitations included', async () => {
       const owner = await accountRepository.create({ tgUserId: 9003n, status: 'APPROVED' });
       const blocked = await accountRepository.create({ tgUserId: 9004n, status: 'BLOCKED' });
-      const invited = await accountRepository.create({ tgUsername: 'invited_one', status: 'APPROVED' });
+      const invited = await accountRepository.create({
+        tgUsername: 'invited_one',
+        status: 'APPROVED',
+      });
       await accountRepository.create({ tgUserId: 9005n, status: 'PENDING' });
       await projectRepository.create({ accountId: owner.id, name: 'Первый' });
       await projectRepository.create({ accountId: owner.id, name: 'Второй' });
@@ -113,7 +116,10 @@ describe('account.repository: access decisions', () => {
   describe('findLatestSignedInByTgUsername', () => {
     it('should take the most recently updated signed-in account and skip invitations', async () => {
       await accountRepository.create({ tgUsername: 'shared_name', status: 'APPROVED' });
-      const earlier = await accountRepository.create({ tgUserId: 9011n, tgUsername: 'shared_name' });
+      const earlier = await accountRepository.create({
+        tgUserId: 9011n,
+        tgUsername: 'shared_name',
+      });
       const later = await accountRepository.create({ tgUserId: 9012n, tgUsername: 'shared_name' });
       await testPrisma.account.update({
         where: { id: earlier.id },

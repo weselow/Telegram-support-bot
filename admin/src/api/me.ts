@@ -13,6 +13,8 @@ export interface Me {
     name: string | null
     status: AccountStatus
     lastLoginAt: string | null
+    /** Адрес сайта из поданной заявки; null — заявки нет */
+    requestSite: string | null
   }
   role: AdminRole
 }

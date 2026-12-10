@@ -132,7 +132,11 @@ const APPLICANT = account({
   createdAt: new Date('2026-12-09T11:20:00Z'),
 });
 const NEWCOMER = account({ id: 5, tgUserId: 555n, status: 'PENDING' });
-const BLOCKED = account({ id: 6, status: 'BLOCKED', lastLoginAt: new Date('2026-11-12T18:20:00Z') });
+const BLOCKED = account({
+  id: 6,
+  status: 'BLOCKED',
+  lastLoginAt: new Date('2026-11-12T18:20:00Z'),
+});
 const INVITED = account({ id: 7, tgUserId: null, tgUsername: 'sergey_k' });
 
 type Reply = Awaited<ReturnType<FastifyInstance['inject']>>;
@@ -150,7 +154,15 @@ describe('admin-service', () => {
     redisRef.current = createFakeRedis();
     store.accounts.clear();
     store.projectCounts.clear();
-    for (const item of [SERVICE_OWNER, SECOND_OWNER, OWNER, APPLICANT, NEWCOMER, BLOCKED, INVITED]) {
+    for (const item of [
+      SERVICE_OWNER,
+      SECOND_OWNER,
+      OWNER,
+      APPLICANT,
+      NEWCOMER,
+      BLOCKED,
+      INVITED,
+    ]) {
       store.accounts.set(item.id, item);
     }
     store.projectCounts.set(OWNER.id, 2);
@@ -192,12 +204,15 @@ describe('admin-service', () => {
       expect(response.statusCode).toBe(401);
     });
 
-    it.each(ROUTES)('should refuse the %s to a pending account', async (_name, method, url, body) => {
-      const response = await call(method, url, NEWCOMER.id, body);
+    it.each(ROUTES)(
+      'should refuse the %s to a pending account',
+      async (_name, method, url, body) => {
+        const response = await call(method, url, NEWCOMER.id, body);
 
-      expect(response.statusCode).toBe(403);
-      expect(errorCode(response)).toBe('ACCOUNT_NOT_APPROVED');
-    });
+        expect(response.statusCode).toBe(403);
+        expect(errorCode(response)).toBe('ACCOUNT_NOT_APPROVED');
+      }
+    );
 
     it.each(ROUTES)(
       'should hide the %s from a project owner behind 404',
@@ -249,7 +264,11 @@ describe('admin-service', () => {
           projectLimit: 7,
           lastLoginAt: null,
         },
-        expect.objectContaining({ id: 6, status: 'BLOCKED', lastLoginAt: '2026-11-12T18:20:00.000Z' }),
+        expect.objectContaining({
+          id: 6,
+          status: 'BLOCKED',
+          lastLoginAt: '2026-11-12T18:20:00.000Z',
+        }),
         expect.objectContaining({ id: 7, tgUsername: 'sergey_k', status: 'APPROVED' }),
       ]);
     });
@@ -306,7 +325,11 @@ describe('admin-service', () => {
     });
 
     it('should refuse a decision that does not fit the current status', async () => {
-      const response = await call('POST', '/api/admin/service/accounts/3/approve', SERVICE_OWNER.id);
+      const response = await call(
+        'POST',
+        '/api/admin/service/accounts/3/approve',
+        SERVICE_OWNER.id
+      );
 
       expect(response.statusCode).toBe(409);
       expect(errorCode(response)).toBe('ACCOUNT_STATE_CHANGED');
@@ -314,7 +337,10 @@ describe('admin-service', () => {
     });
 
     it.each(['block', 'reject'])('should not %s a service owner', async (action) => {
-      store.accounts.set(2, { ...SECOND_OWNER, status: action === 'reject' ? 'PENDING' : 'APPROVED' });
+      store.accounts.set(2, {
+        ...SECOND_OWNER,
+        status: action === 'reject' ? 'PENDING' : 'APPROVED',
+      });
 
       const response = await call('POST', `/api/admin/service/accounts/2/${action}`, 1);
 
@@ -390,7 +416,9 @@ describe('admin-service', () => {
       const response = await call('GET', '/api/admin/me', OWNER.id);
 
       expect(response.statusCode).toBe(401);
-      expect(response.headers['set-cookie']).toContain('admin_session=; Path=/api/admin; Max-Age=0');
+      expect(response.headers['set-cookie']).toContain(
+        'admin_session=; Path=/api/admin; Max-Age=0'
+      );
     });
   });
 
@@ -507,7 +535,10 @@ describe('admin-service', () => {
       const response = await apply(NEWCOMER.id, { site: 'second.example', note: '  ' });
 
       expect(response.statusCode).toBe(200);
-      expect(store.accounts.get(5)).toMatchObject({ requestSite: 'second.example', requestNote: null });
+      expect(store.accounts.get(5)).toMatchObject({
+        requestSite: 'second.example',
+        requestNote: null,
+      });
       expect(sendMessage).not.toHaveBeenCalled();
     });
 

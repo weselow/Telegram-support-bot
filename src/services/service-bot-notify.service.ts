@@ -16,7 +16,11 @@ import { logger } from '../utils/logger.js';
 export type AccessDecision = 'approved' | 'rejected' | 'blocked' | 'unblocked';
 
 /** Сообщение в личку от служебного бота; false — не отправлено */
-async function sendServiceMessage(chatId: bigint, text: string, accountId: number): Promise<boolean> {
+async function sendServiceMessage(
+  chatId: bigint,
+  text: string,
+  accountId: number
+): Promise<boolean> {
   const bot = getServiceBot();
   if (!bot) {
     logger.warn({ accountId }, 'Service bot message not sent: bot is not running');
