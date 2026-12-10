@@ -3,15 +3,11 @@ import type { User } from '../../generated/prisma/client.js';
 import { autoChangeStatus, reopenTicket } from '../status.service.js';
 import { visitorChannels } from '../../channels/index.js';
 import { messages } from '../../config/messages.js';
+import type { SupportDesk } from '../support-desk.js';
 
-const SUPPORT_GROUP_ID = -1001234567890;
+/** Группа поддержки проекта посетителя — со стола поддержки, не из окружения */
+const PROJECT_GROUP_ID = -1009876543210;
 const TOPIC_ID = 342;
-
-vi.mock('../../config/env.js', () => ({
-  env: {
-    SUPPORT_GROUP_ID: '-1001234567890',
-  },
-}));
 
 vi.mock('../../db/repositories/user.repository.js', () => ({
   userRepository: {
@@ -78,6 +74,7 @@ describe('status.service', () => {
   let startSlaTimers: Mock;
   let cancelAllSlaTimers: Mock;
   let api: { sendMessage: Mock };
+  let desk: SupportDesk;
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -98,6 +95,7 @@ describe('status.service', () => {
     createEvent.mockResolvedValue(undefined);
 
     api = { sendMessage: vi.fn() };
+    desk = { api: api as never, projectId: 1, groupId: PROJECT_GROUP_ID };
   });
 
   afterEach(() => {
@@ -120,7 +118,7 @@ describe('status.service', () => {
       const notify = vi.spyOn(visitorChannels.WEB, 'notifyStatusChanged').mockResolvedValue();
       const user = buildUser({ status: 'NEW', webSessionId: 'session-1' });
 
-      const result = await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+      const result = await autoChangeStatus(desk, user, 'SUPPORT_REPLY');
 
       expect(result).toEqual({ changed: true, oldStatus: 'NEW', newStatus: 'IN_PROGRESS' });
       expect(notify).toHaveBeenCalledWith(user, 'IN_PROGRESS');
@@ -129,7 +127,7 @@ describe('status.service', () => {
     it('should send the status event to the widget of a web visitor', async () => {
       const user = buildUser({ status: 'NEW', webSessionId: 'session-1' });
 
-      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+      await autoChangeStatus(desk, user, 'SUPPORT_REPLY');
 
       expect(sendToUser).toHaveBeenCalledWith('user-1', 'status', { status: 'IN_PROGRESS' });
     });
@@ -137,7 +135,7 @@ describe('status.service', () => {
     it('should send nothing to the personal chat of a Telegram visitor', async () => {
       const user = buildUser({ status: 'NEW', tgUserId: 777n });
 
-      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+      await autoChangeStatus(desk, user, 'SUPPORT_REPLY');
 
       expect(sendToUser).not.toHaveBeenCalled();
       expect(botSendMessage).not.toHaveBeenCalled();
@@ -147,7 +145,7 @@ describe('status.service', () => {
       const notify = vi.spyOn(visitorChannels.WEB, 'notifyStatusChanged').mockResolvedValue();
       const user = buildUser({ status: 'IN_PROGRESS', webSessionId: 'session-1' });
 
-      const result = await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+      const result = await autoChangeStatus(desk, user, 'SUPPORT_REPLY');
 
       expect(result.changed).toBe(false);
       expect(notify).not.toHaveBeenCalled();
@@ -158,7 +156,7 @@ describe('status.service', () => {
       vi.spyOn(visitorChannels.WEB, 'notifyStatusChanged').mockRejectedValue(failure);
       const user = buildUser({ status: 'NEW', webSessionId: 'session-1' });
 
-      const result = await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+      const result = await autoChangeStatus(desk, user, 'SUPPORT_REPLY');
 
       expect(result).toEqual({ changed: true, oldStatus: 'NEW', newStatus: 'IN_PROGRESS' });
       expect(updateStatus).toHaveBeenCalledWith('user-1', 'IN_PROGRESS');
@@ -172,9 +170,9 @@ describe('status.service', () => {
       const updateTicketCard = (await import('../topic.service.js')).updateTicketCard as Mock;
       const user = buildUser({ status: 'NEW', webSessionId: 'session-1', cardMessageId: 700 });
 
-      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+      await autoChangeStatus(desk, user, 'SUPPORT_REPLY');
 
-      expect(updateTicketCard).toHaveBeenCalledWith(api, 700, user, 'IN_PROGRESS');
+      expect(updateTicketCard).toHaveBeenCalledWith(desk, 700, user, 'IN_PROGRESS');
     });
 
     it('should update the ticket card of a Telegram visitor', async () => {
@@ -186,16 +184,32 @@ describe('status.service', () => {
         cardMessageId: 700,
       });
 
-      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+      await autoChangeStatus(desk, user, 'SUPPORT_REPLY');
 
-      expect(updateTicketCard).toHaveBeenCalledWith(api, 700, user, 'IN_PROGRESS');
+      expect(updateTicketCard).toHaveBeenCalledWith(desk, 700, user, 'IN_PROGRESS');
+    });
+
+    it('should change the status but leave the card when the project has no support desk', async () => {
+      const updateTicketCard = (await import('../topic.service.js')).updateTicketCard as Mock;
+      const { logger } = await import('../../utils/logger.js');
+      const user = buildUser({ status: 'IN_PROGRESS', tgUserId: 777n, cardMessageId: 700 });
+
+      const result = await autoChangeStatus(null, user, 'CLIENT_RESOLVED');
+
+      expect(result).toEqual({ changed: true, oldStatus: 'IN_PROGRESS', newStatus: 'CLOSED' });
+      expect(updateStatus).toHaveBeenCalledWith('user-1', 'CLOSED');
+      expect(updateTicketCard).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1' }),
+        'Project has no support group, ticket card not updated'
+      );
     });
 
     it('should not touch the card when the visitor has none', async () => {
       const updateTicketCard = (await import('../topic.service.js')).updateTicketCard as Mock;
       const user = buildUser({ status: 'NEW', webSessionId: 'session-1' });
 
-      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+      await autoChangeStatus(desk, user, 'SUPPORT_REPLY');
 
       expect(updateTicketCard).not.toHaveBeenCalled();
     });
@@ -205,7 +219,7 @@ describe('status.service', () => {
     it('should move a closed ticket back to NEW', async () => {
       const user = buildUser({ status: 'CLOSED' });
 
-      const reopened = await reopenTicket(api as never, user, TOPIC_ID);
+      const reopened = await reopenTicket(desk, user, TOPIC_ID);
 
       expect(reopened).toBe(true);
       expect(updateStatus).toHaveBeenCalledWith('user-1', 'NEW');
@@ -220,9 +234,9 @@ describe('status.service', () => {
     it('should notify the support topic about the reopen', async () => {
       const user = buildUser({ status: 'CLOSED' });
 
-      await reopenTicket(api as never, user, TOPIC_ID);
+      await reopenTicket(desk, user, TOPIC_ID);
 
-      expect(api.sendMessage).toHaveBeenCalledWith(SUPPORT_GROUP_ID, messages.reopened, {
+      expect(api.sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, messages.reopened, {
         message_thread_id: TOPIC_ID,
       });
     });
@@ -230,7 +244,7 @@ describe('status.service', () => {
     it('should restart SLA timers from scratch', async () => {
       const user = buildUser({ status: 'CLOSED' });
 
-      await reopenTicket(api as never, user, TOPIC_ID);
+      await reopenTicket(desk, user, TOPIC_ID);
 
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', TOPIC_ID);
       expect(startSlaTimers).toHaveBeenCalledWith('user-1', TOPIC_ID);
@@ -243,7 +257,7 @@ describe('status.service', () => {
     it('should do nothing when the ticket is not closed', async () => {
       const user = buildUser({ status: 'IN_PROGRESS' });
 
-      const reopened = await reopenTicket(api as never, user, TOPIC_ID);
+      const reopened = await reopenTicket(desk, user, TOPIC_ID);
 
       expect(reopened).toBe(false);
       expect(updateStatus).not.toHaveBeenCalled();
@@ -256,7 +270,7 @@ describe('status.service', () => {
       updateStatus.mockRejectedValue(new Error('Database unavailable'));
       const user = buildUser({ status: 'CLOSED' });
 
-      const reopened = await reopenTicket(api as never, user, TOPIC_ID);
+      const reopened = await reopenTicket(desk, user, TOPIC_ID);
 
       expect(reopened).toBe(false);
       expect(api.sendMessage).not.toHaveBeenCalled();
@@ -268,7 +282,7 @@ describe('status.service', () => {
       api.sendMessage.mockRejectedValue(new Error('Topic deleted'));
       const user = buildUser({ status: 'CLOSED' });
 
-      await expect(reopenTicket(api as never, user, TOPIC_ID)).rejects.toThrow('Topic deleted');
+      await expect(reopenTicket(desk, user, TOPIC_ID)).rejects.toThrow('Topic deleted');
     });
   });
 });

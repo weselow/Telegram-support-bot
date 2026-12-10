@@ -49,6 +49,20 @@ vi.mock('../../../bot/bot.js', () => ({
   },
 }));
 
+// Стол поддержки проекта посетителя: тот же заглушённый бот и группа проекта
+vi.mock('../../../bot/bot-registry.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../bot/bot-registry.js')>();
+  const { bot: projectBot } = await import('../../../bot/bot.js');
+  return {
+    ...actual,
+    getSupportDesk: (projectId: number) => ({
+      api: projectBot.api,
+      projectId,
+      groupId: -1001234567890,
+    }),
+  };
+});
+
 vi.mock('../../../utils/logger.js', () => ({
   logger: {
     info: vi.fn(),

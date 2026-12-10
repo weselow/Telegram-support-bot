@@ -1,5 +1,5 @@
 import { InlineKeyboard, Keyboard } from 'grammy';
-import type { BotContext } from '../context.js';
+import { supportDeskOf, type BotContext } from '../context.js';
 import type {
   InlineKeyboardMarkup,
   Message,
@@ -9,6 +9,7 @@ import type {
 import type { User } from '../../generated/prisma/client.js';
 import { findUserByTgId, createTicket } from '../../services/ticket.service.js';
 import { openSupportTicket } from '../../services/topic.service.js';
+import type { SupportDesk } from '../../services/support-desk.js';
 import {
   acceptVisitorMessage,
   visitorMessageFromTelegram,
@@ -103,7 +104,12 @@ async function handlePhoneSkip(ctx: BotContext, tgUserId: bigint): Promise<void>
  * Сбой не отменяет уже созданное обращение: пользователю предлагаем повторить
  * сообщение, а онбординг продолжается.
  */
-async function mirrorQuestionToTopic(ctx: BotContext, message: Message, user: User): Promise<void> {
+async function mirrorQuestionToTopic(
+  ctx: BotContext,
+  desk: SupportDesk,
+  message: Message,
+  user: User,
+): Promise<void> {
   if (!user.topicId) {
     logger.warn({ userId: user.id }, 'Onboarding question not mirrored: user has no topic');
     return;
@@ -111,7 +117,7 @@ async function mirrorQuestionToTopic(ctx: BotContext, message: Message, user: Us
 
   try {
     const { record } = await acceptVisitorMessage(
-      ctx.api,
+      desk,
       user,
       user.topicId,
       visitorMessageFromTelegram(message),
@@ -134,6 +140,7 @@ async function mirrorQuestionToTopic(ctx: BotContext, message: Message, user: Us
  */
 async function openTelegramTicket(
   ctx: BotContext,
+  desk: SupportDesk,
   from: TelegramUser,
   message: Message,
   state: OnboardingState,
@@ -141,7 +148,7 @@ async function openTelegramTicket(
   const tgUserId = BigInt(from.id);
   logger.info({ tgUserId: from.id }, 'New user from onboarding, creating topic');
 
-  const { visitor } = await openSupportTicket(ctx.api, {
+  const { visitor } = await openSupportTicket(desk, {
     visitorKey: `tg:${String(from.id)}`,
     topicName: `${from.first_name} (${String(from.id)})`,
     card: { sourceUrl: state.sourceUrl, sourceCity: state.sourceCity, sourceIp: state.ip },
@@ -187,7 +194,8 @@ async function handleAwaitingQuestion(
     return;
   }
 
-  if (ctx.project.groupId === null) {
+  const desk = supportDeskOf(ctx);
+  if (desk === null) {
     await refuseWithoutSupportGroup(ctx, tgUserId);
     return;
   }
@@ -205,14 +213,14 @@ async function handleAwaitingQuestion(
       }
       currentUser = user;
     } else {
-      currentUser = await openTelegramTicket(ctx, from, message, state);
+      currentUser = await openTelegramTicket(ctx, desk, from, message, state);
     }
 
     // Send confirmation
     await ctx.reply(messages.onboarding.ticketCreated);
 
     // Сам вопрос тоже должен уйти в тему: карточка его не содержит
-    await mirrorQuestionToTopic(ctx, message, currentUser);
+    await mirrorQuestionToTopic(ctx, desk, message, currentUser);
 
     // Ask for phone
     const hasPhone = !!currentUser.phone;

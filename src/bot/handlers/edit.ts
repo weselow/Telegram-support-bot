@@ -1,4 +1,4 @@
-import type { BotContext } from '../context.js';
+import { supportDeskOf, type BotContext } from '../context.js';
 import { findUserByTgId, findUserByTopicId } from '../../services/ticket.service.js';
 import { editMirroredUserMessage } from '../../services/message.service.js';
 import { editSupportReply, supportReplyFromTopic } from '../../services/reply.service.js';
@@ -19,8 +19,8 @@ export async function privateEditHandler(ctx: BotContext): Promise<void> {
     return;
   }
 
-  const supportGroupId = ctx.project.groupId;
-  if (supportGroupId === null) {
+  const desk = supportDeskOf(ctx);
+  if (desk === null) {
     logger.debug(
       { projectId: ctx.project.projectId, userId: user.id },
       'Project has no support group, edit not mirrored'
@@ -29,7 +29,7 @@ export async function privateEditHandler(ctx: BotContext): Promise<void> {
   }
 
   try {
-    await editMirroredUserMessage(ctx.api, ctx.editedMessage, user.id, supportGroupId);
+    await editMirroredUserMessage(desk, ctx.editedMessage, user.id);
   } catch (error) {
     logger.error({ error, tgUserId: ctx.from.id }, 'Failed to mirror edited message');
   }

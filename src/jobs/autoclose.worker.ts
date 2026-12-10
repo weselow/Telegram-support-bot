@@ -1,12 +1,12 @@
 import { Worker } from 'bullmq';
 import type { Job } from 'bullmq';
+import type { User } from '../generated/prisma/client.js';
 import { getRedisConnection } from '../config/redis.js';
 import { logger } from '../utils/logger.js';
-import { env } from '../config/env.js';
 import { userRepository } from '../db/repositories/user.repository.js';
 import { eventRepository } from '../db/repositories/event.repository.js';
 import { updateTicketCard } from '../services/topic.service.js';
-import { bot } from '../bot/bot.js';
+import { getSupportDesk } from '../bot/bot-registry.js';
 import { notifyVisitorChannels } from '../channels/notify.js';
 import { messages, formatMessage } from '../config/messages.js';
 import { getProjectSettings } from '../services/project-settings.service.js';
@@ -14,6 +14,42 @@ import { captureError, addBreadcrumb } from '../config/sentry.js';
 import type { AutocloseJobData } from './queues.js';
 
 let worker: Worker<AutocloseJobData> | null = null;
+
+/**
+ * Сотрудникам: закрыть карточку и написать в тему. Стола нет (у проекта нет бота или
+ * группы) — обращение всё равно закрыто, как «вопрос решён» в личке; карточку и тему
+ * обновить негде, только warn.
+ */
+async function notifySupportDesk(user: User, topicId: number, days: number): Promise<void> {
+  const userId = user.id;
+  const desk = getSupportDesk(user.projectId);
+  if (desk === null) {
+    logger.warn(
+      { projectId: user.projectId, userId, topicId },
+      'Autoclose job: project support desk unavailable, card and topic not updated'
+    );
+    return;
+  }
+
+  if (user.cardMessageId) {
+    try {
+      await updateTicketCard(desk, user.cardMessageId, user, 'CLOSED');
+    } catch (error) {
+      captureError(error, { userId, topicId, action: 'autocloseUpdateCard' });
+      logger.error({ error, userId, topicId }, 'Failed to update ticket card on autoclose');
+    }
+  }
+
+  try {
+    const topicMessage = formatMessage(messages.autoclose.topic, { days });
+    await desk.api.sendMessage(desk.groupId, topicMessage, {
+      message_thread_id: topicId,
+    });
+  } catch (error) {
+    captureError(error, { userId, topicId, action: 'autocloseNotifyTopic' });
+    logger.error({ error, userId, topicId }, 'Failed to send autoclose message to topic');
+  }
+}
 
 async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
   const { userId, topicId } = job.data;
@@ -39,8 +75,6 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
   // постановке в очередь; если владелец успел поменять настройки, текст покажет новые.
   // Читаем до закрытия: сбой чтения повторит задачу, а не оставит закрытое без сообщения.
   const settings = await getProjectSettings(user.projectId);
-  const supportGroupId = Number(env.SUPPORT_GROUP_ID);
-
   try {
     await userRepository.updateStatus(userId, 'CLOSED');
   } catch (error) {
@@ -61,28 +95,11 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
     logger.error({ error, userId, topicId }, 'Failed to create autoclose event');
   }
 
-  if (user.cardMessageId) {
-    try {
-      await updateTicketCard(bot.api, user.cardMessageId, user, 'CLOSED');
-    } catch (error) {
-      captureError(error, { userId, topicId, action: 'autocloseUpdateCard' });
-      logger.error({ error, userId, topicId }, 'Failed to update ticket card on autoclose');
-    }
-  }
-
   await notifyVisitorChannels(user, 'notifyAutoclosed', (channel) =>
     channel.notifyAutoclosed?.(user)
   );
 
-  try {
-    const topicMessage = formatMessage(messages.autoclose.topic, { days: settings.autoclose.days });
-    await bot.api.sendMessage(supportGroupId, topicMessage, {
-      message_thread_id: topicId,
-    });
-  } catch (error) {
-    captureError(error, { userId, topicId, action: 'autocloseNotifyTopic' });
-    logger.error({ error, userId, topicId }, 'Failed to send autoclose message to topic');
-  }
+  await notifySupportDesk(user, topicId, settings.autoclose.days);
 
   logger.info({ userId, topicId }, 'Ticket autoclosed successfully');
 }

@@ -36,7 +36,7 @@ vi.mock('../../utils/logger.js', () => ({
   },
 }));
 
-const api = { sendMessage: vi.fn() };
+const desk = { api: { sendMessage: vi.fn() } as never, projectId: 1, groupId: -1009876543210 };
 
 describe('visitor-message.service', () => {
   let showToSupport: Mock;
@@ -143,9 +143,9 @@ describe('visitor-message.service', () => {
     it('should reopen the ticket before showing the message to support', async () => {
       reopenTicket.mockResolvedValue(true);
 
-      const result = await acceptVisitorMessage(api as never, visitor, 342, webText);
+      const result = await acceptVisitorMessage(desk, visitor, 342, webText);
 
-      expect(reopenTicket).toHaveBeenCalledWith(api, visitor, 342);
+      expect(reopenTicket).toHaveBeenCalledWith(desk, visitor, 342);
       const reopenOrder = reopenTicket.mock.invocationCallOrder[0] ?? 0;
       const showOrder = showToSupport.mock.invocationCallOrder[0] ?? 0;
       expect(reopenOrder).toBeLessThan(showOrder);
@@ -153,15 +153,15 @@ describe('visitor-message.service', () => {
     });
 
     it('should say nothing was reopened for an open ticket', async () => {
-      const result = await acceptVisitorMessage(api as never, visitor, 342, webText);
+      const result = await acceptVisitorMessage(desk, visitor, 342, webText);
 
       expect(result).toEqual({ record, reopened: false });
     });
 
     it('should show the message to support in the given topic', async () => {
-      await acceptVisitorMessage(api as never, visitor, 342, webText);
+      await acceptVisitorMessage(desk, visitor, 342, webText);
 
-      expect(showToSupport).toHaveBeenCalledWith(api, visitor, 342, webText);
+      expect(showToSupport).toHaveBeenCalledWith(desk, visitor, 342, webText);
     });
 
     it('should record a direct message with its number in the DM', async () => {
@@ -170,7 +170,7 @@ describe('visitor-message.service', () => {
         photo: [{ file_id: 'photo-1', file_unique_id: 'p1', width: 1, height: 1 }],
       } as Message;
 
-      await acceptVisitorMessage(api as never, visitor, 342, visitorMessageFromTelegram(message));
+      await acceptVisitorMessage(desk, visitor, 342, visitorMessageFromTelegram(message));
 
       expect(messageRepository.create).toHaveBeenCalledWith({
         userId: 'user-1',
@@ -187,7 +187,7 @@ describe('visitor-message.service', () => {
     });
 
     it('should record a widget message without a DM number', async () => {
-      await acceptVisitorMessage(api as never, visitor, 342, webText);
+      await acceptVisitorMessage(desk, visitor, 342, webText);
 
       expect(messageRepository.createWebMessage).toHaveBeenCalledWith({
         userId: 'user-1',
@@ -205,7 +205,7 @@ describe('visitor-message.service', () => {
     it('should record an uploaded document with its name and the file Telegram gave it', async () => {
       showToSupport.mockResolvedValue({ topicMessageId: 701, mediaFileId: 'file-abc' });
 
-      await acceptVisitorMessage(api as never, visitor, 342, {
+      await acceptVisitorMessage(desk, visitor, 342, {
         channel: 'WEB',
         text: '',
         attachment: { content: Buffer.from('x'), fileName: 'report.pdf', mediaType: 'DOCUMENT' },
@@ -224,7 +224,7 @@ describe('visitor-message.service', () => {
     it('should record an uploaded image without text', async () => {
       showToSupport.mockResolvedValue({ topicMessageId: 702, mediaFileId: 'large' });
 
-      await acceptVisitorMessage(api as never, visitor, 342, {
+      await acceptVisitorMessage(desk, visitor, 342, {
         channel: 'WEB',
         text: '',
         attachment: { content: Buffer.from('x'), fileName: 'photo.jpg', mediaType: 'IMAGE' },
@@ -238,21 +238,21 @@ describe('visitor-message.service', () => {
     it('should cancel the autoclose timer when the client was awaited', async () => {
       const waiting = { ...visitor, status: 'WAITING_CLIENT' } as User;
 
-      await acceptVisitorMessage(api as never, waiting, 342, webText);
+      await acceptVisitorMessage(desk, waiting, 342, webText);
 
       expect(cancelAutocloseTimer).toHaveBeenCalledWith('user-1', 342);
     });
 
     it('should not touch the autoclose timer for a ticket in progress', async () => {
-      await acceptVisitorMessage(api as never, visitor, 342, webText);
+      await acceptVisitorMessage(desk, visitor, 342, webText);
 
       expect(cancelAutocloseTimer).not.toHaveBeenCalled();
     });
 
     it('should change the status after the message is recorded', async () => {
-      await acceptVisitorMessage(api as never, visitor, 342, webText);
+      await acceptVisitorMessage(desk, visitor, 342, webText);
 
-      expect(autoChangeStatus).toHaveBeenCalledWith(api, visitor, 'CLIENT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(desk, visitor, 'CLIENT_REPLY');
       const recordOrder = messageRepository.createWebMessage.mock.invocationCallOrder[0] ?? 0;
       const statusOrder = autoChangeStatus.mock.invocationCallOrder[0] ?? 0;
       expect(recordOrder).toBeLessThan(statusOrder);
@@ -263,7 +263,7 @@ describe('visitor-message.service', () => {
       showToSupport.mockResolvedValue(null);
       const waiting = { ...visitor, status: 'WAITING_CLIENT' } as User;
 
-      const result = await acceptVisitorMessage(api as never, waiting, 342, webText);
+      const result = await acceptVisitorMessage(desk, waiting, 342, webText);
 
       expect(result).toEqual({ record: null, reopened: true });
       expect(messageRepository.createWebMessage).not.toHaveBeenCalled();
@@ -274,7 +274,7 @@ describe('visitor-message.service', () => {
     it('should let a failure to show the message through to the caller', async () => {
       showToSupport.mockRejectedValue(new Error('Telegram unavailable'));
 
-      await expect(acceptVisitorMessage(api as never, visitor, 342, webText)).rejects.toThrow(
+      await expect(acceptVisitorMessage(desk, visitor, 342, webText)).rejects.toThrow(
         'Telegram unavailable'
       );
       expect(messageRepository.createWebMessage).not.toHaveBeenCalled();
@@ -283,7 +283,7 @@ describe('visitor-message.service', () => {
     it('should let a failure to reopen through without showing the message', async () => {
       reopenTicket.mockRejectedValue(new Error('Topic deleted'));
 
-      await expect(acceptVisitorMessage(api as never, visitor, 342, webText)).rejects.toThrow(
+      await expect(acceptVisitorMessage(desk, visitor, 342, webText)).rejects.toThrow(
         'Topic deleted'
       );
       expect(showToSupport).not.toHaveBeenCalled();

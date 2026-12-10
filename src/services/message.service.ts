@@ -2,9 +2,9 @@ import type { Api } from 'grammy';
 import { InputFile } from 'grammy';
 import type { Message } from 'grammy/types';
 import type { MediaType, MessageChannel, MessageMap, User } from '../generated/prisma/client.js';
-import { env } from '../config/env.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import { logger } from '../utils/logger.js';
+import type { SupportDesk } from './support-desk.js';
 import type { TelegramFile, UploadedFile, VisitorMessage } from './visitor-message.service.js';
 
 /**
@@ -55,17 +55,13 @@ const CHANNEL_MARKS: Record<MessageChannel, { mark: string; always: boolean }> =
 
 type MarkedVisitor = Pick<User, 'webSessionId'>;
 
-function supportGroupId(): number {
-  return Number(env.SUPPORT_GROUP_ID);
-}
-
 function markText(visitor: MarkedVisitor, channel: MessageChannel, text: string): string {
   const { mark, always } = CHANNEL_MARKS[channel];
   return always || visitor.webSessionId ? `${mark} ${text}` : text;
 }
 
 function sendTextToTopic(
-  api: Api,
+  desk: SupportDesk,
   topicId: number,
   text: string,
   replyTo: MessageMap | undefined
@@ -77,11 +73,11 @@ function sendTextToTopic(
     options.reply_to_message_id = replyTo.topicMessageId;
   }
 
-  return api.sendMessage(supportGroupId(), text, options);
+  return desk.api.sendMessage(desk.groupId, text, options);
 }
 
 function sendMediaToTopic(
-  api: Api,
+  desk: SupportDesk,
   topicId: number,
   file: TelegramFile,
   caption: string
@@ -91,12 +87,12 @@ function sendMediaToTopic(
     options.caption = caption;
   }
 
-  return TOPIC_MEDIA_SENDERS[file.mediaType](api, supportGroupId(), file.fileId, options);
+  return TOPIC_MEDIA_SENDERS[file.mediaType](desk.api, desk.groupId, file.fileId, options);
 }
 
 /** Контакт и геопозицию можно показать только по исходному сообщению лички: файла у них нет */
 async function sendTelegramOnlyToTopic(
-  api: Api,
+  desk: SupportDesk,
   topicId: number,
   message: Message | undefined
 ): Promise<Message | null> {
@@ -104,12 +100,12 @@ async function sendTelegramOnlyToTopic(
 
   if (message?.contact) {
     const { phone_number: phone, first_name: firstName } = message.contact;
-    return api.sendContact(supportGroupId(), phone, firstName, options);
+    return desk.api.sendContact(desk.groupId, phone, firstName, options);
   }
 
   if (message?.location) {
     const { latitude, longitude } = message.location;
-    return api.sendLocation(supportGroupId(), latitude, longitude, options);
+    return desk.api.sendLocation(desk.groupId, latitude, longitude, options);
   }
 
   return null;
@@ -117,7 +113,7 @@ async function sendTelegramOnlyToTopic(
 
 /** Загрузить файл из виджета в тему: картинку — фото, остальное — документом */
 async function uploadToTopic(
-  api: Api,
+  desk: SupportDesk,
   topicId: number,
   file: UploadedFile,
   caption: string
@@ -126,12 +122,12 @@ async function uploadToTopic(
   const options = { message_thread_id: topicId, caption };
 
   if (file.mediaType === 'IMAGE') {
-    const sent = await api.sendPhoto(supportGroupId(), inputFile, options);
+    const sent = await desk.api.sendPhoto(desk.groupId, inputFile, options);
     // Telegram хранит фото в нескольких размерах, берём самый крупный
     return { topicMessageId: sent.message_id, mediaFileId: sent.photo.at(-1)?.file_id ?? '' };
   }
 
-  const sent = await api.sendDocument(supportGroupId(), inputFile, options);
+  const sent = await desk.api.sendDocument(desk.groupId, inputFile, options);
   return { topicMessageId: sent.message_id, mediaFileId: sent.document.file_id };
 }
 
@@ -140,7 +136,7 @@ async function uploadToTopic(
  * посетителя уходит в тему поддержки. null — сообщение такого вида не показать.
  */
 export async function showToSupport(
-  api: Api,
+  desk: SupportDesk,
   visitor: MarkedVisitor,
   topicId: number,
   message: VisitorMessage
@@ -150,26 +146,25 @@ export async function showToSupport(
   // Файл из виджета отправляется содержимым: в Telegram его ещё нет
   if (attachment && 'content' in attachment) {
     const caption = markText(visitor, channel, `📎 ${attachment.fileName}`);
-    return uploadToTopic(api, topicId, attachment, caption);
+    return uploadToTopic(desk, topicId, attachment, caption);
   }
 
   let sent: Message | null;
   if (attachment) {
-    sent = await sendMediaToTopic(api, topicId, attachment, text);
+    sent = await sendMediaToTopic(desk, topicId, attachment, text);
   } else if (text) {
-    sent = await sendTextToTopic(api, topicId, markText(visitor, channel, text), message.replyTo);
+    sent = await sendTextToTopic(desk, topicId, markText(visitor, channel, text), message.replyTo);
   } else {
-    sent = await sendTelegramOnlyToTopic(api, topicId, message.telegramMessage);
+    sent = await sendTelegramOnlyToTopic(desk, topicId, message.telegramMessage);
   }
 
   return sent ? { topicMessageId: sent.message_id } : null;
 }
 
 export async function editMirroredUserMessage(
-  api: Api,
+  desk: SupportDesk,
   editedMessage: Message,
-  userId: string,
-  supportGroupId: number
+  userId: string
 ): Promise<boolean> {
   const mapping = await messageRepository.findByDmMessageId(userId, editedMessage.message_id);
   if (!mapping?.topicMessageId) {
@@ -179,9 +174,9 @@ export async function editMirroredUserMessage(
 
   try {
     if (editedMessage.text) {
-      await api.editMessageText(supportGroupId, mapping.topicMessageId, editedMessage.text);
+      await desk.api.editMessageText(desk.groupId, mapping.topicMessageId, editedMessage.text);
     } else if (editedMessage.caption !== undefined) {
-      await api.editMessageCaption(supportGroupId, mapping.topicMessageId, {
+      await desk.api.editMessageCaption(desk.groupId, mapping.topicMessageId, {
         caption: editedMessage.caption,
       });
     } else {

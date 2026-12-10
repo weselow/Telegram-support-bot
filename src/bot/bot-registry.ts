@@ -4,6 +4,7 @@ import type { TelegramConnection } from '../generated/prisma/client.js';
 import { env } from '../config/env.js';
 import { captureError } from '../config/sentry.js';
 import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
+import type { SupportDesk } from '../services/support-desk.js';
 import { logger } from '../utils/logger.js';
 import { registerHandlers } from './bot.js';
 import type { BotContext, ProjectScope } from './context.js';
@@ -42,7 +43,12 @@ interface ConnectionContext {
   connectionId: string;
 }
 
-type RegisteredBot = ProjectBot & QueuedBot<BotContext> & { context: ConnectionContext };
+type RegisteredBot = ProjectBot &
+  QueuedBot<BotContext> & {
+    context: ConnectionContext;
+    /** Группа поддержки на момент запуска бота, как у его обработчиков */
+    groupId: number | null;
+  };
 
 const botsByProject = new Map<number, RegisteredBot>();
 const botsByConnection = new Map<string, RegisteredBot>();
@@ -50,6 +56,18 @@ const botsByConnection = new Map<string, RegisteredBot>();
 /** Бот проекта; null — проекта нет в реестре (нет связки, токен отозван, бот не запустился) */
 export function getProjectBot(projectId: number): Bot<BotContext> | null {
   return botsByProject.get(projectId)?.bot ?? null;
+}
+
+/**
+ * Стол поддержки проекта для вызовов вне обработчиков — веб-чата и фоновых задач.
+ * null — бот проекта не запущен или у проекта нет группы поддержки.
+ */
+export function getSupportDesk(projectId: number): SupportDesk | null {
+  const entry = botsByProject.get(projectId);
+  if (!entry || entry.groupId === null) {
+    return null;
+  }
+  return { api: entry.bot.api, projectId, groupId: entry.groupId };
 }
 
 /**
@@ -144,11 +162,13 @@ async function launchBot(connection: TelegramConnection): Promise<ProjectBot | n
     await handleInitFailure(error, context);
     return null;
   }
-  registerHandlers(instance, projectScope(connection));
+  const scope = projectScope(connection);
+  registerHandlers(instance, scope);
 
   const entry: RegisteredBot = {
     ...context,
     context,
+    groupId: scope.groupId,
     webhookSecret: connection.webhookSecret,
     bot: instance,
     queue: createUpdateQueue(),

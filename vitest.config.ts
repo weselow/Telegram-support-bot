@@ -18,7 +18,6 @@ export default defineConfig({
       exclude: [
         'src/**/*.d.ts',
         'src/generated/**',
-        'src/index.ts',
         'src/db/**',
         'src/bot/handlers/resolve.ts',
         'src/bot/handlers/phone.ts',

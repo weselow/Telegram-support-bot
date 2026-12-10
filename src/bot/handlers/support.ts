@@ -1,4 +1,4 @@
-import type { BotContext } from '../context.js';
+import { requireSupportDesk, type BotContext } from '../context.js';
 import { GrammyError } from 'grammy';
 import type { Message } from 'grammy/types';
 import type { SupportReply } from '../../channels/types.js';
@@ -135,7 +135,7 @@ async function handleDeliveryResult(
   }
 
   // Auto change status: NEW → IN_PROGRESS
-  await autoChangeStatus(ctx.api, user, 'SUPPORT_REPLY');
+  await autoChangeStatus(requireSupportDesk(ctx), user, 'SUPPORT_REPLY');
 
   if (failures.length > 0) {
     await replyInTopic(ctx, topicId, user.id, {

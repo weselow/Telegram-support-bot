@@ -1,11 +1,10 @@
 import { InlineKeyboard } from 'grammy';
-import type { Api } from 'grammy';
 import type { TicketStatus, User } from '../generated/prisma/client.js';
-import { env } from '../config/env.js';
 import { userRepository } from '../db/repositories/user.repository.js';
 import { acquireLock, releaseLock } from './lock.service.js';
 import { startSlaTimers } from './sla.service.js';
 import { getProjectSettings } from './project-settings.service.js';
+import type { SupportDesk } from './support-desk.js';
 import { defaultSettings } from '../config/settings.js';
 import { captureError } from '../config/sentry.js';
 import { logger } from '../utils/logger.js';
@@ -96,7 +95,7 @@ export interface SendTicketCardOptions {
 }
 
 export async function sendTicketCard(
-  api: Api,
+  desk: SupportDesk,
   topicId: number,
   userId: string,
   visitor: VisitorCardInfo,
@@ -116,16 +115,16 @@ export async function sendTicketCard(
   const cardText = formatCardText(cardData);
   const keyboard = buildStatusKeyboard(userId, 'NEW');
 
-  const message = await api.sendMessage(env.SUPPORT_GROUP_ID, cardText, {
+  const message = await desk.api.sendMessage(desk.groupId, cardText, {
     message_thread_id: topicId,
     parse_mode: 'HTML',
     reply_markup: keyboard,
   });
 
   try {
-    await api.pinChatMessage(env.SUPPORT_GROUP_ID, message.message_id);
+    await desk.api.pinChatMessage(desk.groupId, message.message_id);
   } catch (error) {
-    logger.warn({ topicId, error }, 'Failed to pin ticket card');
+    logger.warn({ projectId: desk.projectId, topicId, error }, 'Failed to pin ticket card');
   }
 
   return message.message_id;
@@ -136,7 +135,7 @@ export async function sendTicketCard(
  * одно место для смены статуса кнопкой, автоматической смены и автозакрытия.
  */
 export async function updateTicketCard(
-  api: Api,
+  desk: SupportDesk,
   messageId: number,
   visitor: User,
   status: TicketStatus
@@ -154,7 +153,7 @@ export async function updateTicketCard(
   });
   const keyboard = buildStatusKeyboard(visitor.id, status);
 
-  await api.editMessageText(env.SUPPORT_GROUP_ID, messageId, cardText, {
+  await desk.api.editMessageText(desk.groupId, messageId, cardText, {
     parse_mode: 'HTML',
     reply_markup: keyboard,
   });
@@ -196,20 +195,20 @@ async function getCardTimeZone(projectId: number): Promise<string> {
 
 /** Тема, карточка с запомненным номером и таймеры SLA — без блокировки */
 async function createSupportTicket(
-  api: Api,
+  desk: SupportDesk,
   options: OpenSupportTicketOptions
 ): Promise<OpenSupportTicketResult> {
   const startedAt = Date.now();
   const { visitorKey, topicName } = options;
-  logger.info({ visitorKey, topicName }, 'Creating forum topic');
+  logger.info({ projectId: desk.projectId, visitorKey, topicName }, 'Creating forum topic');
 
-  const topic = await api.createForumTopic(env.SUPPORT_GROUP_ID, topicName);
+  const topic = await desk.api.createForumTopic(desk.groupId, topicName);
   const topicId = topic.message_thread_id;
   const saved = await options.saveTopic(topicId);
 
   const timezone = await getCardTimeZone(saved.projectId);
   const cardMessageId = await sendTicketCard(
-    api,
+    desk,
     topicId,
     saved.id,
     getVisitorCardInfo(saved),
@@ -236,7 +235,7 @@ async function createSupportTicket(
  * Ошибки не глушатся: каждый вызывающий отвечает посетителю по-своему.
  */
 export async function openSupportTicket(
-  api: Api,
+  desk: SupportDesk,
   options: OpenSupportTicketOptions
 ): Promise<OpenSupportTicketResult> {
   const lockKey = `topic:${options.visitorKey}`;
@@ -252,7 +251,7 @@ export async function openSupportTicket(
       return { visitor: existing, topicId: existing.topicId, created: false };
     }
 
-    return await createSupportTicket(api, options);
+    return await createSupportTicket(desk, options);
   } finally {
     if (lockToken) {
       await releaseLock(lockKey, lockToken);

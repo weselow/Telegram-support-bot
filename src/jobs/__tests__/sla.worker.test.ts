@@ -74,9 +74,25 @@ vi.mock('../../db/repositories/project.repository.js', () => ({
 
 const sendMessage = vi.fn();
 
-vi.mock('../../bot/bot.js', () => ({
-  bot: { api: { sendMessage: (...args: unknown[]) => sendMessage(...args) } },
+const getSupportDesk = vi.fn();
+
+vi.mock('../../bot/bot-registry.js', () => ({
+  getSupportDesk: (projectId: number) => getSupportDesk(projectId) as unknown,
 }));
+
+/** Группа поддержки проекта обращения — со стола поддержки из реестра, не из окружения */
+const PROJECT_GROUP_ID = -1009876543210;
+
+/** Бот стола поддержки пишет через ту же заглушку sendMessage */
+const deskApi = { sendMessage: (...args: unknown[]) => sendMessage(...args) as unknown };
+
+function projectDesk(projectId: number): unknown {
+  return {
+    api: deskApi,
+    projectId,
+    groupId: PROJECT_GROUP_ID,
+  };
+}
 
 // formatAdminMentions намеренно остаётся настоящим: тест должен видеть ту же
 // строку упоминаний, которая уходит в Telegram
@@ -109,6 +125,7 @@ describe('sla.worker', () => {
     vi.clearAllMocks();
     capturedProcessor = null;
     sendMessage.mockResolvedValue({ message_id: 1 });
+    getSupportDesk.mockImplementation(projectDesk);
 
     const repo = await import('../../db/repositories/user.repository.js');
     findById = repo.userRepository.findById as Mock;
@@ -147,6 +164,31 @@ describe('sla.worker', () => {
       await runJob({ userId: 'user-1', topicId: 100, level: 'second' });
 
       expect(sentTopicText()).toContain('<a href="tg://user?id=42">Иван _*[шеф]*_</a>');
+    });
+
+    it('should remind in the group of the project of the visitor', async () => {
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'first' });
+
+      expect(getSupportDesk).toHaveBeenCalledWith(2);
+      expect(getGroupAdmins).toHaveBeenCalledWith(projectDesk(2));
+      expect(sendMessage.mock.calls[0]?.[0]).toBe(PROJECT_GROUP_ID);
+    });
+
+    it('should skip the reminder with a warning when the project has no support desk', async () => {
+      const { logger } = await import('../../utils/logger.js');
+      getSupportDesk.mockReturnValue(null);
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
+
+      expect(getGroupAdmins).not.toHaveBeenCalled();
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(sendDmToAdmins).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: 1, userId: 'user-1', topicId: 100 }),
+        'SLA job: project support desk unavailable, skipping'
+      );
     });
 
     it('should skip a closed ticket', async () => {
@@ -258,10 +300,8 @@ describe('sla.worker', () => {
       await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
 
       expect(dmText()).toContain('<b>SLA BREACH</b>');
-      // Номер группы берётся из окружения: vitest.setup.ts намеренно оставляет
-      // значение из .env разработчика, поэтому заглушку здесь не предполагаем
-      const chatId = String(process.env.SUPPORT_GROUP_ID).replace(/^-100/, '');
-      expect(dmText()).toContain(`<a href="https://t.me/c/${chatId}/100">Открыть тикет</a>`);
+      // Ссылка ведёт в группу проекта обращения, без приставки -100
+      expect(dmText()).toContain('<a href="https://t.me/c/9876543210/100">Открыть тикет</a>');
     });
 
     it('should escape the visitor name in the dm', async () => {

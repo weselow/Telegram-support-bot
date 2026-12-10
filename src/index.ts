@@ -3,7 +3,7 @@ import { logger } from './utils/logger.js';
 import { setWebhooks, startBots, stopBots } from './bot/bot-registry.js';
 import { setServiceWebhook, startServiceBot, stopServiceBot } from './bot/service-bot.js';
 import { connectDatabase, disconnectDatabase } from './db/client.js';
-import { startWorkers, stopWorkers } from './jobs/index.js';
+import { closeQueues, startWorkers, stopWorkers } from './jobs/index.js';
 import { startHttpServer, stopHttpServer } from './http/server.js';
 import { captureError } from './config/sentry.js';
 
@@ -13,13 +13,15 @@ async function main(): Promise<void> {
   await connectDatabase();
   logger.info('Database connected');
 
-  startWorkers();
-  logger.info('Job workers started');
-
   // Реестр ботов — до HTTP: первое же обновление по webhook должно найти своего
   // бота; webhook — после: Telegram сразу шлёт накопленное, и отказ отложил бы его
   await startBots();
   await startServiceBot();
+
+  // Очереди — после реестра ботов: задача, чей срок истёк, пока приложение стояло,
+  // берётся сразу и должна найти стол поддержки своего проекта
+  startWorkers();
+  logger.info('Job workers started');
 
   await startHttpServer();
 
@@ -33,9 +35,12 @@ async function shutdown(): Promise<void> {
   try {
     // Сначала перестать принимать обновления, потом дать ботам доработать принятые
     await stopHttpServer();
+    // Обработчики очередей — до ботов: задача, взятая в работу, доделывается, пока реестр полон
+    await stopWorkers();
     await stopBots();
     await stopServiceBot();
-    await stopWorkers();
+    // Очереди — после ботов: доработка принятых обновлений может ставить таймеры SLA
+    await closeQueues();
     await disconnectDatabase();
     logger.info('Graceful shutdown complete');
     process.exit(0);

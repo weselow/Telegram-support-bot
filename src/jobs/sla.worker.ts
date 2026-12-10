@@ -2,9 +2,8 @@ import { Worker } from 'bullmq';
 import type { Job } from 'bullmq';
 import { getRedisConnection } from '../config/redis.js';
 import { logger } from '../utils/logger.js';
-import { env } from '../config/env.js';
 import { userRepository } from '../db/repositories/user.repository.js';
-import { bot } from '../bot/bot.js';
+import { getSupportDesk } from '../bot/bot-registry.js';
 import {
   getGroupAdmins,
   formatAdminMentions,
@@ -50,11 +49,18 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
   // Числа в тексте — по настройкам проекта обращения. Срок задачи выбран при постановке
   // в очередь; если владелец успел поменять настройки, текст покажет новые числа.
   const settings = await getProjectSettings(user.projectId);
-  const supportGroupId = Number(env.SUPPORT_GROUP_ID);
+  const desk = getSupportDesk(user.projectId);
+  if (desk === null) {
+    logger.warn(
+      { projectId: user.projectId, userId, topicId, level },
+      'SLA job: project support desk unavailable, skipping'
+    );
+    return;
+  }
 
   let admins;
   try {
-    admins = await getGroupAdmins(bot.api);
+    admins = await getGroupAdmins(desk);
   } catch (error) {
     captureError(error, { userId, topicId, level, action: 'getGroupAdmins' });
     logger.error({ error, userId, topicId, level }, 'Failed to get group admins for SLA reminder');
@@ -72,7 +78,7 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
   try {
     // HTML, не Markdown: в упоминаниях стоит имя администратора, а его
     // владелец волен написать что угодно — см. formatAdminMentions
-    await bot.api.sendMessage(supportGroupId, message, {
+    await desk.api.sendMessage(desk.groupId, message, {
       message_thread_id: topicId,
       parse_mode: 'HTML',
     });
@@ -83,7 +89,7 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
   }
 
   if (level === 'escalation') {
-    const groupIdForLink = String(supportGroupId).replace('-100', '');
+    const groupIdForLink = String(desk.groupId).replace('-100', '');
     const topicLink = `https://t.me/c/${groupIdForLink}/${String(topicId)}`;
     const dmMessage = formatMessage(messages.sla.dmEscalation, {
       hours: settings.sla.escalationMinutes / 60,
@@ -93,7 +99,7 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
       topicLink,
     });
 
-    await sendDmToAdmins(bot.api, admins, dmMessage);
+    await sendDmToAdmins(desk.api, admins, dmMessage);
   }
 
   logger.info({ userId, topicId, level }, 'SLA reminder sent');

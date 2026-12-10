@@ -7,10 +7,6 @@ import {
   type AdminInfo,
 } from '../group.service.js';
 
-vi.mock('../../config/env.js', () => ({
-  env: { SUPPORT_GROUP_ID: '-1001234567890' },
-}));
-
 vi.mock('../../utils/logger.js', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -40,8 +36,13 @@ describe('group.service', () => {
         ]),
       };
 
-      const result = await getGroupAdmins(api as unknown as Api);
+      const result = await getGroupAdmins({
+        api: api as unknown as Api,
+        projectId: 1,
+        groupId: -1009876543210,
+      });
 
+      expect(api.getChatAdministrators).toHaveBeenCalledWith(-1009876543210);
       expect(result).toEqual([
         { userId: 1, firstName: 'Хозяин', username: 'boss', isOwner: true },
         { userId: 3, firstName: 'Пётр', username: undefined, isOwner: false },
