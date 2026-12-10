@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import type { Project } from '../../generated/prisma/client.js';
 import {
   closeTicket,
   getHistory,
@@ -22,6 +23,15 @@ vi.mock('../../db/repositories/user.repository.js', () => ({
     updateSourceUrl: vi.fn(),
     linkTelegramAccount: vi.fn(),
   },
+}));
+
+// Тексты посетителя читает настоящий visitor-texts.service: подменена только база
+vi.mock('../../db/repositories/project.repository.js', () => ({
+  projectRepository: { findById: vi.fn() },
+}));
+
+vi.mock('../../db/repositories/service-settings.repository.js', () => ({
+  serviceSettingsRepository: { get: vi.fn() },
 }));
 
 vi.mock('../../db/repositories/message.repository.js', () => ({
@@ -74,6 +84,26 @@ vi.mock('../../utils/logger.js', () => ({
   },
 }));
 
+/** Проект без своих текстов: посетитель видит тексты из config/messages.json */
+const PROJECT: Project = {
+  id: 1,
+  accountId: 1,
+  name: 'Сайт',
+  publicKey: 'pk_00000000000000000000000000000001',
+  timezone: null,
+  allowAnyOrigin: false,
+  slaFirstReminderMinutes: null,
+  slaSecondReminderMinutes: null,
+  slaEscalationMinutes: null,
+  autocloseDays: null,
+  escalationTgUserId: null,
+  widgetSettings: null,
+  texts: null,
+  wizardSteps: null,
+  createdAt: new Date('2026-12-01T10:00:00Z'),
+  updatedAt: new Date('2026-12-01T10:00:00Z'),
+};
+
 describe('web-chat.service', () => {
   let userRepository: {
     findById: Mock;
@@ -104,6 +134,8 @@ describe('web-chat.service', () => {
   let autoChangeStatus: Mock;
   let reopenTicket: Mock;
   let cancelAutocloseTimer: Mock;
+  let findProject: Mock;
+  let getSettings: Mock;
 
   const mockUser = {
     id: 'user-1',
@@ -141,6 +173,11 @@ describe('web-chat.service', () => {
     const topicService = await import('../topic.service.js');
     const statusService = await import('../status.service.js');
     const autocloseService = await import('../autoclose.service.js');
+    const projectRepo = await import('../../db/repositories/project.repository.js');
+    const settingsRepo = await import('../../db/repositories/service-settings.repository.js');
+
+    findProject = projectRepo.projectRepository.findById as Mock;
+    getSettings = settingsRepo.serviceSettingsRepository.get as Mock;
 
     userRepository = userRepo.userRepository as typeof userRepository;
     messageRepository = msgRepo.messageRepository as typeof messageRepository;
@@ -165,6 +202,8 @@ describe('web-chat.service', () => {
     });
     reopenTicket.mockResolvedValue(false);
     userRepository.findById.mockResolvedValue({ ...mockUser, topicId: null });
+    findProject.mockResolvedValue(PROJECT);
+    getSettings.mockResolvedValue(null);
     openSupportTicket.mockResolvedValue({
       visitor: openedUser,
       topicId: 200,
@@ -521,6 +560,34 @@ describe('web-chat.service', () => {
       expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
         expect.objectContaining({ text: messages.webOnboarding.askPhone })
       );
+    });
+
+    it('should greet the visitor with the texts of the project of the visitor', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({
+        ...mockUser,
+        projectId: 2,
+        topicId: null,
+      });
+      bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
+      messageRepository.createWebMessage.mockResolvedValue(mockMessage);
+      findProject.mockResolvedValue({
+        ...PROJECT,
+        id: 2,
+        name: 'Магазин',
+        publicKey: 'pk_00000000000000000000000000000002',
+        texts: { 'webOnboarding.ticketCreated': 'Принято в «{site}»' },
+      });
+
+      await sendMessage('session-123', 'Hello support');
+
+      const greetings = messageRepository.createWebMessage.mock.calls
+        .map((call) => call[0])
+        .filter((data) => data.direction === 'SUPPORT_TO_USER');
+      expect(greetings.map((data) => data.text)).toEqual([
+        'Принято в «Магазин»',
+        messages.webOnboarding.askPhone,
+      ]);
+      expect(findProject).toHaveBeenCalledWith(2);
     });
 
     it('should accept the message for the visitor as the opening left it', async () => {

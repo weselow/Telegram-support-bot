@@ -19,6 +19,10 @@ vi.mock('../../db/repositories/service-settings.repository.js', () => ({
   serviceSettingsRepository: { get: vi.fn() },
 }));
 
+vi.mock('../../utils/logger.js', () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+
 /** Содержимое config/messages.json — сверки с файлом идут без участия сервиса */
 const FILE_MESSAGES: unknown = JSON.parse(
   readFileSync(join(process.cwd(), 'config', 'messages.json'), 'utf-8')
@@ -230,6 +234,28 @@ describe('visitor-texts.service', () => {
         'Ваш телефон:'
       );
     });
+
+    it('should keep a space before a sign written by the owner', () => {
+      expect(renderVisitorText('Подождите ...', {})).toBe('Подождите ...');
+    });
+
+    it('should keep double spaces and the edges of the text as written', () => {
+      const text = '  Срочно  отвечаем!\n';
+
+      expect(renderVisitorText(text, {})).toBe(text);
+    });
+
+    it('should not touch the text around a placeholder that has a value', () => {
+      expect(renderVisitorText('Подождите ...  Номер: {phone} .', { phone: '123' })).toBe(
+        'Подождите ...  Номер: 123 .'
+      );
+    });
+
+    it('should straighten only the place of a dropped placeholder', () => {
+      expect(renderVisitorText('Подождите ...  Номер: {phone} .', {})).toBe(
+        'Подождите ...  Номер.'
+      );
+    });
   });
 
   describe('VISITOR_TEXT_KEYS', () => {
@@ -249,6 +275,8 @@ describe('visitor-texts.service', () => {
         'webOnboarding.askPhone',
         'webToTelegram.welcome',
         'webToTelegram.askPhone',
+        'startLink.siteInvalid',
+        'startLink.webChatInvalid',
         'ticketCreated',
         'ticketCreateError',
         'deliveryFailed',
@@ -324,6 +352,7 @@ describe('visitor-texts.service', () => {
   describe('getVisitorText', () => {
     let findById: Mock;
     let getSettings: Mock;
+    let warn: Mock;
 
     const project = {
       id: 7,
@@ -361,8 +390,100 @@ describe('visitor-texts.service', () => {
         await import('../../db/repositories/service-settings.repository.js');
       getSettings = serviceSettingsRepository.serviceSettingsRepository.get as Mock;
 
+      const { logger } = await import('../../utils/logger.js');
+      warn = logger.warn as Mock;
+
       findById.mockResolvedValue(project);
       getSettings.mockResolvedValue(serviceSettings);
+    });
+
+    it('should put the name of the project in place of {site}', async () => {
+      await expect(getVisitorText(7, 'welcome')).resolves.toBe(
+        messages.welcome.replace('{site}', 'Магазин')
+      );
+    });
+
+    it('should let the value of the caller win over the name of the project', async () => {
+      await expect(getVisitorText(7, 'welcome', { site: 'Мой сайт' })).resolves.toBe(
+        messages.welcome.replace('{site}', 'Мой сайт')
+      );
+    });
+
+    it('should give the personal chat and the web chat their own welcome of the project', async () => {
+      findById.mockResolvedValue({
+        ...project,
+        texts: { welcome: 'Привет в личке', 'webOnboarding.welcome': 'Привет в виджете' },
+      });
+
+      await expect(getVisitorText(7, 'welcome')).resolves.toBe('Привет в личке');
+      await expect(getVisitorText(7, 'webOnboarding.welcome')).resolves.toBe('Привет в виджете');
+    });
+
+    it('should greet a project without its own texts with the default welcomes', async () => {
+      findById.mockResolvedValue({
+        ...project,
+        id: 8,
+        publicKey: 'pk_0123456789abcdef0123456789abcde8',
+      });
+
+      await expect(getVisitorText(8, 'welcome')).resolves.toBe(
+        messages.welcome.replace('{site}', 'Магазин')
+      );
+      await expect(getVisitorText(8, 'webOnboarding.welcome')).resolves.toBe(
+        messages.webOnboarding.welcome
+      );
+    });
+
+    it('should keep the project text that has words besides a dropped placeholder', async () => {
+      findById.mockResolvedValue({ ...project, texts: { welcome: 'Привет, {name}!' } });
+
+      await expect(getVisitorText(7, 'welcome')).resolves.toBe('Привет!');
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('should take the text of the service when the project text is empty after substitution', async () => {
+      findById.mockResolvedValue({ ...project, texts: { welcome: '{name}' } });
+      getSettings.mockResolvedValue({
+        ...serviceSettings,
+        texts: { welcome: 'Привет от сервиса' },
+      });
+
+      await expect(getVisitorText(7, 'welcome')).resolves.toBe('Привет от сервиса');
+      expect(warn).toHaveBeenCalledWith(
+        { projectId: 7, key: 'welcome', layer: 'project' },
+        'Visitor text is empty after substitution'
+      );
+    });
+
+    it('should take the text from config/messages.json when the service text is empty after substitution', async () => {
+      getSettings.mockResolvedValue({ ...serviceSettings, texts: { welcome: '{name}' } });
+
+      await expect(getVisitorText(7, 'welcome')).resolves.toBe(
+        messages.welcome.replace('{site}', 'Магазин')
+      );
+      expect(warn).toHaveBeenCalledWith(
+        { projectId: 7, key: 'welcome', layer: 'service' },
+        'Visitor text is empty after substitution'
+      );
+    });
+
+    it('should go to the file when the project and the service texts are both empty after substitution', async () => {
+      findById.mockResolvedValue({ ...project, texts: { welcome: '{name}' } });
+      getSettings.mockResolvedValue({ ...serviceSettings, texts: { welcome: '{phone}' } });
+
+      await expect(getVisitorText(7, 'welcome')).resolves.toBe(
+        messages.welcome.replace('{site}', 'Магазин')
+      );
+      expect(warn.mock.calls.map((call) => call[0].layer)).toEqual(['project', 'service']);
+    });
+
+    it('should count a whitespace-only value as no value', async () => {
+      findById.mockResolvedValue({ ...project, texts: { welcome: '{name}' } });
+
+      await expect(getVisitorText(7, 'welcome', { name: '   ' })).resolves.toBe(
+        messages.welcome.replace('{site}', 'Магазин')
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
     });
 
     it('should take the text of the project', async () => {

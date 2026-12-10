@@ -4,7 +4,8 @@ import type { InlineKeyboardMarkup, ReplyKeyboardMarkup } from 'grammy/types';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
 import { handleOnboardingContact } from './onboarding.js';
-import { messages, formatMessage } from '../../config/messages.js';
+import { messages } from '../../config/messages.js';
+import { getVisitorText } from '../../services/visitor-texts.service.js';
 import { logger } from '../../utils/logger.js';
 
 export function buildPhoneConfirmKeyboard(
@@ -19,11 +20,15 @@ export function buildPhoneConfirmKeyboard(
   return new Keyboard().requestContact(messages.buttons.sendContact).oneTime().resized();
 }
 
-export function buildPhoneConfirmMessage(phone: string | null): string {
+/** Просьба подтвердить телефон: текст — из текстов проекта посетителя */
+export async function buildPhoneConfirmMessage(
+  projectId: number,
+  phone: string | null
+): Promise<string> {
   if (phone) {
-    return formatMessage(messages.phone.requestWithPhone, { phone });
+    return getVisitorText(projectId, 'phone.requestWithPhone', { phone });
   }
-  return messages.phone.requestWithoutPhone;
+  return getVisitorText(projectId, 'phone.requestWithoutPhone');
 }
 
 export async function phoneConfirmHandler(ctx: BotContext): Promise<void> {
@@ -92,7 +97,7 @@ export async function phoneChangeHandler(ctx: BotContext): Promise<void> {
   }
 
   // Ask for contact
-  await ctx.reply(messages.phone.sendContact, {
+  await ctx.reply(await getVisitorText(ctx.project.projectId, 'phone.sendContact'), {
     reply_markup: new Keyboard().requestContact(messages.buttons.sendContact).oneTime().resized(),
   });
 }
@@ -112,14 +117,14 @@ export async function contactHandler(ctx: BotContext): Promise<void> {
 
   // Verify the contact belongs to the sender
   if (contact.user_id !== ctx.from.id) {
-    await ctx.reply(messages.phone.wrongContact);
+    await ctx.reply(await getVisitorText(ctx.project.projectId, 'phone.wrongContact'));
     return;
   }
 
   const user = await userRepository.findByTgUserId(ctx.project.projectId, BigInt(ctx.from.id));
   if (!user) {
     logger.warn({ tgUserId: ctx.from.id }, 'Contact received from unknown user');
-    await ctx.reply(messages.phone.noTicket);
+    await ctx.reply(await getVisitorText(ctx.project.projectId, 'phone.noTicket'));
     return;
   }
 
@@ -127,7 +132,7 @@ export async function contactHandler(ctx: BotContext): Promise<void> {
   const newPhone = contact.phone_number;
 
   if (oldPhone === newPhone) {
-    await ctx.reply(messages.phone.alreadySaved);
+    await ctx.reply(await getVisitorText(ctx.project.projectId, 'phone.alreadySaved'));
     return;
   }
 
@@ -140,7 +145,7 @@ export async function contactHandler(ctx: BotContext): Promise<void> {
     newValue: newPhone,
   });
 
-  await ctx.reply(messages.phone.updated);
+  await ctx.reply(await getVisitorText(ctx.project.projectId, 'phone.updated'));
 
   logger.info({ userId: user.id, oldPhone, newPhone }, 'Phone updated');
 }
