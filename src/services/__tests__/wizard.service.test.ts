@@ -62,6 +62,7 @@ describe('wizard.service', () => {
       ['www', 'www.mebel-dom.example', 'www.mebel-dom.example'],
       ['a copied address', 'https://Mebel-Dom.example/catalog?x=1', 'mebel-dom.example'],
       ['a port', 'mebel-dom.example:8080', 'mebel-dom.example'],
+      ['a query without a path', 'https://mebel-dom.example?utm=1#top', 'mebel-dom.example'],
       ['a cyrillic domain', 'сервер-для-1с.рф', CYRILLIC],
       ['a cyrillic domain with a scheme', 'https://Сервер-для-1с.рф/', CYRILLIC],
       ['punycode', CYRILLIC, CYRILLIC],

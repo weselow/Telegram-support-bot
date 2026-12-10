@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import type { SiteForm } from './wizard'
 
 /** Состояние связки проекта с Telegram */
 export type ConnectionStatus = 'ACTIVE' | 'TOKEN_REVOKED' | 'GROUP_LOST'
@@ -54,9 +55,11 @@ export async function deleteProject(projectId: number, confirmName: string): Pro
 }
 
 /**
- * Новый проект. Ошибки: 400 INVALID_NAME — название пустое, длиннее 100 знаков
- * или с управляющими знаками; 409 PROJECT_LIMIT_REACHED — предел аккаунта занят.
+ * Новый проект из первого шага мастера: название и домены, шаг «Сайт» сразу
+ * пройден. Ошибки: 400 INVALID_NAME — название пустое, длиннее 100 знаков или с
+ * управляющими знаками; 400 INVALID_DOMAIN — адрес не похож на адрес сайта;
+ * 409 PROJECT_LIMIT_REACHED — предел аккаунта занят.
  */
-export function createProject(name: string): Promise<ProjectSummary> {
-  return apiRequest<ProjectSummary>(PROJECTS_PATH, { method: 'POST', body: { name } })
+export function createProject(site: SiteForm): Promise<ProjectSummary> {
+  return apiRequest<ProjectSummary>(PROJECTS_PATH, { method: 'POST', body: site })
 }

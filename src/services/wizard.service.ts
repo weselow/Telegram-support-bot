@@ -43,7 +43,8 @@ const ZONE_WITH_LETTER = /\.[a-z0-9-]*[a-z][a-z0-9-]*$/;
  * toSiteDomain('мебель дом сайт') → null
  */
 export function toSiteDomain(entry: string): string | null {
-  const domain = toProjectDomain(entry);
+  // Адрес, скопированный из браузера, может нести ?запрос или #якорь без пути
+  const domain = toProjectDomain(entry.split(/[?#]/)[0] ?? '');
   if (
     domain === null ||
     domain.length > HOST_MAX_LENGTH ||
