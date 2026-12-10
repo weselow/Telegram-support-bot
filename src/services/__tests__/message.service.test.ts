@@ -1,23 +1,16 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { Message } from 'grammy/types';
-import {
-  mirrorUserMessage,
-  mirrorSupportMessage,
-  editMirroredUserMessage,
-  editMirroredSupportMessage,
-} from '../message.service.js';
+import { mirrorUserMessage, editMirroredUserMessage } from '../message.service.js';
 
 // Mock repository
 vi.mock('../../db/repositories/message.repository.js', () => ({
   messageRepository: {
     create: vi.fn(),
     findByDmMessageId: vi.fn(),
-    findByTopicMessageId: vi.fn(),
   },
 }));
 
-// Личку отправляет модуль канала, и бота он берёт импортом, а не параметром
-const mockApi = vi.hoisted(() => ({
+const mockApi = {
   sendMessage: vi.fn(),
   sendPhoto: vi.fn(),
   sendVideo: vi.fn(),
@@ -31,17 +24,12 @@ const mockApi = vi.hoisted(() => ({
   sendLocation: vi.fn(),
   editMessageText: vi.fn(),
   editMessageCaption: vi.fn(),
-}));
-
-vi.mock('../../bot/bot.js', () => ({
-  bot: { api: mockApi },
-}));
+};
 
 describe('message.service', () => {
   let messageRepository: {
     create: Mock;
     findByDmMessageId: Mock;
-    findByTopicMessageId: Mock;
   };
 
   const createdRecord = {
@@ -438,149 +426,6 @@ describe('message.service', () => {
     });
   });
 
-  describe('mirrorSupportMessage', () => {
-    it('should mirror text message to user DM with resolve button', async () => {
-      const message: Partial<Message> = {
-        message_id: 100,
-        text: 'Hello user',
-      };
-      const sentMessage = { message_id: 1 };
-      mockApi.sendMessage.mockResolvedValue(sentMessage);
-      messageRepository.create.mockResolvedValue(createdRecord);
-
-      const result = await mirrorSupportMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(result).toEqual(createdRecord);
-      expect(mockApi.sendMessage).toHaveBeenCalledWith(123456, 'Hello user', {
-        reply_markup: expect.objectContaining({
-          inline_keyboard: [[expect.objectContaining({ text: '✅ Спасибо, вопрос решён' })]],
-        }),
-      });
-      expect(messageRepository.create).toHaveBeenCalledWith({
-        userId: 'user-1',
-        dmMessageId: 1,
-        topicMessageId: 100,
-        direction: 'SUPPORT_TO_USER',
-        channel: 'TELEGRAM',
-        text: 'Hello user',
-        mediaFileId: undefined,
-        mediaDuration: undefined,
-      });
-    });
-
-    it('should mirror photo to user DM', async () => {
-      const message: Partial<Message> = {
-        message_id: 101,
-        photo: [{ file_id: 'photo-123', file_unique_id: 'p1', width: 800, height: 600 }],
-        caption: 'See this',
-      };
-      const sentMessage = { message_id: 2 };
-      mockApi.sendPhoto.mockResolvedValue(sentMessage);
-      messageRepository.create.mockResolvedValue(createdRecord);
-
-      const result = await mirrorSupportMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(result).toEqual(createdRecord);
-      expect(mockApi.sendPhoto).toHaveBeenCalledWith(123456, 'photo-123', {
-        caption: 'See this',
-        reply_markup: expect.any(Object),
-      });
-      expect(messageRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ text: 'See this', mediaFileId: 'photo-123' })
-      );
-    });
-
-    it('should save image placeholder for photo without caption', async () => {
-      const message: Partial<Message> = {
-        message_id: 103,
-        photo: [
-          { file_id: 'photo-small', file_unique_id: 'p1', width: 100, height: 100 },
-          { file_id: 'photo-large', file_unique_id: 'p2', width: 800, height: 600 },
-        ],
-      };
-      mockApi.sendPhoto.mockResolvedValue({ message_id: 3 });
-      messageRepository.create.mockResolvedValue(createdRecord);
-
-      await mirrorSupportMessage(mockApi as any, message as Message, 'user-1', BigInt(123456));
-
-      expect(messageRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'TELEGRAM',
-          text: '[Изображение]',
-          mediaFileId: 'photo-large',
-          mediaDuration: undefined,
-        })
-      );
-    });
-
-    it('should save voice placeholder with file id and duration', async () => {
-      const message: Partial<Message> = {
-        message_id: 104,
-        voice: { file_id: 'voice-777', file_unique_id: 'v1', duration: 7 },
-      };
-      mockApi.sendVoice.mockResolvedValue({ message_id: 4 });
-      messageRepository.create.mockResolvedValue(createdRecord);
-
-      await mirrorSupportMessage(mockApi as any, message as Message, 'user-1', BigInt(123456));
-
-      expect(messageRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          text: '[Голосовое сообщение]',
-          mediaFileId: 'voice-777',
-          mediaDuration: 7,
-        })
-      );
-    });
-
-    it('should return null for unsupported message type', async () => {
-      const message: Partial<Message> = {
-        message_id: 102,
-        game: { title: 'Game', description: 'desc', photo: [] },
-      };
-
-      const result = await mirrorSupportMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(result).toBeNull();
-      expect(messageRepository.create).not.toHaveBeenCalled();
-    });
-
-    it('should deliver through the channel module, not through the api passed in', async () => {
-      const message: Partial<Message> = {
-        message_id: 100,
-        text: 'Hello user',
-      };
-      const passedApi = { sendMessage: vi.fn().mockResolvedValue({ message_id: 777 }) };
-      mockApi.sendMessage.mockResolvedValue({ message_id: 1 });
-      messageRepository.create.mockResolvedValue(createdRecord);
-
-      const result = await mirrorSupportMessage(
-        passedApi as any,
-        message as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(passedApi.sendMessage).not.toHaveBeenCalled();
-      expect(mockApi.sendMessage).toHaveBeenCalledWith(123456, 'Hello user', expect.any(Object));
-      expect(result).toEqual(createdRecord);
-    });
-  });
-
   describe('editMirroredUserMessage', () => {
     it('should edit text message in topic', async () => {
       const editedMessage: Partial<Message> = {
@@ -666,149 +511,6 @@ describe('message.service', () => {
       );
 
       expect(result).toBe(false);
-    });
-  });
-
-  describe('editMirroredSupportMessage', () => {
-    it('should edit text message in user DM', async () => {
-      const editedMessage: Partial<Message> = {
-        message_id: 100,
-        text: 'Edited support text',
-      };
-      messageRepository.findByTopicMessageId.mockResolvedValue({
-        dmMessageId: 1,
-      });
-      mockApi.editMessageText.mockResolvedValue({});
-
-      const result = await editMirroredSupportMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(result).toBe(true);
-      expect(mockApi.editMessageText).toHaveBeenCalledWith(123456, 1, 'Edited support text');
-    });
-
-    it('should return false when no mapping found', async () => {
-      const editedMessage: Partial<Message> = {
-        message_id: 999,
-        text: 'Edited',
-      };
-      messageRepository.findByTopicMessageId.mockResolvedValue(null);
-
-      const result = await editMirroredSupportMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(result).toBe(false);
-    });
-
-    it('should return false on API error', async () => {
-      const editedMessage: Partial<Message> = {
-        message_id: 100,
-        text: 'Edited',
-      };
-      messageRepository.findByTopicMessageId.mockResolvedValue({
-        dmMessageId: 1,
-      });
-      mockApi.editMessageText.mockRejectedValue(new Error('Bot blocked'));
-
-      const result = await editMirroredSupportMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(result).toBe(false);
-    });
-
-    it('should edit caption in user DM', async () => {
-      const editedMessage: Partial<Message> = {
-        message_id: 101,
-        caption: 'New caption',
-        photo: [{ file_id: 'photo-123', file_unique_id: 'p1', width: 800, height: 600 }],
-      };
-      messageRepository.findByTopicMessageId.mockResolvedValue({
-        dmMessageId: 2,
-        mediaFileId: 'photo-123',
-      });
-      mockApi.editMessageCaption.mockResolvedValue({});
-
-      const result = await editMirroredSupportMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(result).toBe(true);
-      expect(mockApi.editMessageCaption).toHaveBeenCalledWith(123456, 2, { caption: 'New caption' });
-    });
-
-    it('should remove the caption in user DM even when the record was stored without a file', async () => {
-      const editedMessage: Partial<Message> = {
-        message_id: 101,
-        caption: '',
-        photo: [{ file_id: 'photo-123', file_unique_id: 'p1', width: 800, height: 600 }],
-      };
-      messageRepository.findByTopicMessageId.mockResolvedValue({ dmMessageId: 2 });
-      mockApi.editMessageCaption.mockResolvedValue({});
-
-      const result = await editMirroredSupportMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(result).toBe(true);
-      expect(mockApi.editMessageCaption).toHaveBeenCalledWith(123456, 2, { caption: '' });
-    });
-
-    it('should return false when the edited message has no editable content', async () => {
-      const editedMessage: Partial<Message> = {
-        message_id: 103,
-        location: { latitude: 55.7558, longitude: 37.6173 },
-      };
-      messageRepository.findByTopicMessageId.mockResolvedValue({ dmMessageId: 3 });
-
-      const result = await editMirroredSupportMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(result).toBe(false);
-      expect(mockApi.editMessageText).not.toHaveBeenCalled();
-      expect(mockApi.editMessageCaption).not.toHaveBeenCalled();
-    });
-
-    it('should edit the DM through the channel module, not through the api passed in', async () => {
-      const editedMessage: Partial<Message> = {
-        message_id: 100,
-        text: 'Edited support text',
-      };
-      const passedApi = { editMessageText: vi.fn().mockResolvedValue({}) };
-      messageRepository.findByTopicMessageId.mockResolvedValue({ dmMessageId: 1 });
-      mockApi.editMessageText.mockResolvedValue({});
-
-      const result = await editMirroredSupportMessage(
-        passedApi as any,
-        editedMessage as Message,
-        'user-1',
-        BigInt(123456)
-      );
-
-      expect(passedApi.editMessageText).not.toHaveBeenCalled();
-      expect(mockApi.editMessageText).toHaveBeenCalledWith(123456, 1, 'Edited support text');
-      expect(result).toBe(true);
     });
   });
 });

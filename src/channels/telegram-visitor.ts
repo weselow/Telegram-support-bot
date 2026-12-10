@@ -1,4 +1,4 @@
-import { InlineKeyboard } from 'grammy';
+import { GrammyError, InlineKeyboard } from 'grammy';
 import type { Message } from 'grammy/types';
 import { bot } from '../bot/bot.js';
 import { formatMessage, messages } from '../config/messages.js';
@@ -177,10 +177,8 @@ async function sendReplyContent(
 }
 
 /**
- * Доставить ответ сотрудника в личку и вернуть итог.
- *
- * Временные обёртки в services/message.service.ts зовут эту функцию напрямую:
- * у них нет посетителя целиком и нет записи истории до отправки.
+ * Доставить ответ сотрудника в личку и вернуть итог. Запись истории личке не нужна:
+ * номер отправленного сообщения уходит ядру (services/reply.service.ts), оно дописывает его.
  */
 export async function deliverTelegramReply(
   visitor: TelegramVisitor,
@@ -204,9 +202,20 @@ export async function deliverTelegramReply(
   return { delivered: true, messageId: sent.message_id };
 }
 
+/** Telegram отвечает 400 «message is not modified», когда новое содержимое не отличается от старого */
+function isNotModifiedError(error: unknown): boolean {
+  return (
+    error instanceof GrammyError &&
+    error.error_code === 400 &&
+    error.description.includes('message is not modified')
+  );
+}
+
 /**
  * Исправить ранее доставленный ответ в личке; true — исправлено. Ошибка Telegram
- * не пробрасывается: она попадает в журнал, а вызывающий получает false.
+ * уходит вызывающему (обработчик правки пишет её в журнал и в Sentry); исключение —
+ * «message is not modified»: сотрудник поменял только оформление, правка не нужна,
+ * это не отказ.
  *
  * Сообщение с вложением правится подписью, сообщение с текстом — текстом.
  * Записи до 29.12.2025 хранились без файла, поэтому вложение ищем и в новой
@@ -235,8 +244,11 @@ export async function editTelegramReply(
       return false;
     }
   } catch (error) {
-    logger.error({ error, topicMessageId }, 'Failed to edit mirrored message in DM');
-    return false;
+    if (isNotModifiedError(error)) {
+      logger.debug({ topicMessageId, dmMessageId }, 'DM message already has the edited content');
+      return false;
+    }
+    throw error;
   }
 
   logger.info({ topicMessageId, dmMessageId }, 'Support message edit mirrored to DM');

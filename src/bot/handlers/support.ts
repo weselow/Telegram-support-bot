@@ -1,16 +1,11 @@
 import type { Context } from 'grammy';
 import { GrammyError } from 'grammy';
-import type { Message } from 'grammy/types';
-import type { MessageMap } from '../../generated/prisma/client.js';
 import { findUserByTopicId } from '../../services/ticket.service.js';
-import { mirrorSupportMessage } from '../../services/message.service.js';
+import { deliverSupportReply, supportReplyFromTopic } from '../../services/reply.service.js';
 import { autoChangeStatus } from '../../services/status.service.js';
 import { cancelAllSlaTimers } from '../../services/sla.service.js';
-import { sendToUser } from '../../http/ws/connection-manager.js';
-import { messageRepository } from '../../db/repositories/message.repository.js';
 import { messages } from '../../config/messages.js';
 import { logger } from '../../utils/logger.js';
-import { buildMediaUrls, extractStoredContent } from '../../utils/media.js';
 import { captureError, addBreadcrumb } from '../../config/sentry.js';
 
 function isBotBlockedError(error: unknown): boolean {
@@ -20,53 +15,6 @@ function isBotBlockedError(error: unknown): boolean {
     typeof error.description === 'string' &&
     error.description.includes('blocked by the user')
   );
-}
-
-/**
- * Доставить ответ поддержки в веб-чат.
- * Вложение разбирается тем же кодом, что и при зеркалировании в Telegram,
- * ссылки идут на собственный прокси /api/media/:fileId — токен бота наружу не уходит.
- * Если сообщение уже записано зеркалированием, переиспользуем ту же запись:
- * на пару (user_id, topic_message_id) стоит уникальный указатель,
- * и вторая вставка была бы отвергнута базой.
- */
-async function deliverToWebChat(
-  userId: string,
-  message: Message,
-  mirrored: MessageMap | null
-): Promise<void> {
-  const text = message.text ?? message.caption ?? '';
-  const content = extractStoredContent(message);
-  const media = buildMediaUrls(content);
-
-  if (!text && !media.imageUrl && !media.voiceUrl && !media.fileUrl) {
-    return;
-  }
-
-  const savedMessage =
-    mirrored ??
-    (await messageRepository.createWebMessage({
-      userId,
-      topicMessageId: message.message_id,
-      direction: 'SUPPORT_TO_USER',
-      channel: 'TELEGRAM',
-      text: content.text,
-      mediaFileId: content.mediaFileId,
-      mediaType: content.mediaType,
-      mediaDuration: content.mediaDuration,
-    }));
-
-  sendToUser(userId, 'message', {
-    id: savedMessage.id,
-    text,
-    from: 'support',
-    channel: 'telegram',
-    timestamp: savedMessage.createdAt.toISOString(),
-    ...(media.imageUrl && { imageUrl: media.imageUrl }),
-    ...(media.voiceUrl && { voiceUrl: media.voiceUrl }),
-    ...(media.fileUrl && { fileUrl: media.fileUrl }),
-    ...(media.voiceDuration !== undefined && { voiceDuration: media.voiceDuration }),
-  });
 }
 
 export async function supportMessageHandler(ctx: Context): Promise<void> {
@@ -102,16 +50,7 @@ export async function supportMessageHandler(ctx: Context): Promise<void> {
   addBreadcrumb('message', 'Support reply', 'info', { topicId, userId: user.id });
 
   try {
-    // Mirror to Telegram only if user has Telegram ID
-    let mirrored: MessageMap | null = null;
-    if (user.tgUserId) {
-      mirrored = await mirrorSupportMessage(ctx.api, ctx.message, user.id, user.tgUserId);
-    }
-
-    // Send to WebSocket if user has web session
-    if (user.webSessionId) {
-      await deliverToWebChat(user.id, ctx.message, mirrored);
-    }
+    await deliverSupportReply(user, supportReplyFromTopic(ctx.message));
 
     // Cancel SLA timers on support reply
     if (user.topicId) {
@@ -121,7 +60,7 @@ export async function supportMessageHandler(ctx: Context): Promise<void> {
     // Auto change status: NEW → IN_PROGRESS
     await autoChangeStatus(ctx.api, user, 'SUPPORT_REPLY');
   } catch (error) {
-    captureError(error, { topicId, userId: user.id, action: 'mirrorSupportMessage' });
+    captureError(error, { topicId, userId: user.id, action: 'deliverSupportReply' });
 
     if (isBotBlockedError(error)) {
       logger.warn({ topicId, userId: user.id }, 'Bot blocked by user');
@@ -134,7 +73,7 @@ export async function supportMessageHandler(ctx: Context): Promise<void> {
         logger.error({ error: notifyError, topicId }, 'Failed to notify about bot blocked');
       }
     } else {
-      logger.error({ error, topicId, userId: user.id }, 'Failed to mirror support message');
+      logger.error({ error, topicId, userId: user.id }, 'Failed to deliver support reply');
       try {
         await ctx.reply(messages.support.deliveryFailed, {
           message_thread_id: topicId,

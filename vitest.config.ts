@@ -23,8 +23,6 @@ export default defineConfig({
         'src/bot/bot.ts',
         'src/utils/logger.ts',
         'src/services/autoclose.service.ts',
-        'src/bot/handlers/callback.ts',
-        'src/bot/handlers/edit.ts',
         'src/bot/handlers/resolve.ts',
         'src/bot/handlers/phone.ts',
         'src/bot/handlers/private-callback.ts',
@@ -45,8 +43,7 @@ export default defineConfig({
         'src/http/ws/types.ts',
         'src/jobs/index.ts',
         'src/jobs/workers.ts',
-        // sla.worker.ts из списка убран — у него появились юнит-тесты
-        'src/jobs/autoclose.worker.ts',
+        // sla.worker.ts и autoclose.worker.ts из списка убраны — у них появились юнит-тесты
       ],
       thresholds: {
         statements: 60,

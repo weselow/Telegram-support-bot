@@ -9,8 +9,9 @@ vi.mock('../../../services/ticket.service.js', () => ({
   findUserByTopicId: vi.fn(),
 }));
 
-vi.mock('../../../services/message.service.js', () => ({
-  mirrorSupportMessage: vi.fn(),
+vi.mock('../../../services/reply.service.js', () => ({
+  deliverSupportReply: vi.fn(),
+  supportReplyFromTopic: vi.fn(),
 }));
 
 vi.mock('../../../services/status.service.js', () => ({
@@ -26,18 +27,6 @@ vi.mock('../../../config/sentry.js', () => ({
   addBreadcrumb: vi.fn(),
 }));
 
-vi.mock('../../../db/repositories/message.repository.js', () => ({
-  messageRepository: {
-    createWebMessage: vi.fn(),
-  },
-}));
-
-vi.mock('../../../http/ws/connection-manager.js', () => ({
-  sendToUser: vi.fn(),
-}));
-
-type MockPhotoSize = { file_id: string; file_unique_id: string; width: number; height: number };
-
 type MockContext = {
   from?: {
     id: number;
@@ -48,16 +37,6 @@ type MockContext = {
     message_thread_id?: number;
     text?: string;
     caption?: string;
-    photo?: MockPhotoSize[];
-    voice?: { file_id: string; file_unique_id: string; duration: number };
-    document?: { file_id: string; file_unique_id: string };
-    video?: {
-      file_id: string;
-      file_unique_id: string;
-      width: number;
-      height: number;
-      duration: number;
-    };
   };
   api: {
     sendMessage: Mock;
@@ -65,43 +44,35 @@ type MockContext = {
   reply: Mock;
 };
 
-describe('supportMessageHandler', () => {
+describe('support', () => {
   let mockCtx: MockContext;
   let findUserByTopicId: Mock;
-  let mirrorSupportMessage: Mock;
+  let deliverSupportReply: Mock;
+  let supportReplyFromTopic: Mock;
   let autoChangeStatus: Mock;
   let cancelAllSlaTimers: Mock;
-  let createWebMessage: Mock;
-  let sendToUser: Mock;
+  let captureError: Mock;
 
-  const mirroredRecord = {
-    id: 'map-1',
-    createdAt: new Date('2026-07-29T10:00:00.000Z'),
-  };
-
-  const webRecord = {
-    id: 'web-1',
-    createdAt: new Date('2026-07-29T11:00:00.000Z'),
-  };
+  const neutralReply = { text: 'Hello user' };
 
   beforeEach(async () => {
     vi.clearAllMocks();
 
     const ticketService = await import('../../../services/ticket.service.js');
-    const messageService = await import('../../../services/message.service.js');
+    const replyService = await import('../../../services/reply.service.js');
     const statusService = await import('../../../services/status.service.js');
     const slaService = await import('../../../services/sla.service.js');
-    const messageRepo = await import('../../../db/repositories/message.repository.js');
-    const connectionManager = await import('../../../http/ws/connection-manager.js');
+    const sentry = await import('../../../config/sentry.js');
 
     findUserByTopicId = ticketService.findUserByTopicId as Mock;
-    mirrorSupportMessage = messageService.mirrorSupportMessage as Mock;
+    deliverSupportReply = replyService.deliverSupportReply as Mock;
+    supportReplyFromTopic = replyService.supportReplyFromTopic as Mock;
     autoChangeStatus = statusService.autoChangeStatus as Mock;
     cancelAllSlaTimers = slaService.cancelAllSlaTimers as Mock;
-    createWebMessage = messageRepo.messageRepository.createWebMessage as Mock;
-    sendToUser = connectionManager.sendToUser as Mock;
+    captureError = sentry.captureError as Mock;
 
-    createWebMessage.mockResolvedValue(webRecord);
+    supportReplyFromTopic.mockReturnValue(neutralReply);
+    deliverSupportReply.mockResolvedValue({ id: 'map-1' });
 
     mockCtx = {
       from: {
@@ -211,44 +182,58 @@ describe('supportMessageHandler', () => {
       expect(findUserByTopicId).toHaveBeenCalledWith(100);
     });
 
-    it('should not mirror if user not found', async () => {
+    it('should not deliver if user not found', async () => {
       findUserByTopicId.mockResolvedValue(null);
 
       await supportMessageHandler(mockCtx as unknown as Context);
 
-      expect(mirrorSupportMessage).not.toHaveBeenCalled();
+      expect(deliverSupportReply).not.toHaveBeenCalled();
     });
   });
 
-  describe('message mirroring', () => {
-    const mockUser = {
+  describe('reply delivery', () => {
+    const telegramUser = {
       id: 'user-1',
       tgUserId: BigInt(999),
+      webSessionId: null,
       topicId: 100,
     };
 
     beforeEach(() => {
-      findUserByTopicId.mockResolvedValue(mockUser);
-      mirrorSupportMessage.mockResolvedValue(mirroredRecord);
+      findUserByTopicId.mockResolvedValue(telegramUser);
     });
 
-    it('should mirror message to user DM', async () => {
+    it('should deliver the reply built from the topic message', async () => {
       await supportMessageHandler(mockCtx as unknown as Context);
 
-      expect(mirrorSupportMessage).toHaveBeenCalledWith(
-        mockCtx.api,
-        mockCtx.message,
-        'user-1',
-        BigInt(999)
-      );
+      expect(supportReplyFromTopic).toHaveBeenCalledWith(mockCtx.message);
+      expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, neutralReply);
     });
 
-    it('should not touch web chat for a Telegram-only user', async () => {
-      await supportMessageHandler(mockCtx as unknown as Context);
+    it.each([
+      [
+        'a web-only user',
+        { id: 'user-1', tgUserId: null, webSessionId: 'session-1', topicId: 100 },
+      ],
+      [
+        'a user with both channels',
+        { id: 'user-1', tgUserId: BigInt(999), webSessionId: 'session-1', topicId: 100 },
+      ],
+      [
+        'a user without channels',
+        { id: 'user-1', tgUserId: null, webSessionId: null, topicId: 100 },
+      ],
+    ])(
+      'should hand the reply to the service for %s without checking channels',
+      async (_name, user) => {
+        findUserByTopicId.mockResolvedValue(user);
 
-      expect(createWebMessage).not.toHaveBeenCalled();
-      expect(sendToUser).not.toHaveBeenCalled();
-    });
+        await supportMessageHandler(mockCtx as unknown as Context);
+
+        expect(deliverSupportReply).toHaveBeenCalledTimes(1);
+        expect(deliverSupportReply).toHaveBeenCalledWith(user, neutralReply);
+      }
+    );
 
     it('should cancel SLA timers after reply', async () => {
       await supportMessageHandler(mockCtx as unknown as Context);
@@ -256,201 +241,19 @@ describe('supportMessageHandler', () => {
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
     });
 
+    it('should cancel SLA timers even when no channel showed the reply', async () => {
+      deliverSupportReply.mockResolvedValue(null);
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
+      expect(autoChangeStatus).toHaveBeenCalled();
+    });
+
     it('should auto change status on support reply', async () => {
       await supportMessageHandler(mockCtx as unknown as Context);
 
-      expect(autoChangeStatus).toHaveBeenCalledWith(
-        mockCtx.api,
-        mockUser,
-        'SUPPORT_REPLY'
-      );
-    });
-  });
-
-  describe('delivery to web chat', () => {
-    const webOnlyUser = {
-      id: 'user-1',
-      tgUserId: null,
-      webSessionId: 'session-1',
-      topicId: 100,
-    };
-
-    const linkedUser = {
-      id: 'user-1',
-      tgUserId: BigInt(999),
-      webSessionId: 'session-1',
-      topicId: 100,
-    };
-
-    it('should save and push the message for a web-only user', async () => {
-      findUserByTopicId.mockResolvedValue(webOnlyUser);
-
-      await supportMessageHandler(mockCtx as unknown as Context);
-
-      expect(mirrorSupportMessage).not.toHaveBeenCalled();
-      expect(createWebMessage).toHaveBeenCalledWith({
-        userId: 'user-1',
-        topicMessageId: 1,
-        direction: 'SUPPORT_TO_USER',
-        channel: 'TELEGRAM',
-        text: 'Hello user',
-        mediaFileId: undefined,
-        mediaDuration: undefined,
-        mediaType: undefined,
-      });
-      expect(sendToUser).toHaveBeenCalledWith('user-1', 'message', {
-        id: 'web-1',
-        text: 'Hello user',
-        from: 'support',
-        channel: 'telegram',
-        timestamp: webRecord.createdAt.toISOString(),
-      });
-    });
-
-    it('should store exactly one record for a user with both channels', async () => {
-      findUserByTopicId.mockResolvedValue(linkedUser);
-      mirrorSupportMessage.mockResolvedValue(mirroredRecord);
-
-      await supportMessageHandler(mockCtx as unknown as Context);
-
-      expect(mirrorSupportMessage).toHaveBeenCalledTimes(1);
-      expect(createWebMessage).not.toHaveBeenCalled();
-      expect(sendToUser).toHaveBeenCalledWith(
-        'user-1',
-        'message',
-        expect.objectContaining({
-          id: mirroredRecord.id,
-          text: 'Hello user',
-          timestamp: mirroredRecord.createdAt.toISOString(),
-        })
-      );
-      expect(mockCtx.reply).not.toHaveBeenCalled();
-    });
-
-    it('should push photo without caption as media for a linked user', async () => {
-      findUserByTopicId.mockResolvedValue(linkedUser);
-      mirrorSupportMessage.mockResolvedValue(mirroredRecord);
-      mockCtx.message = {
-        message_id: 1,
-        message_thread_id: 100,
-        photo: [
-          { file_id: 'small', file_unique_id: 's1', width: 100, height: 100 },
-          { file_id: 'large', file_unique_id: 'l1', width: 800, height: 600 },
-        ],
-      };
-
-      await supportMessageHandler(mockCtx as unknown as Context);
-
-      expect(createWebMessage).not.toHaveBeenCalled();
-      expect(sendToUser).toHaveBeenCalledWith(
-        'user-1',
-        'message',
-        expect.objectContaining({
-          id: mirroredRecord.id,
-          imageUrl: '/api/media/large',
-        })
-      );
-    });
-
-    it('should save voice placeholder for a web-only user', async () => {
-      findUserByTopicId.mockResolvedValue(webOnlyUser);
-      mockCtx.message = {
-        message_id: 1,
-        message_thread_id: 100,
-        voice: { file_id: 'voice-1', file_unique_id: 'v1', duration: 12 },
-      };
-
-      await supportMessageHandler(mockCtx as unknown as Context);
-
-      expect(createWebMessage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          text: '[Голосовое сообщение]',
-          mediaFileId: 'voice-1',
-          mediaDuration: 12,
-        })
-      );
-      expect(sendToUser).toHaveBeenCalledWith(
-        'user-1',
-        'message',
-        expect.objectContaining({ voiceUrl: '/api/media/voice-1', voiceDuration: 12 })
-      );
-    });
-
-    it('should push a document as a file link, not as an image', async () => {
-      findUserByTopicId.mockResolvedValue(webOnlyUser);
-      mockCtx.message = {
-        message_id: 1,
-        message_thread_id: 100,
-        document: { file_id: 'doc-1', file_unique_id: 'd1' },
-      };
-
-      await supportMessageHandler(mockCtx as unknown as Context);
-
-      expect(createWebMessage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          text: '[Документ]',
-          mediaFileId: 'doc-1',
-          mediaType: 'DOCUMENT',
-        })
-      );
-      expect(sendToUser).toHaveBeenCalledWith(
-        'user-1',
-        'message',
-        expect.objectContaining({ fileUrl: '/api/media/doc-1' })
-      );
-      expect(sendToUser).toHaveBeenCalledWith(
-        'user-1',
-        'message',
-        expect.not.objectContaining({ imageUrl: expect.anything() })
-      );
-    });
-
-    it('should push a video as a file link for a linked user', async () => {
-      findUserByTopicId.mockResolvedValue(linkedUser);
-      mirrorSupportMessage.mockResolvedValue(mirroredRecord);
-      mockCtx.message = {
-        message_id: 1,
-        message_thread_id: 100,
-        video: { file_id: 'video-1', file_unique_id: 'vd1', width: 1, height: 1, duration: 5 },
-      };
-
-      await supportMessageHandler(mockCtx as unknown as Context);
-
-      expect(createWebMessage).not.toHaveBeenCalled();
-      expect(sendToUser).toHaveBeenCalledWith(
-        'user-1',
-        'message',
-        expect.objectContaining({ id: mirroredRecord.id, fileUrl: '/api/media/video-1' })
-      );
-    });
-
-    it('should store image media type for a photo reply', async () => {
-      findUserByTopicId.mockResolvedValue(webOnlyUser);
-      mockCtx.message = {
-        message_id: 1,
-        message_thread_id: 100,
-        photo: [{ file_id: 'large', file_unique_id: 'l1', width: 800, height: 600 }],
-      };
-
-      await supportMessageHandler(mockCtx as unknown as Context);
-
-      expect(createWebMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ mediaFileId: 'large', mediaType: 'IMAGE' })
-      );
-    });
-
-    it('should fall back to a web record when mirroring returned null', async () => {
-      findUserByTopicId.mockResolvedValue(linkedUser);
-      mirrorSupportMessage.mockResolvedValue(null);
-
-      await supportMessageHandler(mockCtx as unknown as Context);
-
-      expect(createWebMessage).toHaveBeenCalledTimes(1);
-      expect(sendToUser).toHaveBeenCalledWith(
-        'user-1',
-        'message',
-        expect.objectContaining({ id: 'web-1' })
-      );
+      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, telegramUser, 'SUPPORT_REPLY');
     });
   });
 
@@ -476,34 +279,44 @@ describe('supportMessageHandler', () => {
         'sendMessage',
         { chat_id: 999, text: 'test' }
       );
-      mirrorSupportMessage.mockRejectedValue(blockedError);
+      deliverSupportReply.mockRejectedValue(blockedError);
 
       await supportMessageHandler(mockCtx as unknown as Context);
 
-      expect(mockCtx.reply).toHaveBeenCalledWith(
-        messages.support.botBlocked,
-        { message_thread_id: 100 }
-      );
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.botBlocked, {
+        message_thread_id: 100,
+      });
     });
 
     it('should notify operator on delivery failure', async () => {
-      mirrorSupportMessage.mockRejectedValue(new Error('Network error'));
+      const error = new Error('Network error');
+      deliverSupportReply.mockRejectedValue(error);
 
       await supportMessageHandler(mockCtx as unknown as Context);
 
-      expect(mockCtx.reply).toHaveBeenCalledWith(
-        messages.support.deliveryFailed,
-        { message_thread_id: 100 }
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.deliveryFailed, {
+        message_thread_id: 100,
+      });
+      expect(captureError).toHaveBeenCalledWith(
+        error,
+        expect.objectContaining({ action: 'deliverSupportReply' })
       );
     });
 
+    it('should not cancel SLA timers or change status when delivery fails', async () => {
+      deliverSupportReply.mockRejectedValue(new Error('Network error'));
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(cancelAllSlaTimers).not.toHaveBeenCalled();
+      expect(autoChangeStatus).not.toHaveBeenCalled();
+    });
+
     it('should not throw when notification reply fails', async () => {
-      mirrorSupportMessage.mockRejectedValue(new Error('Network error'));
+      deliverSupportReply.mockRejectedValue(new Error('Network error'));
       mockCtx.reply.mockRejectedValue(new Error('Reply also failed'));
 
-      await expect(
-        supportMessageHandler(mockCtx as unknown as Context)
-      ).resolves.not.toThrow();
+      await expect(supportMessageHandler(mockCtx as unknown as Context)).resolves.not.toThrow();
     });
   });
 });

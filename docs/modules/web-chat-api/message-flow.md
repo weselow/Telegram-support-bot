@@ -180,8 +180,10 @@
 
 ### Сценарий: Сотрудник отвечает в теме
 
-Промежуточного маршрутизатора нет: `supportMessageHandler` сам определяет,
-какие каналы есть у пользователя, и вызывает нужные функции.
+Промежуточного маршрутизатора нет: `supportMessageHandler` строит нейтральный ответ
+(`supportReplyFromTopic`) и зовёт `deliverSupportReply` из `services/reply.service.ts`.
+Какие у посетителя каналы, обработчик не проверяет: сервис берёт модули каналов
+из словаря `channels/index.ts` (`getVisitorChannels`) и зовёт у каждого `deliverReply`.
 
 ```
 ┌────────────────────────────┐
@@ -196,62 +198,63 @@
 └──────────────┬─────────────┘
                │ 1. Пропустить внутренние (// и #internal)
                │ 2. findUserByTopicId(topicId)
-               │ 3. Проверить каналы пользователя
-               │
+               │ 3. deliverSupportReply(user, supportReplyFromTopic(message))
+               ▼
+┌────────────────────────────┐
+│ services/reply.service.ts  │
+│ deliverSupportReply()      │
+│ 1. создаёт запись в        │
+│    messages_map (одну)     │
+│ 2. зовёт каналы по порядку │
+│ 3. дописывает номер лички  │
+└──────────────┬─────────────┘
        ┌───────┴────────────────┐
-       │                        │
- user.tgUserId есть?      user.webSessionId есть?
+       │ сначала                │ потом
        ▼                        ▼
 ┌───────────────────┐   ┌────────────────────────┐
-│ services/         │   │ deliverToWebChat()     │
-│ message.service   │   │ берёт запись из        │
-│ mirrorSupport     │   │ mirrorSupportMessage,  │
-│ Message()         │   │ иначе createWebMessage │
-│ → запись в        │   │           ↓            │
-│   messages_map    │   │ http/ws/ sendToUser()  │
-└─────────┬─────────┘   └───────────┬────────────┘
-          ▼                         ▼
-┌───────────────────┐   ┌────────────────────────┐
-│ Telegram DM       │   │ Chat Widget            │
-│ (пользователь)    │   │ (браузер)              │
+│ channels/         │   │ channels/              │
+│ telegram-visitor  │   │ web-visitor            │
+│ deliverReply()    │   │ deliverReply()         │
+│ → Telegram DM     │   │ → http/ws/ sendToUser()│
 └───────────────────┘   └────────────────────────┘
 ```
 
-После доставки в оба канала обработчик снимает SLA-таймеры
-(`cancelAllSlaTimers`) и меняет статус: `autoChangeStatus(api, user, 'SUPPORT_REPLY')`.
+После доставки обработчик снимает SLA-таймеры (`cancelAllSlaTimers`) и меняет
+статус: `autoChangeStatus(api, user, 'SUPPORT_REPLY')`.
 
 ### Важно: доставка в оба канала
 
 Если у пользователя связаны Web и Telegram, ответ поддержки уходит в оба канала —
-последовательно, в одном блоке `try`:
+последовательно, в одном блоке `try` обработчика. Порядок и правила держит сервис:
 
 ```typescript
-// src/bot/handlers/support.ts, supportMessageHandler
-let mirrored: MessageMap | null = null;
-if (user.tgUserId) {
-  mirrored = await mirrorSupportMessage(ctx.api, ctx.message, user.id, user.tgUserId);
-}
-
-if (user.webSessionId) {
-  await deliverToWebChat(user.id, ctx.message, mirrored);
+// src/services/reply.service.ts, deliverSupportReply
+let record = await messageRepository.createWebMessage(buildRecordData(visitor.id, reply));
+for (const channel of channels) {
+  const result = await visitorChannels[channel].deliverReply(visitor, reply, record);
+  if (!result.delivered) continue;
+  delivered = true;
+  if (result.messageId !== undefined) {
+    record = await messageRepository.updateDmMessageId(record.id, result.messageId);
+  }
 }
 ```
 
 Что важно понимать из этого фрагмента:
 
-- ветка веб-чата **сначала пишет сообщение в историю**, и только потом отдаёт его
-  в соединение. `sendToUser` возвращает `false`, если живого соединения нет, —
-  сообщение при этом уже сохранено и будет получено при переподключении
-  (см. раздел 6);
+- запись истории **создаётся до отправки**, и только потом каналы получают её.
+  Виджет берёт из записи номер и время (`record.id`, `record.createdAt`).
+  `sendToUser` возвращает `false`, если живого соединения нет, — сообщение при этом
+  уже сохранено и будет получено при переподключении (см. раздел 6);
 - вложения превращаются в ссылки на собственный прокси `/api/media/{file_id}` —
   токен бота наружу не отдаётся;
-- один ответ поддержки даёт **ровно одну** запись в `messages_map`. Если у
-  пользователя есть Telegram, запись заводит `mirrorSupportMessage`, и
-  `deliverToWebChat` берёт готовую — вторую заводить нельзя: на пару
-  (`user_id`, `topic_message_id`) стоит уникальный указатель, и база отвергла бы
-  вставку. Своя запись через `createWebMessage` создаётся только когда
-  зеркалирования не было: у пользователя нет Telegram либо тип сообщения не
-  поддержан и `mirrorSupportMessage` вернул `null`.
+- один ответ поддержки даёт **ровно одну** запись в `messages_map`: на пару
+  (`user_id`, `topic_message_id`) стоит уникальный указатель. Номер сообщения в личке,
+  который вернул канал, сервис дописывает в ту же запись;
+- ни один канал не отправил — запись удаляется, история недоставленного не хранит.
+  Если личка отправила, а виджет отказался или упал, запись остаётся;
+- отказ канала — исключение: следующие каналы ответ не получают (личка упала —
+  виджет не получит), исключение уходит обработчику.
 
 ---
 
@@ -383,10 +386,9 @@ if (user.webSessionId) {
 │ bot/handlers/support.ts    │
 │ supportMessageHandler()    │
 └──────────────┬─────────────┘
-               │ 1. deliverToWebChat() — сообщение попадает
-               │    в messages_map всегда (своей записью
-               │    или записью зеркалирования)
-               │ 2. sendToUser(...)
+               │ 1. deliverSupportReply() — запись попадает
+               │    в messages_map до отправки в каналы
+               │ 2. web-visitor.deliverReply() → sendToUser(...)
                │
                ├── соединение есть ──► отдаётся сразу, вернёт true
                │
@@ -465,14 +467,14 @@ socket.on('error', (error: Error) => {
 ```typescript
 // src/bot/handlers/support.ts
 catch (error) {
-  captureError(error, { topicId, userId: user.id, action: 'mirrorSupportMessage' });
+  captureError(error, { topicId, userId: user.id, action: 'deliverSupportReply' });
 
   if (isBotBlockedError(error)) {
     // GrammyError, код 403, описание содержит 'blocked by the user'
     logger.warn({ topicId, userId: user.id }, 'Bot blocked by user');
     await ctx.reply(messages.support.botBlocked, { message_thread_id: topicId });
   } else {
-    logger.error({ error, topicId, userId: user.id }, 'Failed to mirror support message');
+    logger.error({ error, topicId, userId: user.id }, 'Failed to deliver support reply');
     await ctx.reply(messages.support.deliveryFailed, { message_thread_id: topicId });
   }
 }
