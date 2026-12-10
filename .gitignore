@@ -13,6 +13,9 @@ dist/
 # .gitkeep, который держит саму папку.
 public/chat-widget/*
 !public/chat-widget/.gitkeep
+# Собранный кабинет: в образ попадает из этапа admin-builder, локально его
+# можно скопировать сюда из admin/dist, чтобы сервер раздал /admin/
+public/admin/
 
 # Environment
 .env
