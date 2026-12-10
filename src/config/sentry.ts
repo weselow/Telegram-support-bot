@@ -9,9 +9,13 @@ let sentryInitialized = false;
 /**
  * Части события, где бывает текст ошибок и адреса запросов: в них вычищаются
  * токены ботов (ошибки сети grammy и хлебные крошки исходящих запросов несут
- * адрес Bot API с токеном). Служебные части события SDK не трогаем.
+ * адрес Bot API с токеном; у трассировки адрес с токеном — в имени
+ * transaction, в описании и data каждого span). Служебные части события SDK
+ * не трогаем — кроме заголовка трассировки, см. redactTraceHeader.
  */
 const EVENT_PARTS_WITH_TEXT = [
+  'transaction',
+  'spans',
   'message',
   'logentry',
   'exception',
@@ -22,12 +26,27 @@ const EVENT_PARTS_WITH_TEXT = [
   'tags',
 ] as const;
 
+/**
+ * Заголовок трассировки (dynamic sampling context) уходит в Sentry в
+ * заголовке конверта и несёт имя transaction. Если transaction — сам запрос к
+ * Bot API (обновление обработано после ответа webhook), в имени токен.
+ */
+function redactTraceHeader(event: Sentry.Event): void {
+  const header = event.sdkProcessingMetadata?.dynamicSamplingContext as
+    | Record<string, unknown>
+    | undefined;
+  if (typeof header?.transaction === 'string') {
+    header.transaction = redactSecrets(header.transaction);
+  }
+}
+
 function redactEvent<T extends Sentry.Event>(event: T): T {
   for (const part of EVENT_PARTS_WITH_TEXT) {
     if (event[part] !== undefined) {
       Object.assign(event, { [part]: redactSecrets(event[part]) });
     }
   }
+  redactTraceHeader(event);
   return event;
 }
 
@@ -44,6 +63,13 @@ if (env.SENTRY_DSN) {
           delete event.extra.tgPhone;
         }
         return redactEvent(event);
+      },
+      beforeSendTransaction(event) {
+        return redactEvent(event);
+      },
+      // Вторая линия: каждый span трассировки — до того, как попадёт в transaction
+      beforeSendSpan(span) {
+        return redactSecrets(span);
       },
       beforeBreadcrumb(breadcrumb) {
         return redactSecrets(breadcrumb);

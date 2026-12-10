@@ -33,6 +33,22 @@ describe('redact', () => {
       expect(redactBotTokens(`token is ${TOKEN}.`)).toBe('token is [redacted].');
     });
 
+    it('should hide a bare token after punctuation and at the end of the text', () => {
+      expect(redactBotTokens(`BOT_TOKEN=${TOKEN}`)).toBe('BOT_TOKEN=[redacted]');
+      expect(redactBotTokens(`"${TOKEN}"`)).toBe('"[redacted]"');
+    });
+
+    it.each([
+      ['a sha256 digest', `sha256:${'e3b0c44298fc1c149afbf4c8996fb924'.repeat(2)}`],
+      ['a number and a uuid', 'ticket 7:550e8400-e29b-41d4-a716-446655440000'],
+      ['a long id and a uuid', 'ticket 1234567:550e8400-e29b-41d4-a716-446655440000'],
+      ['a short prefix and 35 letters', `v1:${'a'.repeat(35)}`],
+      ['digits glued to a word', `build42123456:${'B'.repeat(35)}`],
+      ['a token-like part longer than a token', `123456789:${'C'.repeat(40)}`],
+    ])('should leave %s alone', (_name, text) => {
+      expect(redactBotTokens(text)).toBe(text);
+    });
+
     it('should leave ordinary text alone', () => {
       const text = 'at 12:30 the bot answered https://example.com/bots/help 1:2';
 
