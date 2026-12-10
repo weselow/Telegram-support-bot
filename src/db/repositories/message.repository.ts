@@ -131,16 +131,16 @@ export const messageRepository = {
   },
 
   /**
-   * Сообщение с вложением в обращении посетителя: сессия виджета и проект
-   * совпадают. Заметка для своих не находится — её файл посетителю не отдаётся.
+   * Сообщение с вложением, которое видит посетитель: обращение проекта, не
+   * заметка для своих — её файл посетителю не отдаётся. Сессию проверила
+   * подпись адреса: подписанную ссылку сервер выдаёт только владельцу сессии.
    */
   async findByMediaFileIdForVisitor(
     mediaFileId: string,
-    projectId: number,
-    webSessionId: string
+    projectId: number
   ): Promise<MessageMap | null> {
     return prisma.messageMap.findFirst({
-      where: { mediaFileId, isInternal: false, user: { projectId, webSessionId } },
+      where: { mediaFileId, isInternal: false, user: { projectId } },
     });
   },
 

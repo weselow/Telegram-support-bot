@@ -527,46 +527,14 @@ describe('Repositories Integration Tests', () => {
       });
     }
 
-    it('should find a file of the visitor own ticket only in its project and session', async () => {
+    it('should find a visitor file only in its own project', async () => {
       const own = await addMedia(ownUserId, 'file-own');
 
       expect(
-        (
-          await messageRepository.findByMediaFileIdForVisitor(
-            'file-own',
-            DEFAULT_PROJECT_ID,
-            OWN_SESSION
-          )
-        )?.id
+        (await messageRepository.findByMediaFileIdForVisitor('file-own', DEFAULT_PROJECT_ID))?.id
       ).toBe(own.id);
       expect(
-        await messageRepository.findByMediaFileIdForVisitor(
-          'file-own',
-          DEFAULT_PROJECT_ID,
-          OTHER_SESSION
-        )
-      ).toBeNull();
-      expect(
-        await messageRepository.findByMediaFileIdForVisitor('file-own', otherProjectId, OWN_SESSION)
-      ).toBeNull();
-    });
-
-    it('should not find a file of another visitor for the visitor', async () => {
-      await addMedia(otherUserId, 'file-foreign');
-
-      expect(
-        await messageRepository.findByMediaFileIdForVisitor(
-          'file-foreign',
-          DEFAULT_PROJECT_ID,
-          OWN_SESSION
-        )
-      ).toBeNull();
-      expect(
-        await messageRepository.findByMediaFileIdForVisitor(
-          'file-foreign',
-          otherProjectId,
-          OWN_SESSION
-        )
+        await messageRepository.findByMediaFileIdForVisitor('file-own', otherProjectId)
       ).toBeNull();
     });
 
@@ -574,11 +542,7 @@ describe('Repositories Integration Tests', () => {
       const note = await addMedia(ownUserId, 'file-note', true);
 
       expect(
-        await messageRepository.findByMediaFileIdForVisitor(
-          'file-note',
-          DEFAULT_PROJECT_ID,
-          OWN_SESSION
-        )
+        await messageRepository.findByMediaFileIdForVisitor('file-note', DEFAULT_PROJECT_ID)
       ).toBeNull();
       expect(
         (await messageRepository.findByMediaFileIdInProject('file-note', DEFAULT_PROJECT_ID))?.id

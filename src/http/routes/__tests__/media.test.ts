@@ -7,6 +7,7 @@ const { env } = vi.hoisted(() => ({
     NODE_ENV: 'test' as const,
     SERVICE_BOT_USERNAME: 'service_bot',
     SERVICE_OWNER_TG_IDS: [111n],
+    TOKEN_ENCRYPTION_KEY: 'dW5pdC10ZXN0LWtleS11bml0LXRlc3Qta2V5LTMyYnk=',
   },
 }));
 
@@ -46,6 +47,7 @@ vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
 vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
 
 import { mediaRoutes } from '../media.routes.js';
+import { MEDIA_URL_TTL_SECONDS, signMediaPath } from '../../../utils/media-url.js';
 import { adminRoutes } from '../admin/index.js';
 import { getProjectBot } from '../../../bot/bot-registry.js';
 import { messageRepository } from '../../../db/repositories/message.repository.js';
@@ -56,7 +58,6 @@ import { captureError } from '../../../config/sentry.js';
 
 const FILE_ID = 'AgACAgIAAxkBAAIBc2Zfile';
 const SESSION = '11111111-2222-4333-8444-555555555555';
-const OTHER_SESSION = '99999999-2222-4333-8444-555555555555';
 const FILE_BYTES = Buffer.from('jpeg-bytes');
 
 function message(overrides: Partial<MessageMap> = {}): MessageMap {
@@ -170,105 +171,103 @@ describe('media.routes', () => {
     vi.unstubAllGlobals();
   });
 
-  function getVisitorMedia(cookie?: string, fileId = FILE_ID) {
+  function getVisitorMedia(path: string, cookie?: string) {
     return app.inject({
       method: 'GET',
-      url: `/api/media/${fileId}`,
+      url: path,
       headers: cookie === undefined ? {} : { cookie },
     });
   }
 
+  const NOT_FOUND = {
+    success: false,
+    error: { code: 'FILE_NOT_FOUND', message: 'File not found' },
+  };
+
   describe('GET /api/media/:fileId', () => {
-    it('should serve the file of the visitor own ticket through the bot of its project', async () => {
+    it('should serve a file by its signed link without any cookie through the bot of its project', async () => {
       vi.mocked(messageRepository.findByMediaFileIdForVisitor).mockResolvedValue(message());
 
-      const response = await getVisitorMedia(`webchat_session=${SESSION}`);
+      const response = await getVisitorMedia(signMediaPath(FILE_ID, 7));
 
       expect(response.statusCode).toBe(200);
       expect(response.rawPayload).toEqual(FILE_BYTES);
       expect(response.headers['content-type']).toBe('image/jpeg');
       expect(response.headers['cache-control']).toBe('private, max-age=86400');
       expect(response.headers['access-control-allow-origin']).toBeUndefined();
-      expect(messageRepository.findByMediaFileIdForVisitor).toHaveBeenCalledWith(
-        FILE_ID,
-        1,
-        SESSION
-      );
-      expect(bots.get(1)?.api.getFile).toHaveBeenCalledWith(FILE_ID);
+      expect(messageRepository.findByMediaFileIdForVisitor).toHaveBeenCalledWith(FILE_ID, 7);
+      expect(bots.get(7)?.api.getFile).toHaveBeenCalledWith(FILE_ID, expect.any(AbortSignal));
       expect(fetchMock).toHaveBeenCalledWith(
-        'https://api.telegram.org/file/bottoken-1/photos/file_1.jpg',
+        'https://api.telegram.org/file/bottoken-7/photos/file_1.jpg',
         expect.anything()
       );
     });
 
-    it('should check the session of a project cookie against that project and use its bot', async () => {
-      vi.mocked(messageRepository.findByMediaFileIdForVisitor).mockImplementation(
-        (_fileId, projectId) => Promise.resolve(projectId === 7 ? message() : null)
-      );
+    it('should limit getFile and the download by one time limit', async () => {
+      vi.mocked(messageRepository.findByMediaFileIdForVisitor).mockResolvedValue(message());
 
-      const response = await getVisitorMedia(
-        `webchat_session=${OTHER_SESSION}; webchat_session_p7=${SESSION}`
-      );
+      await getVisitorMedia(signMediaPath(FILE_ID, 7));
 
-      expect(response.statusCode).toBe(200);
-      expect(messageRepository.findByMediaFileIdForVisitor).toHaveBeenCalledWith(
-        FILE_ID,
-        7,
-        SESSION
-      );
-      expect(bots.get(7)?.api.getFile).toHaveBeenCalledWith(FILE_ID);
-      expect(bots.get(1)?.api.getFile).not.toHaveBeenCalled();
+      const signal = bots.get(7)?.api.getFile.mock.calls[0]?.[1] as unknown;
+      const init = fetchMock.mock.calls[0]?.[1] as { signal?: unknown } | undefined;
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expect(init?.signal).toBe(signal);
     });
 
-    it('should refuse a file of another visitor or project with the same answer as an unknown one', async () => {
-      const foreign = await getVisitorMedia(`webchat_session=${SESSION}`);
-      const unknown = await getVisitorMedia(
-        `webchat_session=${SESSION}`,
-        'AgACAgIAAxkBunknownfile'
-      );
+    it('should refuse a link with the project number changed without looking the file up', async () => {
+      const signed = signMediaPath(FILE_ID, 7);
 
-      expect(foreign.statusCode).toBe(404);
-      expect(foreign.json()).toEqual({
-        success: false,
-        error: { code: 'FILE_NOT_FOUND', message: 'File not found' },
-      });
-      expect(unknown.statusCode).toBe(404);
-      expect(unknown.json()).toEqual(foreign.json());
-      expect(bots.get(1)?.api.getFile).not.toHaveBeenCalled();
-      expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('should refuse a request without a visitor session without looking the file up', async () => {
-      const response = await getVisitorMedia();
+      const response = await getVisitorMedia(signed.replace('?p=7&', '?p=1&'));
 
       expect(response.statusCode).toBe(404);
-      expect(response.json()).toEqual({
-        success: false,
-        error: { code: 'FILE_NOT_FOUND', message: 'File not found' },
-      });
+      expect(response.json()).toEqual(NOT_FOUND);
       expect(messageRepository.findByMediaFileIdForVisitor).not.toHaveBeenCalled();
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('should ignore an admin session, malformed sessions and cookies of no project', async () => {
-      const response = await getVisitorMedia(
-        [
-          'admin_session=tok-4',
-          'webchat_session=not-a-uuid',
-          `webchat_session_p1=${SESSION}`,
-          `webchat_session_p0=${SESSION}`,
-          `webchat_session_p99999999999=${SESSION}`,
-          `webchat_session_p07=${SESSION}`,
-        ].join('; ')
-      );
+    it('should refuse the signature of another file', async () => {
+      const signed = signMediaPath('AgACAgIAAxkBotherfile', 7);
+
+      const response = await getVisitorMedia(signed.replace('AgACAgIAAxkBotherfile', FILE_ID));
 
       expect(response.statusCode).toBe(404);
       expect(messageRepository.findByMediaFileIdForVisitor).not.toHaveBeenCalled();
+    });
+
+    it('should refuse an expired link', async () => {
+      const response = await getVisitorMedia(
+        signMediaPath(FILE_ID, 7, Date.now() - (MEDIA_URL_TTL_SECONDS + 60) * 1000)
+      );
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual(NOT_FOUND);
+      expect(messageRepository.findByMediaFileIdForVisitor).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a link without signature even with a visitor session cookie', async () => {
+      const response = await getVisitorMedia(
+        `/api/media/${FILE_ID}`,
+        `webchat_session=${SESSION}; webchat_session_p7=${SESSION}`
+      );
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual(NOT_FOUND);
+      expect(messageRepository.findByMediaFileIdForVisitor).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a signed file that is not in a visitor message of the project with the same answer', async () => {
+      const response = await getVisitorMedia(signMediaPath(FILE_ID, 7));
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual(NOT_FOUND);
+      expect(messageRepository.findByMediaFileIdForVisitor).toHaveBeenCalledWith(FILE_ID, 7);
+      expect(bots.get(7)?.api.getFile).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('should reject a malformed file id', async () => {
-      const short = await getVisitorMedia(`webchat_session=${SESSION}`, 'short');
-      const strange = await getVisitorMedia(`webchat_session=${SESSION}`, 'AgACAgIAAx%2E%2E%2Fbad');
+      const short = await getVisitorMedia(signMediaPath('short', 7));
+      const strange = await getVisitorMedia('/api/media/AgACAgIAAx%2E%2E%2Fbad');
 
       expect(short.statusCode).toBe(400);
       expect(strange.statusCode).toBe(400);
@@ -277,9 +276,9 @@ describe('media.routes', () => {
 
     it('should answer 503 when the bot of the project is not running', async () => {
       vi.mocked(messageRepository.findByMediaFileIdForVisitor).mockResolvedValue(message());
-      bots.delete(1);
+      bots.delete(7);
 
-      const response = await getVisitorMedia(`webchat_session=${SESSION}`);
+      const response = await getVisitorMedia(signMediaPath(FILE_ID, 7));
 
       expect(response.statusCode).toBe(503);
       expect(fetchMock).not.toHaveBeenCalled();
@@ -290,12 +289,12 @@ describe('media.routes', () => {
         new Error('db down')
       );
 
-      const response = await getVisitorMedia(`webchat_session=${SESSION}`);
+      const response = await getVisitorMedia(signMediaPath(FILE_ID, 7));
 
       expect(response.statusCode).toBe(500);
       expect(captureError).toHaveBeenCalledWith(
         expect.any(Error),
-        expect.objectContaining({ action: 'checkMediaAccess' })
+        expect.objectContaining({ action: 'checkMediaAccess', projectId: 7 })
       );
     });
 
@@ -303,21 +302,21 @@ describe('media.routes', () => {
       vi.mocked(messageRepository.findByMediaFileIdForVisitor).mockResolvedValue(message());
       fetchMock.mockResolvedValue(new Response('gone', { status: 404 }));
 
-      const response = await getVisitorMedia(`webchat_session=${SESSION}`);
+      const response = await getVisitorMedia(signMediaPath(FILE_ID, 7));
 
       expect(response.statusCode).toBe(502);
     });
 
     it('should answer 500 and report when Telegram fails', async () => {
       vi.mocked(messageRepository.findByMediaFileIdForVisitor).mockResolvedValue(message());
-      bots.get(1)?.api.getFile.mockRejectedValue(new Error('Bad Request: invalid file_id'));
+      bots.get(7)?.api.getFile.mockRejectedValue(new Error('Bad Request: invalid file_id'));
 
-      const response = await getVisitorMedia(`webchat_session=${SESSION}`);
+      const response = await getVisitorMedia(signMediaPath(FILE_ID, 7));
 
       expect(response.statusCode).toBe(500);
       expect(captureError).toHaveBeenCalledWith(
         expect.any(Error),
-        expect.objectContaining({ action: 'proxyMediaFile', projectId: 1 })
+        expect.objectContaining({ action: 'proxyMediaFile', projectId: 7 })
       );
     });
   });
@@ -342,7 +341,7 @@ describe('media.routes', () => {
       expect(response.rawPayload).toEqual(FILE_BYTES);
       expect(response.headers['cache-control']).toBe('no-store');
       expect(messageRepository.findByMediaFileIdInProject).toHaveBeenCalledWith(FILE_ID, 10);
-      expect(bots.get(10)?.api.getFile).toHaveBeenCalledWith(FILE_ID);
+      expect(bots.get(10)?.api.getFile).toHaveBeenCalledWith(FILE_ID, expect.any(AbortSignal));
     });
 
     it('should refuse a file that is not in the project', async () => {

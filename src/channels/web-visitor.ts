@@ -9,7 +9,7 @@ import type { VisitorChannel } from './types.js';
  */
 export const webVisitor: VisitorChannel = {
   deliverReply(visitor, reply, record) {
-    const media = buildMediaUrls(reply);
+    const media = buildMediaUrls(reply, visitor.projectId);
     if (!reply.text && !media.imageUrl && !media.voiceUrl && !media.fileUrl) {
       return Promise.resolve({ delivered: false });
     }

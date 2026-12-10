@@ -18,6 +18,7 @@ vi.mock('../../utils/logger.js', () => ({
 
 const VISITOR: User = {
   id: 'user-1',
+  projectId: 7,
   tgUserId: null,
   tgUsername: null,
   tgFirstName: null,
@@ -32,6 +33,11 @@ const VISITOR: User = {
   createdAt: new Date('2026-12-01T10:00:00Z'),
   updatedAt: new Date('2026-12-01T10:00:00Z'),
 };
+
+/** Адрес вложения, подписанный для проекта посетителя (№7) */
+function signedPathOf(fileId: string): RegExp {
+  return new RegExp(`^/api/media/${fileId}\\?p=7&e=\\d+&s=[\\w-]{43}$`);
+}
 
 function buildRecord(overrides: Partial<MessageMap>): MessageMap {
   return {
@@ -105,7 +111,7 @@ describe('web-visitor', () => {
         from: 'support',
         channel: 'telegram',
         timestamp: '2026-12-10T08:30:00.000Z',
-        imageUrl: '/api/media/photo-1',
+        imageUrl: expect.stringMatching(signedPathOf('photo-1')) as unknown,
       });
     });
 
@@ -122,7 +128,10 @@ describe('web-visitor', () => {
       expect(sendToUser).toHaveBeenCalledWith(
         'user-1',
         'message',
-        expect.objectContaining({ voiceUrl: '/api/media/voice-1', voiceDuration: 12 })
+        expect.objectContaining({
+          voiceUrl: expect.stringMatching(signedPathOf('voice-1')),
+          voiceDuration: 12,
+        })
       );
     });
 
@@ -138,7 +147,10 @@ describe('web-visitor', () => {
       expect(sendToUser).toHaveBeenCalledWith(
         'user-1',
         'message',
-        expect.objectContaining({ text: 'Договор', fileUrl: '/api/media/doc-1' })
+        expect.objectContaining({
+          text: 'Договор',
+          fileUrl: expect.stringMatching(signedPathOf('doc-1')),
+        })
       );
     });
 

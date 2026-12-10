@@ -10,6 +10,7 @@ import {
   sendMessage,
 } from '../web-chat.service.js';
 import { messages } from '../../config/messages.js';
+import { verifyMediaUrl } from '../../utils/media-url.js';
 
 // Mock dependencies
 vi.mock('../../db/repositories/user.repository.js', () => ({
@@ -62,6 +63,11 @@ vi.mock('../../bot/bot-registry.js', () => ({
   getSupportDesk: vi.fn(),
   getProjectBot: vi.fn(),
 }));
+
+/** Подписанный адрес вложения проекта: /api/media/<id>?p=<проект>&e=<срок>&s=<подпись> */
+function signedPathOf(fileId: string, projectId: number): RegExp {
+  return new RegExp(`^/api/media/${fileId}\\?p=${String(projectId)}&e=\\d+&s=[\\w-]{43}$`);
+}
 
 /** Группа поддержки проекта посетителя — со стола поддержки из реестра, не из окружения */
 const PROJECT_GROUP_ID = -1009876543210;
@@ -381,8 +387,27 @@ describe('web-chat.service', () => {
 
       const result = await getHistory('session-123');
 
-      expect(result.messages[0]?.imageUrl).toBe('/api/media/photo-1');
+      expect(result.messages[0]?.imageUrl).toMatch(signedPathOf('photo-1', 1));
       expect(result.messages[0]?.fileUrl).toBeUndefined();
+    });
+
+    it('should sign an attachment url for the project of the visitor', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, projectId: 7 });
+      messageRepository.getHistory.mockResolvedValue([
+        { ...mockMessage, text: '', mediaFileId: 'AgACAgIAAxkBphoto', mediaType: 'IMAGE' },
+      ]);
+
+      const result = await getHistory('session-123');
+
+      const url = new URL(result.messages[0]?.imageUrl ?? '', 'https://support.example');
+      expect(
+        verifyMediaUrl({
+          fileId: 'AgACAgIAAxkBphoto',
+          projectId: url.searchParams.get('p'),
+          expires: url.searchParams.get('e'),
+          signature: url.searchParams.get('s'),
+        })
+      ).toBe(7);
     });
 
     it('should expose a voice attachment as voiceUrl with duration', async () => {
@@ -399,7 +424,7 @@ describe('web-chat.service', () => {
 
       const result = await getHistory('session-123');
 
-      expect(result.messages[0]?.voiceUrl).toBe('/api/media/voice-1');
+      expect(result.messages[0]?.voiceUrl).toMatch(signedPathOf('voice-1', 1));
       expect(result.messages[0]?.voiceDuration).toBe(7);
       expect(result.messages[0]?.imageUrl).toBeUndefined();
     });
@@ -412,7 +437,7 @@ describe('web-chat.service', () => {
 
       const result = await getHistory('session-123');
 
-      expect(result.messages[0]?.fileUrl).toBe('/api/media/doc-1');
+      expect(result.messages[0]?.fileUrl).toMatch(signedPathOf('doc-1', 1));
       expect(result.messages[0]?.imageUrl).toBeUndefined();
     });
 
@@ -424,7 +449,7 @@ describe('web-chat.service', () => {
 
       const result = await getHistory('session-123');
 
-      expect(result.messages[0]?.fileUrl).toBe('/api/media/video-1');
+      expect(result.messages[0]?.fileUrl).toMatch(signedPathOf('video-1', 1));
       expect(result.messages[0]?.imageUrl).toBeUndefined();
     });
 
@@ -436,7 +461,7 @@ describe('web-chat.service', () => {
 
       const result = await getHistory('session-123');
 
-      expect(result.messages[0]?.fileUrl).toBe('/api/media/legacy-1');
+      expect(result.messages[0]?.fileUrl).toMatch(signedPathOf('legacy-1', 1));
       expect(result.messages[0]?.imageUrl).toBeUndefined();
     });
 

@@ -1,90 +1,55 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Api } from 'grammy';
 import { getProjectBot } from '../../bot/bot-registry.js';
 import { captureError } from '../../config/sentry.js';
-import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 import { messageRepository } from '../../db/repositories/message.repository.js';
 import { logger } from '../../utils/logger.js';
-import { getAdminProject, parseProjectId } from '../utils/admin-project.js';
-import { isValidSessionId, SESSION_COOKIE_NAME, sessionCookieNameFor } from '../utils/session.js';
+import { verifyMediaUrl } from '../../utils/media-url.js';
+import { getAdminProject } from '../utils/admin-project.js';
 
 /**
  * Вложения переписки: файл лежит в Telegram, в базе только его file_id, отдаёт
  * его сервер через бота проекта (токен бота наружу не уходит). Файл получает
  * только тот, чьё обращение его содержит:
- * - посетитель — GET /api/media/:fileId с cookie сессии виджета проекта;
+ * - посетитель — GET /api/media/:fileId?p=&e=&s= — подписанный адрес, который
+ *   сервер выдал ему в истории или в веб-сокете (src/utils/media-url.ts); cookie
+ *   не нужна, поэтому файл открывается и в новой вкладке, и без сторонних cookie;
  * - владелец проекта — GET /api/admin/projects/:projectId/media/:fileId с
  *   сессией админки (её cookie живёт только на /api/admin, поэтому отдельный адрес).
- * Чужой файл, файл без сессии и несуществующий файл — один и тот же ответ 404.
+ * Неверная подпись, истёкший срок, чужой файл и несуществующий файл — один ответ 404.
  */
 
 /** file_id Telegram: буквы, цифры, «-» и «_» */
 const FILE_ID_PATTERN = /^[A-Za-z0-9_-]{10,255}$/;
-/** cookie сессии виджета: webchat_session (проект №1) или webchat_session_p<номер> */
-const SESSION_COOKIE_PATTERN = new RegExp(`^${SESSION_COOKIE_NAME}(?:_p(\\d+))?$`);
-/** Сколько сессий виджета из одного запроса проверяется, остальные отбрасываются */
-const MAX_VISITOR_SESSIONS = 5;
+/** Общий предел на getFile и скачивание файла у Telegram */
 const TELEGRAM_FETCH_TIMEOUT_MS = 30_000;
 /** Посетителю: кэш только в его браузере, не в общих прокси */
 const VISITOR_CACHE_CONTROL = 'private, max-age=86400';
 const ADMIN_MEDIA_PATH = '/api/admin/projects/:projectId/media/:fileId';
 
+/**
+ * Сигнал в типах grammy описан старой библиотекой abort-controller; встроенный
+ * сигнал Node подходит ему по делу, но не по типу (как в bot/telegram-calls.ts).
+ */
+type ApiSignal = Parameters<Api['getFile']>[1];
+
 interface MediaParams {
   fileId: string;
 }
 
-/** Сессия виджета из cookie запроса */
-export interface VisitorSession {
-  projectId: number;
-  sessionId: string;
+interface MediaQuery {
+  p?: unknown;
+  e?: unknown;
+  s?: unknown;
 }
 
 function sendError(reply: FastifyReply, status: number, code: string, message: string) {
   return reply.status(status).send({ success: false, error: { code, message } });
 }
 
-/** Нет файла, он чужой или нет сессии — ответ один: не выдаём, что файл есть */
+/** Нет файла, он чужой или подпись неверна — ответ один: не выдаём, что файл есть */
 function sendFileNotFound(reply: FastifyReply) {
   return sendError(reply, 404, 'FILE_NOT_FOUND', 'File not found');
-}
-
-/** Проект cookie по её имени; null — не cookie сессии виджета */
-function projectOfSessionCookie(name: string): number | null {
-  const match = SESSION_COOKIE_PATTERN.exec(name);
-  if (!match) {
-    return null;
-  }
-  const projectId = match[1] === undefined ? DEFAULT_PROJECT_ID : parseProjectId(match[1]);
-  // webchat_session_p1 — не имя cookie проекта №1, у него прежнее имя
-  return projectId !== null && sessionCookieNameFor(projectId) === name ? projectId : null;
-}
-
-/** Сессии виджета из заголовка Cookie: у каждого проекта своя cookie */
-export function visitorSessionsFromCookie(header: string | undefined): VisitorSession[] {
-  const sessions: VisitorSession[] = [];
-  for (const part of (header ?? '').split(';')) {
-    const separator = part.indexOf('=');
-    const projectId =
-      separator > 0 ? projectOfSessionCookie(part.slice(0, separator).trim()) : null;
-    const sessionId = part.slice(separator + 1).trim();
-    if (projectId !== null && isValidSessionId(sessionId)) {
-      sessions.push({ projectId, sessionId });
-    }
-  }
-  return sessions.slice(0, MAX_VISITOR_SESSIONS);
-}
-
-/** Проект, в обращении посетителя которого есть файл; null — ни в одном из его обращений */
-async function findVisitorFileProject(
-  fileId: string,
-  sessions: VisitorSession[]
-): Promise<number | null> {
-  for (const { projectId, sessionId } of sessions) {
-    const owned = await messageRepository.findByMediaFileIdForVisitor(fileId, projectId, sessionId);
-    if (owned) {
-      return projectId;
-    }
-  }
-  return null;
 }
 
 /** Файл, скачанный у Telegram, или отказ: статус и код ответа */
@@ -111,12 +76,13 @@ async function fetchTelegramFile(projectId: number, fileId: string): Promise<Fet
       message: 'File is temporarily unavailable',
     };
   }
-  const file = await bot.api.getFile(fileId);
+  const signal = AbortSignal.timeout(TELEGRAM_FETCH_TIMEOUT_MS);
+  const file = await bot.api.getFile(fileId, signal as unknown as ApiSignal);
   if (!file.file_path) {
     return FILE_NOT_FOUND;
   }
   const response = await fetch(`https://api.telegram.org/file/bot${bot.token}/${file.file_path}`, {
-    signal: AbortSignal.timeout(TELEGRAM_FETCH_TIMEOUT_MS),
+    signal,
   });
   if (!response.ok) {
     logger.warn(
@@ -161,24 +127,29 @@ async function proxyTelegramFile(
 }
 
 async function sendVisitorMedia(
-  request: FastifyRequest<{ Params: MediaParams }>,
+  request: FastifyRequest<{ Params: MediaParams; Querystring: MediaQuery }>,
   reply: FastifyReply
 ): Promise<FastifyReply> {
   const { fileId } = request.params;
   if (!FILE_ID_PATTERN.test(fileId)) {
     return sendError(reply, 400, 'INVALID_FILE_ID', 'Invalid file ID');
   }
-  const sessions = visitorSessionsFromCookie(request.headers.cookie);
-  let projectId: number | null;
+  const { p, e, s } = request.query;
+  const projectId = verifyMediaUrl({ fileId, projectId: p, expires: e, signature: s });
+  if (projectId === null) {
+    logger.info({ fileId }, 'Media refused: bad or expired signature');
+    return sendFileNotFound(reply);
+  }
+  let owned: unknown;
   try {
-    projectId = await findVisitorFileProject(fileId, sessions);
+    owned = await messageRepository.findByMediaFileIdForVisitor(fileId, projectId);
   } catch (error) {
-    logger.error({ error, fileId }, 'Could not check media access');
-    captureError(error, { action: 'checkMediaAccess', fileId });
+    logger.error({ error, projectId, fileId }, 'Could not check media access');
+    captureError(error, { action: 'checkMediaAccess', projectId, fileId });
     return sendError(reply, 500, 'INTERNAL_ERROR', 'Internal server error');
   }
-  if (projectId === null) {
-    logger.info({ fileId, sessions: sessions.length }, 'Media refused: not a file of the visitor');
+  if (!owned) {
+    logger.info({ projectId, fileId }, 'Media refused: not a visitor file of the project');
     return sendFileNotFound(reply);
   }
   return proxyTelegramFile(reply, projectId, fileId, VISITOR_CACHE_CONTROL);
@@ -214,7 +185,10 @@ async function sendAdminMedia(
 
 /** Вложения для посетителя виджета */
 export function mediaRoutes(fastify: FastifyInstance): void {
-  fastify.get<{ Params: MediaParams }>('/api/media/:fileId', sendVisitorMedia);
+  fastify.get<{ Params: MediaParams; Querystring: MediaQuery }>(
+    '/api/media/:fileId',
+    sendVisitorMedia
+  );
 }
 
 /**
