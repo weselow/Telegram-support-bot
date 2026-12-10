@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { Job } from 'bullmq';
+import type { Project } from '../../generated/prisma/client.js';
+import { messages, formatMessage } from '../../config/messages.js';
+import { defaultSettings } from '../../config/settings.js';
 import type { SlaJobData } from '../queues.js';
 
 /**
@@ -7,6 +10,29 @@ import type { SlaJobData } from '../queues.js';
  * и забирает переданную в конструктор функцию. Заодно это проверяет, что импорт
  * модуля сам по себе не открывает соединение с Redis.
  */
+
+/** Проект без своих значений: сроки берутся по умолчанию */
+function buildProject(overrides: Partial<Project> = {}): Project {
+  return {
+    id: 1,
+    accountId: 1,
+    name: 'Сайт',
+    publicKey: 'pk_00000000000000000000000000000001',
+    timezone: null,
+    allowAnyOrigin: false,
+    slaFirstReminderMinutes: null,
+    slaSecondReminderMinutes: null,
+    slaEscalationMinutes: null,
+    autocloseDays: null,
+    escalationTgUserId: null,
+    widgetSettings: null,
+    texts: null,
+    wizardSteps: null,
+    createdAt: new Date('2026-12-01T10:00:00Z'),
+    updatedAt: new Date('2026-12-01T10:00:00Z'),
+    ...overrides,
+  };
+}
 
 type SlaProcessor = (job: Job<SlaJobData>) => Promise<void>;
 
@@ -42,6 +68,10 @@ vi.mock('../../db/repositories/user.repository.js', () => ({
   userRepository: { findById: vi.fn() },
 }));
 
+vi.mock('../../db/repositories/project.repository.js', () => ({
+  projectRepository: { findById: vi.fn() },
+}));
+
 const sendMessage = vi.fn();
 
 vi.mock('../../bot/bot.js', () => ({
@@ -57,6 +87,7 @@ vi.mock('../../services/group.service.js', async (importOriginal) => {
 
 describe('sla.worker', () => {
   let findById: Mock;
+  let findProject: Mock;
   let getGroupAdmins: Mock;
   let sendDmToAdmins: Mock;
 
@@ -81,7 +112,10 @@ describe('sla.worker', () => {
 
     const repo = await import('../../db/repositories/user.repository.js');
     findById = repo.userRepository.findById as Mock;
-    findById.mockResolvedValue({ id: 'user-1', status: 'NEW', tgFirstName: 'Пётр' });
+    findById.mockResolvedValue({ id: 'user-1', projectId: 1, status: 'NEW', tgFirstName: 'Пётр' });
+    findProject = (await import('../../db/repositories/project.repository.js')).projectRepository
+      .findById as Mock;
+    findProject.mockResolvedValue(buildProject());
 
     const group = await import('../../services/group.service.js');
     getGroupAdmins = group.getGroupAdmins as Mock;
@@ -128,6 +162,83 @@ describe('sla.worker', () => {
 
       await runJob({ userId: 'user-1', topicId: 100, level: 'first' });
 
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reminder terms of the project', () => {
+    const PROJECTS: Record<number, Project> = {
+      1: buildProject({
+        id: 1,
+        slaFirstReminderMinutes: 5,
+        slaSecondReminderMinutes: 15,
+        slaEscalationMinutes: 60,
+      }),
+      2: buildProject({
+        id: 2,
+        slaFirstReminderMinutes: 20,
+        slaSecondReminderMinutes: 45,
+        slaEscalationMinutes: 240,
+      }),
+      3: buildProject({ id: 3 }),
+    };
+
+    beforeEach(() => {
+      findProject.mockImplementation((id: number) => Promise.resolve(PROJECTS[id] ?? null));
+    });
+
+    async function reminderTexts(projectId: number): Promise<string[]> {
+      findById.mockResolvedValue({ id: 'user-1', projectId, status: 'NEW', tgFirstName: 'Пётр' });
+      const texts: string[] = [];
+      for (const level of ['first', 'second', 'escalation'] as const) {
+        sendMessage.mockClear();
+        await runJob({ userId: 'user-1', topicId: 100, level });
+        texts.push(sentTopicText());
+      }
+      return texts;
+    }
+
+    it('should name the minutes of each project in its own reminders', async () => {
+      const [first1, second1, escalation1] = await reminderTexts(1);
+      const [first2, second2, escalation2] = await reminderTexts(2);
+
+      expect(first1).toContain(formatMessage(messages.sla.first, { minutes: 5 }));
+      expect(second1).toContain(formatMessage(messages.sla.second, { minutes: 15 }));
+      expect(escalation1).toContain(formatMessage(messages.sla.escalation, { hours: 1 }));
+      expect(first2).toContain(formatMessage(messages.sla.first, { minutes: 20 }));
+      expect(second2).toContain(formatMessage(messages.sla.second, { minutes: 45 }));
+      expect(escalation2).toContain(formatMessage(messages.sla.escalation, { hours: 4 }));
+    });
+
+    it('should name the hours of the project in the escalation dm', async () => {
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
+
+      expect(sendDmToAdmins.mock.calls[0]?.[2]).toContain('более 4 часов');
+    });
+
+    it('should use the default terms for a project without its own values', async () => {
+      const [first, second, escalation] = await reminderTexts(3);
+
+      const defaults = defaultSettings.sla;
+      expect(first).toContain(
+        formatMessage(messages.sla.first, { minutes: defaults.firstReminderMinutes })
+      );
+      expect(second).toContain(
+        formatMessage(messages.sla.second, { minutes: defaults.secondReminderMinutes })
+      );
+      expect(escalation).toContain(
+        formatMessage(messages.sla.escalation, { hours: defaults.escalationMinutes / 60 })
+      );
+    });
+
+    it('should fail the job so it is retried when the project cannot be read', async () => {
+      findProject.mockRejectedValue(new Error('database is down'));
+
+      await expect(runJob({ userId: 'user-1', topicId: 100, level: 'first' })).rejects.toThrow(
+        'database is down'
+      );
       expect(sendMessage).not.toHaveBeenCalled();
     });
   });

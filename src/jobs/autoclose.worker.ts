@@ -9,13 +9,11 @@ import { updateTicketCard } from '../services/topic.service.js';
 import { bot } from '../bot/bot.js';
 import { notifyVisitorChannels } from '../channels/notify.js';
 import { messages, formatMessage } from '../config/messages.js';
-import { settings } from '../config/settings.js';
+import { getProjectSettings } from '../services/project-settings.service.js';
 import { captureError, addBreadcrumb } from '../config/sentry.js';
 import type { AutocloseJobData } from './queues.js';
 
 let worker: Worker<AutocloseJobData> | null = null;
-
-const TOPIC_MESSAGE = formatMessage(messages.autoclose.topic, { days: settings.autoclose.days });
 
 async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
   const { userId, topicId } = job.data;
@@ -37,6 +35,10 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
     return;
   }
 
+  // Число дней в тексте — по настройкам проекта обращения. Срок задачи выбран при
+  // постановке в очередь; если владелец успел поменять настройки, текст покажет новые.
+  // Читаем до закрытия: сбой чтения повторит задачу, а не оставит закрытое без сообщения.
+  const settings = await getProjectSettings(user.projectId);
   const supportGroupId = Number(env.SUPPORT_GROUP_ID);
 
   try {
@@ -73,7 +75,8 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
   );
 
   try {
-    await bot.api.sendMessage(supportGroupId, TOPIC_MESSAGE, {
+    const topicMessage = formatMessage(messages.autoclose.topic, { days: settings.autoclose.days });
+    await bot.api.sendMessage(supportGroupId, topicMessage, {
       message_thread_id: topicId,
     });
   } catch (error) {

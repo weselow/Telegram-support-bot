@@ -5,6 +5,9 @@ import { env } from '../config/env.js';
 import { userRepository } from '../db/repositories/user.repository.js';
 import { acquireLock, releaseLock } from './lock.service.js';
 import { startSlaTimers } from './sla.service.js';
+import { getProjectSettings } from './project-settings.service.js';
+import { defaultSettings } from '../config/settings.js';
+import { captureError } from '../config/sentry.js';
 import { logger } from '../utils/logger.js';
 import { formatDateTime } from '../utils/datetime.js';
 import { toDisplayUrl } from '../utils/display-url.js';
@@ -46,6 +49,8 @@ interface TicketCardData {
   sourceIp?: string | undefined;
   status: TicketStatus;
   createdAt: Date;
+  /** Часовой пояс проекта (IANA), в котором печатается время создания */
+  timeZone: string;
 }
 
 function getVisitorCardInfo(visitor: Pick<User, 'tgFirstName' | 'tgUsername'>): VisitorCardInfo {
@@ -79,7 +84,7 @@ function formatCardText(data: TicketCardData): string {
     phoneLine +
     sourceLine +
     ipLine +
-    `\n📅 Создан: ${formatDateTime(data.createdAt)}\n\n` +
+    `\n📅 Создан: ${formatDateTime(data.createdAt, data.timeZone)}\n\n` +
     `Статус: ${STATUS_LABELS_WITH_EMOJI[data.status]}`
   );
 }
@@ -95,6 +100,7 @@ export async function sendTicketCard(
   topicId: number,
   userId: string,
   visitor: VisitorCardInfo,
+  timeZone: string,
   options?: SendTicketCardOptions
 ): Promise<number> {
   const cardData: TicketCardData = {
@@ -104,6 +110,7 @@ export async function sendTicketCard(
     sourceIp: options?.sourceIp,
     status: 'NEW',
     createdAt: new Date(),
+    timeZone,
   };
 
   const cardText = formatCardText(cardData);
@@ -134,6 +141,7 @@ export async function updateTicketCard(
   visitor: User,
   status: TicketStatus
 ): Promise<void> {
+  const { timezone } = await getProjectSettings(visitor.projectId);
   const cardText = formatCardText({
     visitor: getVisitorCardInfo(visitor),
     phone: visitor.phone ?? undefined,
@@ -142,6 +150,7 @@ export async function updateTicketCard(
     sourceIp: visitor.sourceIp ?? undefined,
     status,
     createdAt: visitor.createdAt,
+    timeZone: timezone,
   });
   const keyboard = buildStatusKeyboard(visitor.id, status);
 
@@ -170,6 +179,21 @@ export interface OpenSupportTicketResult {
   created: boolean;
 }
 
+/**
+ * Часовой пояс для времени на карточке. Он нужен только для показа, а тема уже создана:
+ * сбой чтения проекта не должен оставить её без карточки и таймеров, поэтому берётся зона
+ * по умолчанию.
+ */
+async function getCardTimeZone(projectId: number): Promise<string> {
+  try {
+    return (await getProjectSettings(projectId)).timezone;
+  } catch (error) {
+    logger.warn({ error, projectId }, 'Cannot read project time zone, default one used for card');
+    captureError(error, { action: 'openSupportTicket.cardTimeZone', projectId });
+    return defaultSettings.timezone;
+  }
+}
+
 /** Тема, карточка с запомненным номером и таймеры SLA — без блокировки */
 async function createSupportTicket(
   api: Api,
@@ -183,11 +207,13 @@ async function createSupportTicket(
   const topicId = topic.message_thread_id;
   const saved = await options.saveTopic(topicId);
 
+  const timezone = await getCardTimeZone(saved.projectId);
   const cardMessageId = await sendTicketCard(
     api,
     topicId,
     saved.id,
     getVisitorCardInfo(saved),
+    timezone,
     options.card
   );
   const visitor = await userRepository.updateCardMessageId(saved.id, cardMessageId);

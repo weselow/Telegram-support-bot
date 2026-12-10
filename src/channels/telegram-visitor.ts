@@ -2,7 +2,7 @@ import { GrammyError, InlineKeyboard } from 'grammy';
 import type { Message, ReplyParameters } from 'grammy/types';
 import { bot } from '../bot/bot.js';
 import { formatMessage, messages } from '../config/messages.js';
-import { settings } from '../config/settings.js';
+import { getProjectSettings } from '../services/project-settings.service.js';
 import { logger } from '../utils/logger.js';
 import type { MessageMap, MediaType, User } from '../generated/prisma/client.js';
 import type { SupportReply, VisitorChannel } from './types.js';
@@ -317,8 +317,11 @@ export async function editTelegramReply(
   return true;
 }
 
-async function notifyTelegramAutoclosed(visitor: TelegramVisitor): Promise<void> {
-  const text = formatMessage(messages.autoclose.client, { days: settings.autoclose.days });
+async function notifyTelegramAutoclosed(
+  visitor: TelegramVisitor & Pick<User, 'projectId'>
+): Promise<void> {
+  const { autoclose } = await getProjectSettings(visitor.projectId);
+  const text = formatMessage(messages.autoclose.client, { days: autoclose.days });
   await bot.api.sendMessage(dmChatId(visitor), text);
 }
 

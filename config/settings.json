@@ -6,5 +6,6 @@
   },
   "autoclose": {
     "days": 7
-  }
+  },
+  "timezone": "Europe/Saratov"
 }
