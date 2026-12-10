@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import type { Context } from 'grammy';
+import type { BotContext } from '../../context.js';
 import type { User } from '../../../generated/prisma/client.js';
 import { callbackHandler } from '../callback.js';
 import { visitorChannels } from '../../../channels/index.js';
@@ -39,9 +39,13 @@ vi.mock('../../../utils/logger.js', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+/** Проект бота, принявшего обновление */
+const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+
 function buildVisitor(overrides: Partial<User>): User {
   return {
     id: 'user-1',
+    projectId: PROJECT.projectId,
     tgUserId: null,
     tgUsername: null,
     tgFirstName: null,
@@ -65,7 +69,7 @@ describe('callback', () => {
   let captureError: Mock;
   let answerCallbackQuery: Mock;
   let sendMessage: Mock;
-  let ctx: Context;
+  let ctx: BotContext;
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -82,11 +86,12 @@ describe('callback', () => {
     answerCallbackQuery = vi.fn().mockResolvedValue(undefined);
     sendMessage = vi.fn().mockResolvedValue(undefined);
     ctx = {
+      project: PROJECT,
       callbackQuery: { data: 'status:IN_PROGRESS:user-1' },
       chat: { id: -1001234567890 },
       answerCallbackQuery,
       api: { sendMessage },
-    } as unknown as Context;
+    } as unknown as BotContext;
   });
 
   afterEach(() => {
@@ -94,6 +99,16 @@ describe('callback', () => {
   });
 
   describe('callbackHandler', () => {
+    it('should not change the status of a visitor of another project', async () => {
+      const { userRepository } = await import('../../../db/repositories/user.repository.js');
+      findById.mockResolvedValue(buildVisitor({ projectId: PROJECT.projectId + 1 }));
+
+      await callbackHandler(ctx);
+
+      expect(answerCallbackQuery).toHaveBeenCalledWith({ text: messages.callbacks.userNotFound });
+      expect(userRepository.updateStatus).not.toHaveBeenCalled();
+    });
+
     it('should tell the visitor channels about the new status through the channel module', async () => {
       const user = buildVisitor({ webSessionId: 'session-1' });
       findById.mockResolvedValue(user);

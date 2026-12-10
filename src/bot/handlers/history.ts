@@ -1,4 +1,4 @@
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import type { EventType, TicketStatus } from '../../generated/prisma/client.js';
 import { findUserByTopicId } from '../../services/ticket.service.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
@@ -61,7 +61,7 @@ function truncate(text: string, maxLength: number): string {
 
 const MAX_EVENTS = 20;
 
-export async function historyHandler(ctx: Context): Promise<void> {
+export async function historyHandler(ctx: BotContext): Promise<void> {
   const topicId = ctx.message?.message_thread_id;
   if (!topicId) {
     await ctx.reply(messages.history.topicOnly);

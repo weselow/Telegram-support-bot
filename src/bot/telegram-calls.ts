@@ -1,4 +1,4 @@
-import { API_CONSTANTS, GrammyError, HttpError, type Api, type Bot } from 'grammy';
+import { API_CONSTANTS, GrammyError, HttpError, type Api, type Bot, type Context } from 'grammy';
 import { captureError } from '../config/sentry.js';
 import { logger } from '../utils/logger.js';
 
@@ -98,8 +98,8 @@ export interface WebhookTarget {
  * поэтому сверяются адрес, подписка и число соединений: секрет у адреса
  * постоянный, и тот же адрес значит, что webhook ставили мы и с этим секретом.
  */
-export async function setWebhookIfChanged(
-  bot: Bot,
+export async function setWebhookIfChanged<C extends Context>(
+  bot: Bot<C>,
   target: WebhookTarget,
   context: BotLogContext
 ): Promise<void> {
@@ -123,7 +123,7 @@ export async function setWebhookIfChanged(
 }
 
 /** Опрос Telegram — режим локальной разработки; отказ опроса — в журнал и Sentry */
-export function startPolling(bot: Bot, context: BotLogContext): void {
+export function startPolling<C extends Context>(bot: Bot<C>, context: BotLogContext): void {
   bot
     .start({
       onStart: (info) => {

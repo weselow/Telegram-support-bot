@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import type { Context } from 'grammy';
+import type { BotContext, ProjectScope } from '../../context.js';
 import { GrammyError } from 'grammy';
 import type { MessageMap } from '../../../generated/prisma/client.js';
 import { supportMessageHandler } from '../support.js';
@@ -46,7 +46,11 @@ vi.mock('../../../db/repositories/message.repository.js', () => ({
   },
 }));
 
+/** Проект бота, принявшего обновление */
+const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+
 type MockContext = {
+  project: ProjectScope;
   from?: {
     id: number;
     is_bot: boolean;
@@ -109,6 +113,7 @@ describe('support', () => {
     });
 
     mockCtx = {
+      project: PROJECT,
       from: {
         id: 123456,
         is_bot: false,
@@ -129,7 +134,7 @@ describe('support', () => {
     it('should ignore messages from bots', async () => {
       mockCtx.from = { id: 123, is_bot: true };
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -137,7 +142,7 @@ describe('support', () => {
     it('should ignore messages without from field', async () => {
       mockCtx.from = undefined;
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -145,7 +150,7 @@ describe('support', () => {
     it('should ignore messages without message field', async () => {
       mockCtx.message = undefined;
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -153,7 +158,7 @@ describe('support', () => {
     it('should ignore messages in General topic (no thread_id)', async () => {
       mockCtx.message = { message_id: 1, text: 'Hello' };
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -165,7 +170,7 @@ describe('support', () => {
         text: '// This is internal note',
       };
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -177,7 +182,7 @@ describe('support', () => {
         text: '#internal Do not send to user',
       };
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -189,7 +194,7 @@ describe('support', () => {
         caption: '// Internal photo',
       };
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -201,7 +206,7 @@ describe('support', () => {
         caption: '#internal Secret photo',
       };
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -211,7 +216,7 @@ describe('support', () => {
     it('should lookup user by topic id', async () => {
       findUserByTopicId.mockResolvedValue(null);
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTopicId).toHaveBeenCalledWith(100);
     });
@@ -219,7 +224,7 @@ describe('support', () => {
     it('should not deliver if user not found', async () => {
       findUserByTopicId.mockResolvedValue(null);
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(deliverSupportReply).not.toHaveBeenCalled();
     });
@@ -238,7 +243,7 @@ describe('support', () => {
     });
 
     it('should deliver the reply built from the topic message', async () => {
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(supportReplyFromTopic).toHaveBeenCalledWith(mockCtx.message);
       expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, neutralReply);
@@ -262,7 +267,7 @@ describe('support', () => {
       async (_name, user) => {
         findUserByTopicId.mockResolvedValue(user);
 
-        await supportMessageHandler(mockCtx as unknown as Context);
+        await supportMessageHandler(mockCtx as unknown as BotContext);
 
         expect(deliverSupportReply).toHaveBeenCalledTimes(1);
         expect(deliverSupportReply).toHaveBeenCalledWith(user, neutralReply);
@@ -270,7 +275,7 @@ describe('support', () => {
     );
 
     it('should cancel SLA timers after reply', async () => {
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
     });
@@ -281,7 +286,7 @@ describe('support', () => {
         outcomes: [{ channel: 'TELEGRAM', status: 'notSent' }],
       });
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
       expect(autoChangeStatus).toHaveBeenCalled();
@@ -289,7 +294,7 @@ describe('support', () => {
     });
 
     it('should not write to the topic when the only channel got the reply', async () => {
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
       expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, telegramUser, 'SUPPORT_REPLY');
@@ -297,7 +302,7 @@ describe('support', () => {
     });
 
     it('should auto change status on support reply', async () => {
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, telegramUser, 'SUPPORT_REPLY');
     });
@@ -343,7 +348,7 @@ describe('support', () => {
       };
       findByTopicMessageId.mockResolvedValue(visitorRecord);
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findByTopicMessageId).toHaveBeenCalledWith('user-1', 150);
       expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, {
@@ -353,7 +358,7 @@ describe('support', () => {
     });
 
     it('should not look for a record when the operator wrote into the topic without answering', async () => {
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findByTopicMessageId).not.toHaveBeenCalled();
       expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, { text: 'Hello user' });
@@ -362,7 +367,7 @@ describe('support', () => {
     it('should treat a formal answer to the first message of the topic as no answer', async () => {
       mockCtx.message = { ...mockCtx.message, reply_to_message: { message_id: 100 } };
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findByTopicMessageId).not.toHaveBeenCalled();
       expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, { text: 'Hello user' });
@@ -372,7 +377,7 @@ describe('support', () => {
       mockCtx.message = { ...mockCtx.message, reply_to_message: { message_id: 150 } };
       findByTopicMessageId.mockResolvedValue(null);
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, { text: 'Hello user' });
       expect(mockCtx.reply).not.toHaveBeenCalled();
@@ -384,7 +389,7 @@ describe('support', () => {
       const error = new Error('Database is down');
       findByTopicMessageId.mockRejectedValue(error);
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(deliverSupportReply).not.toHaveBeenCalled();
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.deliveryFailed, {
@@ -454,7 +459,7 @@ describe('support', () => {
       const recordWithDm = { ...record, dmMessageId: 555 } as MessageMap;
       (repository.messageRepository.updateDmMessageId as Mock).mockResolvedValue(recordWithDm);
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       const boundReply = { ...neutralReply, replyTo: answered };
       expect(telegramDeliver).toHaveBeenCalledWith(linkedUser, boundReply, record);
@@ -465,7 +470,7 @@ describe('support', () => {
     it('should give the reply to the widget and tell the operator when the DM is blocked', async () => {
       telegramDeliver.mockRejectedValue(botBlockedError);
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(webDeliver).toHaveBeenCalledWith(linkedUser, neutralReply, record);
       expect(deleteById).not.toHaveBeenCalled();
@@ -484,7 +489,7 @@ describe('support', () => {
       telegramDeliver.mockRejectedValue(botBlockedError);
       webDeliver.mockRejectedValue(new Error('Socket closed'));
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(deleteById).toHaveBeenCalledWith('map-1');
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.botBlocked, {
@@ -516,7 +521,7 @@ describe('support', () => {
         ],
       });
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledTimes(1);
       expect(mockCtx.reply).toHaveBeenCalledWith(
@@ -537,7 +542,7 @@ describe('support', () => {
         ],
       });
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(
         '// ⚠️ в Telegram доставлено; в чат на сайте не доставлено: ошибка отправки',
@@ -556,7 +561,7 @@ describe('support', () => {
         ],
       });
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledTimes(1);
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.botBlocked, {
@@ -575,7 +580,7 @@ describe('support', () => {
         ],
       });
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledTimes(1);
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.deliveryFailed, {
@@ -597,7 +602,7 @@ describe('support', () => {
         outcomes: [{ channel: 'TELEGRAM', status: 'failed', error: botBlockedError }],
       });
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledTimes(1);
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.botBlocked, {
@@ -616,7 +621,7 @@ describe('support', () => {
         ],
       });
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).not.toHaveBeenCalled();
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
@@ -632,7 +637,7 @@ describe('support', () => {
         ],
       });
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).not.toHaveBeenCalled();
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
@@ -655,7 +660,7 @@ describe('support', () => {
       const error = new Error('Database is down');
       deliverSupportReply.mockRejectedValue(error);
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.deliveryFailed, {
         message_thread_id: 100,
@@ -669,7 +674,7 @@ describe('support', () => {
     it('should not cancel SLA timers or change status when the service fails', async () => {
       deliverSupportReply.mockRejectedValue(new Error('Database is down'));
 
-      await supportMessageHandler(mockCtx as unknown as Context);
+      await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(cancelAllSlaTimers).not.toHaveBeenCalled();
       expect(autoChangeStatus).not.toHaveBeenCalled();
@@ -679,7 +684,7 @@ describe('support', () => {
       deliverSupportReply.mockRejectedValue(new Error('Database is down'));
       mockCtx.reply.mockRejectedValue(new Error('Reply also failed'));
 
-      await expect(supportMessageHandler(mockCtx as unknown as Context)).resolves.not.toThrow();
+      await expect(supportMessageHandler(mockCtx as unknown as BotContext)).resolves.not.toThrow();
     });
 
     it('should not throw when the note about a partial delivery cannot be sent', async () => {
@@ -699,7 +704,7 @@ describe('support', () => {
       });
       mockCtx.reply.mockRejectedValue(notifyError);
 
-      await expect(supportMessageHandler(mockCtx as unknown as Context)).resolves.not.toThrow();
+      await expect(supportMessageHandler(mockCtx as unknown as BotContext)).resolves.not.toThrow();
 
       expect(captureError).toHaveBeenCalledWith(
         notifyError,

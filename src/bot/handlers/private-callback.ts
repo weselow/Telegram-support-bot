@@ -1,10 +1,10 @@
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import { resolveCallbackHandler } from './resolve.js';
 import { phoneConfirmHandler, phoneChangeHandler } from './phone.js';
 import { handleOnboardingCallback } from './onboarding.js';
 import { messages } from '../../config/messages.js';
 
-export async function privateCallbackHandler(ctx: Context): Promise<void> {
+export async function privateCallbackHandler(ctx: BotContext): Promise<void> {
   if (!ctx.callbackQuery?.data) {
     return;
   }

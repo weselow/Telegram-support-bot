@@ -223,6 +223,11 @@ describe('bot-registry', () => {
 
   describe('startBots', () => {
     it('should start a separate bot with handlers for every startable connection', async () => {
+      vi.mocked(telegramConnectionRepository.findStartable).mockResolvedValue([
+        { ...connection(1, FIRST_ID), groupId: -1001000000001n },
+        connection(2, SECOND_ID),
+      ]);
+
       await startBots();
 
       const first = getProjectBot(1);
@@ -233,10 +238,12 @@ describe('bot-registry', () => {
       expect(registerHandlers).toHaveBeenCalledWith(first, {
         projectId: 1,
         connectionId: FIRST_ID,
+        groupId: -1001000000001,
       });
       expect(registerHandlers).toHaveBeenCalledWith(second, {
         projectId: 2,
         connectionId: SECOND_ID,
+        groupId: null,
       });
       const target = findWebhookTarget(SECOND_ID);
       expect(target?.bot).toBe(second);

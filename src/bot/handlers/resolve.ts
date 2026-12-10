@@ -1,7 +1,6 @@
-import type { Context } from 'grammy';
+import { isVisitorOfBotProject, type BotContext } from '../context.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { autoChangeStatus } from '../../services/status.service.js';
-import { env } from '../../config/env.js';
 import { messages } from '../../config/messages.js';
 import { logger } from '../../utils/logger.js';
 
@@ -13,7 +12,27 @@ function parseResolveCallback(data: string): string | null {
   return parts[1] ?? null;
 }
 
-export async function resolveCallbackHandler(ctx: Context): Promise<void> {
+/** Сотрудникам в тему: клиент сам закрыл обращение. Отказ — в журнал, закрытие уже состоялось */
+async function notifyTopic(ctx: BotContext, userId: string, topicId: number): Promise<void> {
+  const supportGroupId = ctx.project.groupId;
+  if (supportGroupId === null) {
+    logger.warn(
+      { projectId: ctx.project.projectId, userId, topicId },
+      'Project has no support group, resolve note not sent'
+    );
+    return;
+  }
+
+  try {
+    await ctx.api.sendMessage(supportGroupId, messages.resolve.clientClosed, {
+      message_thread_id: topicId,
+    });
+  } catch (error) {
+    logger.error({ error, userId, topicId }, 'Failed to send resolve notification');
+  }
+}
+
+export async function resolveCallbackHandler(ctx: BotContext): Promise<void> {
   if (!ctx.callbackQuery?.data || !ctx.from) {
     return;
   }
@@ -24,7 +43,7 @@ export async function resolveCallbackHandler(ctx: Context): Promise<void> {
   }
 
   const user = await userRepository.findById(userId);
-  if (!user) {
+  if (!user || !isVisitorOfBotProject(ctx, user)) {
     await ctx.answerCallbackQuery({ text: messages.callbacks.ticketNotFound });
     return;
   }
@@ -47,14 +66,7 @@ export async function resolveCallbackHandler(ctx: Context): Promise<void> {
 
     // Notify in topic (only if user has a topic)
     if (user.topicId) {
-      try {
-        const supportGroupId = Number(env.SUPPORT_GROUP_ID);
-        await ctx.api.sendMessage(supportGroupId, messages.resolve.clientClosed, {
-          message_thread_id: user.topicId,
-        });
-      } catch (error) {
-        logger.error({ error, userId, topicId: user.topicId }, 'Failed to send resolve notification');
-      }
+      await notifyTopic(ctx, userId, user.topicId);
     }
   } else {
     await ctx.answerCallbackQuery({ text: messages.callbacks.closeError });

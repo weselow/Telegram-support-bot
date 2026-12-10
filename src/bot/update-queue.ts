@@ -1,4 +1,4 @@
-import { BotError, type Bot } from 'grammy';
+import { BotError, type Bot, type Context } from 'grammy';
 import type { Update } from 'grammy/types';
 import { captureError } from '../config/sentry.js';
 import { logger } from '../utils/logger.js';
@@ -30,8 +30,8 @@ export interface UpdateQueue {
 }
 
 /** Бот с очередью обновлений; context — поля журнала, по которым видно, чей он */
-export interface QueuedBot {
-  bot: Bot;
+export interface QueuedBot<C extends Context = Context> {
+  bot: Bot<C>;
   context: BotLogContext;
   queue: UpdateQueue;
 }
@@ -48,13 +48,17 @@ export function createUpdateQueue(): UpdateQueue {
  * bot.catch. Если и он отказал, ошибка уходит в журнал и Sentry отсюда. В
  * журнал идёт исходная ошибка, не BotError: в той лежит контекст с токеном бота.
  */
-function isBotError(error: unknown): error is BotError {
+function isBotError<C extends Context>(error: unknown): error is BotError<C> {
   return error instanceof BotError;
 }
 
-async function reportUpdateError(target: QueuedBot, update: Update, error: unknown) {
+async function reportUpdateError<C extends Context>(
+  target: QueuedBot<C>,
+  update: Update,
+  error: unknown
+) {
   let failure = error;
-  if (isBotError(failure)) {
+  if (isBotError<C>(failure)) {
     try {
       await target.bot.errorHandler(failure);
       return;
@@ -68,7 +72,10 @@ async function reportUpdateError(target: QueuedBot, update: Update, error: unkno
   captureError(cause, { action: 'handleWebhookUpdate', ...context });
 }
 
-async function handleQueuedUpdate(target: QueuedBot, update: Update): Promise<void> {
+async function handleQueuedUpdate<C extends Context>(
+  target: QueuedBot<C>,
+  update: Update
+): Promise<void> {
   const startedAt = Date.now();
   try {
     await target.bot.handleUpdate(update);
@@ -87,7 +94,10 @@ async function handleQueuedUpdate(target: QueuedBot, update: Update): Promise<vo
  * цепочки не может отказать. Последний рубеж — отказал сам разбор ошибки
  * (например, журнал): в журнал писать уже нельзя, только в Sentry.
  */
-export function enqueueUpdate(target: QueuedBot, update: Update): 'queued' | 'full' {
+export function enqueueUpdate<C extends Context>(
+  target: QueuedBot<C>,
+  update: Update
+): 'queued' | 'full' {
   const queue = target.queue;
   if (queue.pending >= QUEUE_LIMIT) {
     logger.warn(
