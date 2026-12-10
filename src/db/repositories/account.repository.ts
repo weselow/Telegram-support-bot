@@ -4,6 +4,12 @@ import { prisma } from '../client.js';
 /** Аккаунт с числом его проектов — для списка владельца сервиса */
 export type AccountWithProjectCount = Account & { _count: { projects: number } };
 
+/** Имя и @имя из Telegram — каким человек вошёл в этот раз */
+export interface TelegramProfile {
+  tgUsername: string | null;
+  name: string | null;
+}
+
 export interface CreateAccountData {
   tgUserId?: bigint | null | undefined;
   tgUsername?: string | null | undefined;
@@ -26,6 +32,10 @@ export function normalizeTgUsername(username: string): string {
 function toStoredUsername(username: string | null | undefined): string | null {
   const normalized = username ? normalizeTgUsername(username) : '';
   return normalized === '' ? null : normalized;
+}
+
+function profileData(profile: TelegramProfile) {
+  return { tgUsername: toStoredUsername(profile.tgUsername), name: profile.name };
 }
 
 export const accountRepository = {
@@ -102,9 +112,10 @@ export const accountRepository = {
   },
 
   /**
-   * Вошедший хоть раз аккаунт (с Telegram-номером) с этим @именем. Имя могло
-   * перейти к другому человеку, поэтому их бывает несколько — берётся самый
-   * свежий по времени правки.
+   * Вошедший хоть раз аккаунт (с Telegram-номером) с этим @именем. Записанное
+   * имя обновляется при каждом входе, но у давно не входивших могло устареть,
+   * поэтому таких аккаунтов бывает несколько — берётся самый свежий по времени
+   * правки.
    */
   async findLatestSignedInByTgUsername(tgUsername: string): Promise<Account | null> {
     return prisma.account.findFirst({
@@ -135,8 +146,16 @@ export const accountRepository = {
     return again.count > 0 ? 'again' : null;
   },
 
-  /** Отметка входа в админку */
-  async recordLogin(id: number): Promise<Account> {
-    return prisma.account.update({ where: { id }, data: { lastLoginAt: new Date() } });
+  /** Имя и @имя из Telegram — при каждом входе: в Telegram их можно сменить */
+  async updateProfile(id: number, profile: TelegramProfile): Promise<Account> {
+    return prisma.account.update({ where: { id }, data: profileData(profile) });
+  },
+
+  /** Отметка входа в админку; заодно — свежие имя и @имя из Telegram */
+  async recordLogin(id: number, profile: TelegramProfile): Promise<Account> {
+    return prisma.account.update({
+      where: { id },
+      data: { ...profileData(profile), lastLoginAt: new Date() },
+    });
   },
 };

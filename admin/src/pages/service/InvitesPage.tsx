@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { describeError } from '../../api/client'
+import { ApiError, describeError } from '../../api/client'
 import {
   decideAccess,
   getServiceAccounts,
@@ -8,7 +8,13 @@ import {
   type ServiceAccounts,
 } from '../../api/invites'
 import { useSession } from '../../session/session-context'
-import { decisionText, invitationText, refusalText } from './access-texts'
+import {
+  decisionText,
+  invitationText,
+  refusalText,
+  REFUSALS_WITH_ROW,
+  type RowPlace,
+} from './access-texts'
 import { AccountsCard } from './AccountsCard'
 import { ApplicationsCard } from './ApplicationsCard'
 import { personLabel } from './format'
@@ -27,6 +33,27 @@ interface Notice {
 
 type Person = Parameters<typeof personLabel>[0]
 
+/** @имя так, как его хранит сервер: без @ и в нижнем регистре */
+function normalizeUsername(username: string): string {
+  return username.trim().replace(/^@/, '').toLowerCase()
+}
+
+/** В каком списке строка с этим @именем; заявки — первыми: там решение ждёт */
+function placeOf(data: ServiceAccounts | null, username: string): RowPlace {
+  if (data?.applications.some((item) => item.tgUsername === username)) {
+    return 'applications'
+  }
+  if (data?.accounts.some((item) => item.tgUsername === username)) {
+    return 'accounts'
+  }
+  return null
+}
+
+/** Отказ приглашения, у которого есть строка человека в списках */
+function hasRow(error: unknown): boolean {
+  return error instanceof ApiError && REFUSALS_WITH_ROW.has(error.code)
+}
+
 /** Приглашения и заявки (макет docs/saas-platform/mockups/invites.html) */
 export function InvitesPage() {
   const { state } = useSession()
@@ -34,15 +61,20 @@ export function InvitesPage() {
   const [listing, setListing] = useState<Listing>({ status: 'loading' })
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
+  /** @имя, чью строку подсветить после отказа приглашения */
+  const [highlight, setHighlight] = useState<string | null>(null)
 
-  const refresh = useCallback(async () => {
+  /** Свежий список; null — не загрузился (на экране остаётся прежний) */
+  const refresh = useCallback(async (): Promise<ServiceAccounts | null> => {
     try {
       const data = await getServiceAccounts()
       setListing({ status: 'ready', data })
+      return data
     } catch (error) {
       setListing((current) =>
         current.status === 'ready' ? current : { status: 'error', message: describeError(error) },
       )
+      return null
     }
   }, [])
 
@@ -50,9 +82,16 @@ export function InvitesPage() {
     void refresh()
   }, [refresh])
 
+  useEffect(() => {
+    if (highlight !== null) {
+      document.querySelector('tr.highlight')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  }, [highlight])
+
   const decide = async (person: Person, action: AccessAction) => {
     setBusyId(person.id)
     setNotice(null)
+    setHighlight(null)
     try {
       const result = await decideAccess(person.id, action)
       setNotice({ tone: 'ok', text: decisionText(personLabel(person), action, result.notified) })
@@ -66,13 +105,16 @@ export function InvitesPage() {
   const invite = async (username: string): Promise<boolean> => {
     const who = `@${username.trim().replace(/^@/, '')}`
     setNotice(null)
+    setHighlight(null)
     try {
-      const result = await inviteByUsername(username)
-      setNotice({ tone: 'ok', text: invitationText(who, result) })
+      await inviteByUsername(username)
+      setNotice({ tone: 'ok', text: invitationText(who) })
       await refresh()
       return true
     } catch (error) {
-      setNotice({ tone: 'bad', text: refusalText(error, who) })
+      const place = hasRow(error) ? placeOf(await refresh(), normalizeUsername(username)) : null
+      setHighlight(place === null ? null : normalizeUsername(username))
+      setNotice({ tone: 'bad', text: refusalText(error, who, place) })
       return false
     }
   }
@@ -114,12 +156,14 @@ export function InvitesPage() {
         <>
           <ApplicationsCard
             applications={listing.data.applications}
+            highlight={highlight}
             busyId={busyId}
             onDecide={(person, action) => void decide(person, action)}
           />
           <AccountsCard
             accounts={listing.data.accounts}
             myAccountId={myAccountId}
+            highlight={highlight}
             busyId={busyId}
             onDecide={(person, action) => void decide(person, action)}
           />

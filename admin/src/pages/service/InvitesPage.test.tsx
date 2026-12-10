@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServiceAccounts } from '../../api/invites'
 import { fail, fakeServer, meOf, ok, renderApp, type FakeAnswer } from '../../test/render-app'
 
@@ -86,6 +86,13 @@ function rowOf(text: string): HTMLElement {
 }
 
 describe('InvitesPage', () => {
+  const scrollIntoView = vi.fn()
+
+  beforeEach(() => {
+    scrollIntoView.mockClear()
+    Element.prototype.scrollIntoView = scrollIntoView
+  })
+
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -155,6 +162,24 @@ describe('InvitesPage', () => {
     )
   })
 
+  it('should move the keyboard focus to the confirmation and back on Escape or cancel', async () => {
+    openInvites({ [LIST]: ok(FULL) })
+    await screen.findByText('@anna_manager')
+
+    fireEvent.click(within(rowOf('@anna_manager')).getByRole('button', { name: 'Закрыть доступ' }))
+    expect(within(rowOf('@anna_manager')).getByRole('button', { name: 'Да, закрыть' })).toHaveFocus()
+
+    fireEvent.keyDown(within(rowOf('@anna_manager')).getByRole('button', { name: 'Да, закрыть' }), {
+      key: 'Escape',
+    })
+    expect(within(rowOf('@anna_manager')).queryByRole('group')).not.toBeInTheDocument()
+    expect(within(rowOf('@anna_manager')).getByRole('button', { name: 'Закрыть доступ' })).toHaveFocus()
+
+    fireEvent.click(within(rowOf('@anna_manager')).getByRole('button', { name: 'Закрыть доступ' }))
+    fireEvent.click(within(rowOf('@anna_manager')).getByRole('button', { name: 'Отмена' }))
+    expect(within(rowOf('@anna_manager')).getByRole('button', { name: 'Закрыть доступ' })).toHaveFocus()
+  })
+
   it('should close access after confirmation', async () => {
     const fetchMock = openInvites({
       [LIST]: ok(FULL),
@@ -199,7 +224,7 @@ describe('InvitesPage', () => {
   it('should invite by username and clear the field', async () => {
     const fetchMock = openInvites({
       [LIST]: ok(FULL),
-      'POST /api/admin/service/invitations': ok({ result: 'invited', accountId: 9, notified: false }),
+      'POST /api/admin/service/invitations': ok({ accountId: 9 }),
     })
     await screen.findByText('@olga_kuhni')
     const input = screen.getByRole('textbox', { name: 'Имя в Telegram' })
@@ -215,24 +240,43 @@ describe('InvitesPage', () => {
     expect(init?.body).toBe(JSON.stringify({ username: '@New_Person' }))
   })
 
-  it('should report an approved application when the invited person already applied', async () => {
+  it.each([
+    ['@Olga_Kuhni', '@Olga_Kuhni уже есть среди заявок — решите там, строка подсвечена.', '@olga_kuhni'],
+    ['anna_manager', '@anna_manager уже есть среди аккаунтов — решите там, строка подсвечена.', '@anna_manager'],
+  ])('should send the owner to the existing row of %s instead of inviting', async (name, text, row) => {
     openInvites({
       [LIST]: ok(FULL),
-      'POST /api/admin/service/invitations': ok({ result: 'approved', accountId: 4, notified: true }),
+      'POST /api/admin/service/invitations': fail(409, 'USERNAME_HAS_ACCOUNT'),
     })
     await screen.findByText('@olga_kuhni')
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Имя в Telegram' }), { target: { value: 'olga_kuhni' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Имя в Telegram' }), { target: { value: name } })
     fireEvent.click(screen.getByRole('button', { name: 'Пригласить' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      '@olga_kuhni уже оставлял заявку — доступ открыт. Служебный бот сообщил об этом.',
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(rowOf(row)).toHaveClass('highlight')
+    expect(document.querySelectorAll('tr.highlight')).toHaveLength(1)
+    expect(scrollIntoView).toHaveBeenCalled()
+  })
+
+  it('should explain a person who signed in but has not applied yet', async () => {
+    openInvites({
+      [LIST]: ok(FULL),
+      'POST /api/admin/service/invitations': fail(409, 'USERNAME_HAS_ACCOUNT'),
+    })
+    await screen.findByText('@olga_kuhni')
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Имя в Telegram' }), { target: { value: 'quiet_one' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Пригласить' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '@quiet_one уже входил в кабинет, но заявку пока не оставил.',
     )
+    expect(document.querySelector('tr.highlight')).toBeNull()
   })
 
   it.each([
     ['INVALID_USERNAME', 'от 5 до 32 знаков'],
-    ['ALREADY_HAS_ACCESS', 'У @someone уже есть доступ.'],
     ['ACCOUNT_BLOCKED', 'нажмите «Вернуть доступ»'],
     ['ALREADY_INVITED', '@someone уже приглашён'],
   ])('should explain the refusal %s and keep the name', async (code, text) => {

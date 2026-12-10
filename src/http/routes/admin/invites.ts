@@ -8,6 +8,7 @@ import {
   submitApplication,
   type AccessAction,
 } from '../../../services/account-access.service.js';
+import { hasHiddenChars } from '../../../utils/hidden-chars.js';
 import { logger } from '../../../utils/logger.js';
 import { getAdminSession } from '../../utils/admin-session.js';
 
@@ -20,17 +21,20 @@ const SITE_MIN_LENGTH = 3;
 const SITE_MAX_LENGTH = 200;
 const NOTE_MAX_LENGTH = 500;
 
-/** Управляющие знаки; в паре слов о себе разрешены перевод строки и табуляция */
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
-// eslint-disable-next-line no-control-regex
-const NOTE_CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
-
 const ACCOUNT_ID_PATTERN = /^[1-9][0-9]{0,9}$/;
 
-/** Отказ с кодом и пояснением для разработчика; текст для человека выбирает страница */
-function sendError(reply: FastifyReply, status: number, code: string, message: string) {
-  return reply.code(status).send({ success: false, error: { code, message } });
+/**
+ * Отказ с кодом и пояснением для разработчика; текст для человека выбирает
+ * страница. details — подробности отказа рядом с кодом (номер аккаунта и т. п.)
+ */
+function sendError(
+  reply: FastifyReply,
+  status: number,
+  code: string,
+  message: string,
+  details: Record<string, unknown> = {}
+) {
+  return reply.code(status).send({ success: false, error: { code, message, ...details } });
 }
 
 function sendNotFound(reply: FastifyReply) {
@@ -111,10 +115,13 @@ async function decide(
 
 const INVITATION_REFUSALS = {
   invalid_username: [400, 'INVALID_USERNAME', 'Telegram username is not valid'],
-  already_has_access: [409, 'ALREADY_HAS_ACCESS', 'This account already has access'],
+  username_has_account: [
+    409,
+    'USERNAME_HAS_ACCOUNT',
+    'Someone with this username has signed in already, decide on their account',
+  ],
   account_blocked: [409, 'ACCOUNT_BLOCKED', 'This account is blocked, restore its access instead'],
   already_invited: [409, 'ALREADY_INVITED', 'This username is already invited'],
-  state_changed: [409, 'ACCOUNT_STATE_CHANGED', 'Account status has already changed'],
 } as const;
 
 /** POST /api/admin/service/invitations { username } — пригласить по @имени */
@@ -125,25 +132,25 @@ async function invite(request: FastifyRequest, reply: FastifyReply) {
   }
   try {
     const outcome = await inviteByUsername(getAdminSession(request).account.id, username);
-    if (outcome.status !== 'invited' && outcome.status !== 'approved') {
-      const [status, code, message] = INVITATION_REFUSALS[outcome.status];
-      return await sendError(reply, status, code, message);
+    if (outcome.status !== 'invited') {
+      const { status: refusal, ...details } = outcome;
+      const [status, code, message] = INVITATION_REFUSALS[refusal];
+      return await sendError(reply, status, code, message, details);
     }
-    const { status: result, accountId, notified } = outcome;
-    return await reply.send({ success: true, data: { result, accountId, notified } });
+    return await reply.send({ success: true, data: { accountId: outcome.accountId } });
   } catch (error) {
     return sendFailure(reply, error, 'inviteAccount');
   }
 }
 
-/** Адрес сайта из заявки; null — пустой, слишком длинный или с управляющими знаками */
+/** Адрес сайта из заявки; null — пустой, слишком длинный, с невидимыми или управляющими знаками */
 function parseSite(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null;
   }
   const site = value.trim();
   const fits = site.length >= SITE_MIN_LENGTH && site.length <= SITE_MAX_LENGTH;
-  return fits && !CONTROL_CHARS.test(site) ? site : null;
+  return fits && !hasHiddenChars(site) ? site : null;
 }
 
 /** Пара слов о себе: нет — null; undefined — не годится */
@@ -155,7 +162,7 @@ function parseNote(value: unknown): string | null | undefined {
     return undefined;
   }
   const note = value.trim();
-  if (note.length > NOTE_MAX_LENGTH || NOTE_CONTROL_CHARS.test(note)) {
+  if (note.length > NOTE_MAX_LENGTH || hasHiddenChars(note, { multiline: true })) {
     return undefined;
   }
   return note === '' ? null : note;

@@ -47,15 +47,11 @@ export type DecisionOutcome =
   | { status: 'not_found' | 'state_changed' | 'service_owner_protected' };
 
 export type InvitationOutcome =
-  | { status: 'invited' | 'approved'; accountId: number; notified: boolean }
-  | {
-      status:
-        | 'invalid_username'
-        | 'already_has_access'
-        | 'account_blocked'
-        | 'already_invited'
-        | 'state_changed';
-    };
+  | { status: 'invited'; accountId: number }
+  | { status: 'invalid_username' }
+  /** С этим @именем уже входили: решение — в строке заявки или аккаунта, не приглашением */
+  | { status: 'username_has_account'; accountId: number; accountStatus: AccountStatus }
+  | { status: 'account_blocked' | 'already_invited'; accountId: number };
 
 export interface ApplicationView {
   id: number;
@@ -147,27 +143,12 @@ export async function decideAccess(
   return { status: 'changed', accountStatus: transition.to, notified };
 }
 
-/** Уже входивший с этим @именем: заявку — допустить, остальное — отказ с причиной */
-async function inviteSignedIn(
-  actorAccountId: number,
-  account: Account
-): Promise<InvitationOutcome> {
-  if (account.status === 'APPROVED') {
-    return { status: 'already_has_access' };
-  }
-  if (account.status === 'BLOCKED') {
-    return { status: 'account_blocked' };
-  }
-  const notified = await applyTransition(actorAccountId, account, TRANSITIONS.approve);
-  return notified === null
-    ? { status: 'state_changed' }
-    : { status: 'approved', accountId: account.id, notified };
-}
-
 /**
- * Приглашение по @имени. Человек, который уже входил, — по его аккаунту;
- * иначе — новый допущенный аккаунт без номера: его заберёт первый вход
- * с этим именем (claimInvitedAccount).
+ * Приглашение по @имени — только когда ни у кого с Telegram-номером этого
+ * имени нет. Входивший аккаунт приглашением не допускается: записанное имя
+ * могло устареть и принадлежать уже другому человеку, решать — по строке
+ * заявки или аккаунта. Новое приглашение — допущенный аккаунт без номера:
+ * его заберёт первый вход с этим именем (claimInvitedAccount).
  */
 export async function inviteByUsername(
   actorAccountId: number,
@@ -179,17 +160,19 @@ export async function inviteByUsername(
   }
   const signedIn = await accountRepository.findLatestSignedInByTgUsername(username);
   if (signedIn) {
-    return inviteSignedIn(actorAccountId, signedIn);
+    return { status: 'username_has_account', accountId: signedIn.id, accountStatus: signedIn.status };
   }
-  if (await accountRepository.findInvitationByTgUsername(username)) {
-    return { status: 'already_invited' };
+  const invitation = await accountRepository.findInvitationByTgUsername(username);
+  if (invitation) {
+    const status = invitation.status === 'BLOCKED' ? 'account_blocked' : 'already_invited';
+    return { status, accountId: invitation.id };
   }
   const invited = await accountRepository.create({ tgUsername: username, status: 'APPROVED' });
   logger.info(
     { actorAccountId, accountId: invited.id, from: null, to: 'APPROVED' },
     'Account invited'
   );
-  return { status: 'invited', accountId: invited.id, notified: false };
+  return { status: 'invited', accountId: invited.id };
 }
 
 /**

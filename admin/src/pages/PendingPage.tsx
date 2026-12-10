@@ -22,15 +22,23 @@ function refusalText(error: unknown): string {
   return known ?? describeError(error)
 }
 
+/** Поданная заявка: сайт и пара слов */
+interface SentApplication {
+  site: string
+  note: string | null
+}
+
 interface ApplicationFormProps {
   name: string
-  onSent: (site: string) => void
+  /** Прежняя заявка — форма открыта, чтобы её изменить; null — заявки ещё не было */
+  previous: SentApplication | null
+  onSent: (sent: SentApplication) => void
 }
 
 /** Нет приглашения — форма заявки: сайт и пара слов о себе */
-function ApplicationForm({ name, onSent }: ApplicationFormProps) {
-  const [site, setSite] = useState('')
-  const [note, setNote] = useState('')
+function ApplicationForm({ name, previous, onSent }: ApplicationFormProps) {
+  const [site, setSite] = useState(previous?.site ?? '')
+  const [note, setNote] = useState(previous?.note ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -44,7 +52,7 @@ function ApplicationForm({ name, onSent }: ApplicationFormProps) {
     setError(null)
     try {
       const sent = await submitApplication(site, note)
-      onSent(sent.requestSite)
+      onSent({ site: sent.requestSite, note: sent.requestNote })
     } catch (failure) {
       setError(refusalText(failure))
       setBusy(false)
@@ -131,17 +139,27 @@ function ApplicationSent({ site, onEdit }: { site: string; onEdit: () => void })
 export function PendingPage() {
   const { state } = useSession()
   const me = state.status === 'ready' ? state.me : null
-  const [sentSite, setSentSite] = useState(me?.account.requestSite ?? null)
+  const [sent, setSent] = useState<SentApplication | null>(
+    me?.account.requestSite ? { site: me.account.requestSite, note: me.account.requestNote } : null,
+  )
+  const [editing, setEditing] = useState(false)
   const name = me ? accountName(me) : ''
   return (
     <CenteredCard>
-      {sentSite === null ? (
-        <ApplicationForm name={name} onSent={setSentSite} />
+      {sent === null || editing ? (
+        <ApplicationForm
+          name={name}
+          previous={sent}
+          onSent={(application) => {
+            setSent(application)
+            setEditing(false)
+          }}
+        />
       ) : (
         <ApplicationSent
-          site={sentSite}
+          site={sent.site}
           onEdit={() => {
-            setSentSite(null)
+            setEditing(true)
           }}
         />
       )}

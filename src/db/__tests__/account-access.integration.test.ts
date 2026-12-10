@@ -133,4 +133,36 @@ describe('account.repository: access decisions', () => {
       expect(await accountRepository.findLatestSignedInByTgUsername('nobody_here')).toBeNull();
     });
   });
+
+  describe('recordLogin', () => {
+    it('should store the current @name in normal form and the name, and mark the login', async () => {
+      const account = await accountRepository.create({
+        tgUserId: 9013n,
+        tgUsername: 'old_name',
+        name: 'Старое имя',
+      });
+
+      const updated = await accountRepository.recordLogin(account.id, {
+        tgUsername: '@New_Name',
+        name: 'Новое имя',
+      });
+
+      expect(updated).toMatchObject({ tgUsername: 'new_name', name: 'Новое имя' });
+      expect(updated.lastLoginAt).not.toBeNull();
+      expect(await accountRepository.findLatestSignedInByTgUsername('old_name')).toBeNull();
+    });
+  });
+
+  describe('updateProfile', () => {
+    it('should clear the @name without marking a login', async () => {
+      const account = await accountRepository.create({ tgUserId: 9014n, tgUsername: 'some_name' });
+
+      const updated = await accountRepository.updateProfile(account.id, {
+        tgUsername: null,
+        name: null,
+      });
+
+      expect(updated).toMatchObject({ tgUsername: null, name: null, lastLoginAt: null });
+    });
+  });
 });

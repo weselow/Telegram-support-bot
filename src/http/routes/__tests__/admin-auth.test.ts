@@ -28,6 +28,7 @@ vi.mock('../../../db/repositories/account.repository.js', () => ({
     updateTgUserId: vi.fn(),
     updateStatus: vi.fn(),
     recordLogin: vi.fn(),
+    updateProfile: vi.fn(),
   },
 }));
 vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
@@ -317,6 +318,7 @@ describe('admin-auth', () => {
             status: 'APPROVED',
             lastLoginAt: '2026-12-10T10:00:00.000Z',
             requestSite: null,
+            requestNote: null,
           },
           role: 'owner',
         },

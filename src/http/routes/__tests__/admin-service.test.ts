@@ -430,10 +430,7 @@ describe('admin-service', () => {
     it('should create an approved account without a number for a new username', async () => {
       const response = await invite(' @New_Person ');
 
-      expect(response.json()).toEqual({
-        success: true,
-        data: { result: 'invited', accountId: 8, notified: false },
-      });
+      expect(response.json()).toEqual({ success: true, data: { accountId: 8 } });
       expect(accountRepository.create).toHaveBeenCalledWith({
         tgUsername: 'new_person',
         status: 'APPROVED',
@@ -455,38 +452,57 @@ describe('admin-service', () => {
       }
     );
 
-    it('should approve the pending account of a person who already signed in', async () => {
-      store.accounts.set(4, { ...APPLICANT, requestSite: null });
-
-      const response = await invite('olga_kuhni');
-
-      expect(response.json()).toEqual({
-        success: true,
-        data: { result: 'approved', accountId: 4, notified: true },
-      });
-      expect(store.accounts.get(4)?.status).toBe('APPROVED');
-      expect(sendMessage).toHaveBeenCalledWith(
-        444,
-        messages.serviceBot.approved,
-        undefined,
-        expect.anything()
-      );
-      expect(accountRepository.create).not.toHaveBeenCalled();
-    });
-
     it.each([
-      ['anna_manager', 'ALREADY_HAS_ACCESS'],
-      ['user_6', 'ACCOUNT_BLOCKED'],
-      ['sergey_k', 'ALREADY_INVITED'],
-    ])('should refuse to invite %s with %s', async (username, code) => {
-      const response = await invite(username);
+      ['olga_kuhni', 4, 'PENDING'],
+      ['anna_manager', 3, 'APPROVED'],
+      ['user_6', 6, 'BLOCKED'],
+    ] as const)(
+      'should not let the invitation of %s decide on an account that signed in',
+      async (username, accountId, accountStatus) => {
+        const response = await invite(username);
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual({
+          success: false,
+          error: {
+            code: 'USERNAME_HAS_ACCOUNT',
+            message: expect.any(String) as string,
+            accountId,
+            accountStatus,
+          },
+        });
+        expect(store.accounts.get(accountId)?.status).toBe(accountStatus);
+        expect(accountRepository.changeStatus).not.toHaveBeenCalled();
+        expect(accountRepository.create).not.toHaveBeenCalled();
+        expect(sendMessage).not.toHaveBeenCalled();
+      }
+    );
+
+    it('should refuse a repeated invitation of a username that is invited already', async () => {
+      const response = await invite('Sergey_K');
 
       expect(response.statusCode).toBe(409);
-      expect(errorCode(response)).toBe(code);
+      expect(response.json<{ error: { code: string; accountId: number } }>().error).toMatchObject({
+        code: 'ALREADY_INVITED',
+        accountId: 7,
+      });
       expect(accountRepository.create).not.toHaveBeenCalled();
     });
 
-    it('should decide by the latest account when the username moved between people', async () => {
+    it('should send to "restore access" when the invitation itself is blocked', async () => {
+      store.accounts.set(7, { ...INVITED, status: 'BLOCKED' });
+
+      const response = await invite('sergey_k');
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json<{ error: { code: string; accountId: number } }>().error).toMatchObject({
+        code: 'ACCOUNT_BLOCKED',
+        accountId: 7,
+      });
+      expect(accountRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('should point at the latest account when the username moved between people', async () => {
       store.accounts.set(9, account({ id: 9, tgUsername: 'shared_name', status: 'BLOCKED' }));
       store.accounts.set(
         10,
@@ -500,8 +516,8 @@ describe('admin-service', () => {
 
       const response = await invite('shared_name');
 
-      expect(response.json<{ data: { accountId: number } }>().data.accountId).toBe(10);
-      expect(store.accounts.get(10)?.status).toBe('APPROVED');
+      expect(response.json<{ error: { accountId: number } }>().error.accountId).toBe(10);
+      expect(store.accounts.get(10)?.status).toBe('PENDING');
     });
   });
 
@@ -575,6 +591,36 @@ describe('admin-service', () => {
       expect(accountRepository.saveApplication).not.toHaveBeenCalled();
     });
 
+    const HIDDEN_CHARS = [
+      'U+0007',
+      'U+00AD',
+      'U+200B',
+      'U+200E',
+      'U+202E',
+      'U+2066',
+      'U+FEFF',
+      'U+2028',
+      'U+2029',
+    ];
+    const charOf = (code: string) => String.fromCodePoint(Number.parseInt(code.slice(2), 16));
+
+    it.each(HIDDEN_CHARS)('should refuse %s inside the site', async (code) => {
+      const response = await apply(NEWCOMER.id, { site: `ab${charOf(code)}cd.example` });
+
+      expect(errorCode(response)).toBe('INVALID_SITE');
+      expect(accountRepository.saveApplication).not.toHaveBeenCalled();
+    });
+
+    it.each(HIDDEN_CHARS)('should refuse %s inside the note', async (code) => {
+      const response = await apply(NEWCOMER.id, {
+        site: 'ok.example',
+        note: `Кухни\nна${charOf(code)}заказ`,
+      });
+
+      expect(errorCode(response)).toBe('INVALID_NOTE');
+      expect(accountRepository.saveApplication).not.toHaveBeenCalled();
+    });
+
     it('should keep line breaks in the note', async () => {
       await apply(NEWCOMER.id, { site: 'ok.example', note: 'Строка один\nСтрока два' });
 
@@ -585,14 +631,15 @@ describe('admin-service', () => {
       expect((await apply(null, { site: 'ok.example' })).statusCode).toBe(401);
     });
 
-    it('should show the submitted site in /api/admin/me', async () => {
-      await apply(NEWCOMER.id, { site: 'mebel-dom.example' });
+    it('should show the submitted site and note in /api/admin/me', async () => {
+      await apply(NEWCOMER.id, { site: 'mebel-dom.example', note: 'Мебель' });
 
       const response = await call('GET', '/api/admin/me', NEWCOMER.id);
 
-      expect(
-        response.json<{ data: { account: { requestSite: string } } }>().data.account.requestSite
-      ).toBe('mebel-dom.example');
+      expect(response.json<{ data: { account: unknown } }>().data.account).toMatchObject({
+        requestSite: 'mebel-dom.example',
+        requestNote: 'Мебель',
+      });
     });
   });
 });

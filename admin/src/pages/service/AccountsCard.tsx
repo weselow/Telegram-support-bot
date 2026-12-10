@@ -5,6 +5,8 @@ import { formatWhen, personLabel, plural } from './format'
 interface AccountsCardProps {
   accounts: ServiceAccount[]
   myAccountId: number | null
+  /** @имя, чью строку подсветить; null — никакую */
+  highlight: string | null
   busyId: number | null
   onDecide: (person: ServiceAccount, action: AccessAction) => void
 }
@@ -12,6 +14,7 @@ interface AccountsCardProps {
 interface RowProps {
   account: ServiceAccount
   isMe: boolean
+  highlighted: boolean
   busy: boolean
   onDecide: (action: AccessAction) => void
 }
@@ -40,10 +43,10 @@ function AccountAction({ account, isMe, busy, onDecide }: RowProps) {
 }
 
 function AccountRow(props: RowProps) {
-  const { account, isMe } = props
+  const { account, isMe, highlighted } = props
   const blocked = account.status === 'BLOCKED'
   return (
-    <tr>
+    <tr className={highlighted ? 'highlight' : undefined}>
       <td>
         {personLabel(account)}{' '}
         {isMe ? (
@@ -72,7 +75,7 @@ function AccountRow(props: RowProps) {
 }
 
 /** Аккаунты с доступом и с закрытым доступом */
-export function AccountsCard({ accounts, myAccountId, busyId, onDecide }: AccountsCardProps) {
+export function AccountsCard({ accounts, myAccountId, highlight, busyId, onDecide }: AccountsCardProps) {
   return (
     <section className="card" aria-labelledby="accounts-heading">
       <div className="card-head">
@@ -97,6 +100,7 @@ export function AccountsCard({ accounts, myAccountId, busyId, onDecide }: Accoun
               key={account.id}
               account={account}
               isMe={account.id === myAccountId}
+              highlighted={highlight !== null && account.tgUsername === highlight}
               busy={busyId === account.id}
               onDecide={(action) => {
                 onDecide(account, action)

@@ -2,19 +2,13 @@ import type { Account, TelegramConnectionStatus } from '../generated/prisma/clie
 import { projectLimitOf } from '../constants/project.js';
 import { projectRepository, type ProjectWithLinks } from '../db/repositories/project.repository.js';
 import { userRepository } from '../db/repositories/user.repository.js';
+import { hasHiddenChars } from '../utils/hidden-chars.js';
 import { logger } from '../utils/logger.js';
 
 /** Проекты аккаунта для кабинета: список, один проект, создание с пределом */
 
 /** Самое длинное название проекта, в знаках */
 export const PROJECT_NAME_MAX_LENGTH = 100;
-
-/**
- * Управляющие знаки — в названии не допускаются: C0, DEL, C1 (Cc), невидимые знаки
- * форматирования и смены направления текста (Cf: U+200B, U+202E…), разделители строки
- * и абзаца (U+2028, U+2029)
- */
-const CONTROL_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 export interface ProjectConnectionView {
   status: TelegramConnectionStatus;
@@ -51,7 +45,7 @@ export function parseProjectName(body: unknown): string | null {
   const name = raw.trim();
   // Знак — кодовая точка Юникода, как char_length в PostgreSQL
   const length = Array.from(name).length;
-  if (length === 0 || length > PROJECT_NAME_MAX_LENGTH || CONTROL_CHARS.test(name)) {
+  if (length === 0 || length > PROJECT_NAME_MAX_LENGTH || hasHiddenChars(name)) {
     return null;
   }
   return name;

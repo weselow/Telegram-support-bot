@@ -38,11 +38,9 @@ export interface DecisionResult {
   notified: boolean
 }
 
+/** Новое приглашение — аккаунт без Telegram-номера, его заберёт первый вход с этим @именем */
 export interface InvitationResult {
-  /** invited — новое приглашение; approved — человек уже входил, его заявка допущена */
-  result: 'invited' | 'approved'
   accountId: number
-  notified: boolean
 }
 
 export interface SubmittedApplication {

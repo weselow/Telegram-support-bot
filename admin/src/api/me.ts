@@ -15,6 +15,8 @@ export interface Me {
     lastLoginAt: string | null
     /** Адрес сайта из поданной заявки; null — заявки нет */
     requestSite: string | null
+    /** Пара слов из поданной заявки; null — не написал или заявки нет */
+    requestNote: string | null
   }
   role: AdminRole
 }

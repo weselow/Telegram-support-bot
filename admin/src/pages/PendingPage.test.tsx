@@ -4,9 +4,9 @@ import { fail, fakeServer, meOf, ok, renderApp } from '../test/render-app'
 
 const APPLY = 'POST /api/admin/application'
 
-function pendingMe(requestSite: string | null) {
+function pendingMe(requestSite: string | null, requestNote: string | null = null) {
   const me = meOf('owner', 'PENDING')
-  return ok({ ...me, account: { ...me.account, requestSite } })
+  return ok({ ...me, account: { ...me.account, requestSite, requestNote } })
 }
 
 function fillAndSend(site: string, note = '') {
@@ -40,14 +40,26 @@ describe('PendingPage', () => {
   })
 
   it('should show the sent application after a new sign-in and let it be changed', async () => {
-    fakeServer({ 'GET /api/admin/me': pendingMe('mebel-dom.example') })
+    const fetchMock = fakeServer({
+      'GET /api/admin/me': pendingMe('mebel-dom.example', 'Мебель на заказ'),
+      [APPLY]: ok({ requestSite: 'mebel-dom.example', requestNote: 'Мебель и кухни' }),
+    })
     renderApp('/projects')
 
     expect(await screen.findByRole('heading', { name: 'Заявка отправлена' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Изменить заявку' }))
 
-    expect(screen.getByRole('button', { name: 'Оставить заявку' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Адрес вашего сайта')).toHaveValue('mebel-dom.example')
+    expect(screen.getByLabelText(/Пара слов о себе/)).toHaveValue('Мебель на заказ')
+    fireEvent.change(screen.getByLabelText(/Пара слов о себе/), { target: { value: 'Мебель и кухни' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Оставить заявку' }))
+
+    expect(await screen.findByRole('heading', { name: 'Заявка отправлена' })).toBeInTheDocument()
+    const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/admin/application') ?? []
+    expect(init?.body).toBe(JSON.stringify({ site: 'mebel-dom.example', note: 'Мебель и кухни' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить заявку' }))
+    expect(screen.getByLabelText(/Пара слов о себе/)).toHaveValue('Мебель и кухни')
   })
 
   it('should not send a site shorter than 3 characters', async () => {

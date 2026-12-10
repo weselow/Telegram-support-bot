@@ -20,6 +20,7 @@ export function adminMeRoute(fastify: FastifyInstance): void {
           status: account.status,
           lastLoginAt: account.lastLoginAt?.toISOString() ?? null,
           requestSite: account.requestSite,
+          requestNote: account.requestNote,
         },
         role,
       },

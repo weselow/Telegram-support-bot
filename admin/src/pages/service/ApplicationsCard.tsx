@@ -4,12 +4,14 @@ import { formatWhen, personLabel, plural } from './format'
 
 interface ApplicationsCardProps {
   applications: Application[]
+  /** @имя, чью строку подсветить; null — никакую */
+  highlight: string | null
   busyId: number | null
   onDecide: (person: Application, action: AccessAction) => void
 }
 
 /** Заявки, которые ждут решения: допустить или отклонить */
-export function ApplicationsCard({ applications, busyId, onDecide }: ApplicationsCardProps) {
+export function ApplicationsCard({ applications, highlight, busyId, onDecide }: ApplicationsCardProps) {
   return (
     <section className="card" aria-labelledby="applications-heading">
       <div className="card-head">
@@ -43,7 +45,10 @@ export function ApplicationsCard({ applications, busyId, onDecide }: Application
           </thead>
           <tbody>
             {applications.map((application) => (
-              <tr key={application.id}>
+              <tr
+                key={application.id}
+                className={highlight !== null && application.tgUsername === highlight ? 'highlight' : undefined}
+              >
                 <td>{personLabel(application)}</td>
                 <td className="note-cell">{application.requestSite}</td>
                 <td className={application.requestNote ? 'hide-narrow note-cell' : 'hide-narrow muted'}>
