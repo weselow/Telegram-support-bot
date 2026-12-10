@@ -21,6 +21,25 @@ COPY chat-widget/ ./
 RUN pnpm build:prod
 
 # =============================================================================
+# Admin panel builder stage
+# =============================================================================
+# Кабинет (admin/) — отдельный пакет со своим pnpm-lock.yaml, как и виджет.
+# Сборка Vite кладёт статику в /admin/dist, оттуда она едет в public/admin.
+FROM node:22-alpine AS admin-builder
+
+# pnpm version comes from the "packageManager" field in admin/package.json
+RUN corepack enable
+
+WORKDIR /admin
+
+COPY admin/package.json admin/pnpm-lock.yaml ./
+RUN --mount=type=cache,id=pnpm-admin,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile
+
+COPY admin/ ./
+RUN pnpm run build
+
+# =============================================================================
 # App builder stage
 # =============================================================================
 FROM node:22-alpine AS builder
@@ -97,6 +116,9 @@ COPY --from=builder /app/config ./config
 
 # Copy widget static files
 COPY --from=widget-builder /widget/dist ./public/chat-widget
+
+# Copy admin panel static files (served by Fastify at /admin/)
+COPY --from=admin-builder /admin/dist ./public/admin
 
 # Copy entrypoint script
 COPY --chmod=755 docker-entrypoint.sh ./
