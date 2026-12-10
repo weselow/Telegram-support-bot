@@ -77,6 +77,16 @@ const messagesSchema = z.object({
   support: z.object({
     deliveryFailed: z.string(),
     botBlocked: z.string(),
+    partialDelivery: z.string(),
+    channelDelivered: z.string(),
+    channelDeliveryFailed: z.string(),
+    botBlockedReason: z.string(),
+    deliveryErrorReason: z.string(),
+  }),
+
+  channelNames: z.object({
+    TELEGRAM: z.string(),
+    WEB: z.string(),
   }),
 
   callbacks: z.object({

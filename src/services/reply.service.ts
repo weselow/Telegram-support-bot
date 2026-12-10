@@ -1,5 +1,5 @@
 import type { Message } from 'grammy/types';
-import type { MessageMap, User } from '../generated/prisma/client.js';
+import type { MessageChannel, MessageMap, User } from '../generated/prisma/client.js';
 import { getVisitorChannels, visitorChannels } from '../channels/index.js';
 import type { SupportReply } from '../channels/index.js';
 import { captureError } from '../config/sentry.js';
@@ -12,7 +12,7 @@ import { extractStoredContent } from '../utils/media.js';
  * Ответ сотрудника посетителю: доставка во все каналы посетителя и правка доставленного.
  * Каналы сервис берёт из словаря модулей и зовёт одинаково, канал посетителя не проверяет.
  * Ответ из темы и будущий ответ из админки входят сюда одинаково: номер сообщения темы
- * и само сообщение темы необязательны.
+ * и само сообщение темы необязательны. Итог доставки — исход по каждому каналу.
  */
 
 /** Сообщение темы как ответ посетителю: текст, который он увидит, без заглушек вроде «[Изображение]» */
@@ -55,55 +55,98 @@ async function discardRecord(record: MessageMap): Promise<void> {
   }
 }
 
+/** Отказ канала: ответ в него не доставлен, error — причина отказа */
+export interface ChannelDeliveryFailure {
+  channel: MessageChannel;
+  status: 'failed';
+  error: unknown;
+}
+
+/**
+ * Исход доставки ответа в один канал посетителя. delivered — канал отправил ответ
+ * (личка возвращает номер сообщения); notSent — каналу нечего показать, это не отказ;
+ * failed — канал отказал.
+ */
+export type ChannelDeliveryResult =
+  | { channel: MessageChannel; status: 'delivered'; messageId?: number | undefined }
+  | { channel: MessageChannel; status: 'notSent' }
+  | ChannelDeliveryFailure;
+
+/** Итог доставки ответа: запись истории и исход по каждому каналу посетителя */
+export interface ReplyDeliveryResult {
+  /** Запись истории ответа; null — ответ не получил ни один канал */
+  record: MessageMap | null;
+  /** В порядке каналов посетителя: сначала личка, потом виджет */
+  outcomes: ChannelDeliveryResult[];
+}
+
+/**
+ * Доставить ответ в один канал. Отказ канала не прерывает остальные: он уходит
+ * в журнал и в Sentry и возвращается исходом failed.
+ */
+async function deliverToChannel(
+  channel: MessageChannel,
+  visitor: User,
+  reply: SupportReply,
+  record: MessageMap
+): Promise<ChannelDeliveryResult> {
+  try {
+    const result = await visitorChannels[channel].deliverReply(visitor, reply, record);
+    if (result.delivered) {
+      return { channel, status: 'delivered', messageId: result.messageId };
+    }
+    return { channel, status: 'notSent' };
+  } catch (error) {
+    const context = {
+      action: 'deliverReply',
+      userId: visitor.id,
+      channel,
+      topicId: visitor.topicId,
+    };
+    captureError(error, context);
+    logger.error({ error, ...context }, 'Failed to deliver support reply to visitor channel');
+    return { channel, status: 'failed', error };
+  }
+}
+
 /**
  * Доставить ответ сотрудника во все каналы посетителя: сначала личка, потом виджет.
  *
  * Запись истории одна на ответ: создаётся до отправки, каждый канал получает её;
  * номер сообщения, который вернул канал (личка), дописывается в неё. Ни один канал
- * не отправил — запись удаляется и итог null.
+ * не отправил — запись удаляется, record в итоге null.
  *
- * Отказ канала — исключение: следующие каналы не получают ответ (так было и до модулей
- * каналов, исправляет К7), исключение уходит вызывающему. Если до отказа ответ не
- * отправил ни один канал, запись тоже удаляется.
+ * Каждый канал получает ответ независимо: отказ одного не мешает остальным и
+ * возвращается исходом failed, а не исключением. Исключением заканчивается только
+ * отказ базы — создать запись или дописать номер лички.
  */
 export async function deliverSupportReply(
   visitor: User,
   reply: SupportReply
-): Promise<MessageMap | null> {
+): Promise<ReplyDeliveryResult> {
   const channels = getVisitorChannels(visitor);
   if (channels.length === 0) {
     logger.warn({ userId: visitor.id }, 'Visitor has no channel, support reply not delivered');
-    return null;
+    return { record: null, outcomes: [] };
   }
 
   let record = await messageRepository.createWebMessage(buildRecordData(visitor.id, reply));
-  let delivered = false;
+  const outcomes: ChannelDeliveryResult[] = [];
 
-  try {
-    for (const channel of channels) {
-      const result = await visitorChannels[channel].deliverReply(visitor, reply, record);
-      if (!result.delivered) {
-        continue;
-      }
-
-      delivered = true;
-      if (result.messageId !== undefined) {
-        record = await messageRepository.updateDmMessageId(record.id, result.messageId);
-      }
+  for (const channel of channels) {
+    const outcome = await deliverToChannel(channel, visitor, reply, record);
+    outcomes.push(outcome);
+    if (outcome.status === 'delivered' && outcome.messageId !== undefined) {
+      record = await messageRepository.updateDmMessageId(record.id, outcome.messageId);
     }
-  } catch (error) {
-    if (!delivered) {
-      await discardRecord(record);
-    }
-    throw error;
   }
 
-  if (!delivered) {
+  if (!outcomes.some((outcome) => outcome.status === 'delivered')) {
     await discardRecord(record);
-    return null;
+    return { record: null, outcomes };
   }
 
-  return record;
+  return { record, outcomes };
 }
 
 /**

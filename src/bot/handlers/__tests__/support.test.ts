@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { Context } from 'grammy';
 import { GrammyError } from 'grammy';
+import type { MessageMap } from '../../../generated/prisma/client.js';
 import { supportMessageHandler } from '../support.js';
 import { messages } from '../../../config/messages.js';
 
@@ -25,6 +26,23 @@ vi.mock('../../../services/sla.service.js', () => ({
 vi.mock('../../../config/sentry.js', () => ({
   captureError: vi.fn(),
   addBreadcrumb: vi.fn(),
+}));
+
+// Каналы и хранилище заменены и там, где доставка идёт через настоящий сервис
+vi.mock('../../../channels/telegram-visitor.js', () => ({
+  telegramVisitor: { deliverReply: vi.fn() },
+}));
+
+vi.mock('../../../channels/web-visitor.js', () => ({
+  webVisitor: { deliverReply: vi.fn() },
+}));
+
+vi.mock('../../../db/repositories/message.repository.js', () => ({
+  messageRepository: {
+    createWebMessage: vi.fn(),
+    updateDmMessageId: vi.fn(),
+    deleteById: vi.fn(),
+  },
 }));
 
 type MockContext = {
@@ -55,6 +73,17 @@ describe('support', () => {
 
   const neutralReply = { text: 'Hello user' };
 
+  const botBlockedError = new GrammyError(
+    'Forbidden: bot was blocked by the user',
+    {
+      ok: false,
+      error_code: 403,
+      description: 'Forbidden: bot was blocked by the user',
+    },
+    'sendMessage',
+    { chat_id: 999, text: 'test' }
+  );
+
   beforeEach(async () => {
     vi.clearAllMocks();
 
@@ -72,7 +101,10 @@ describe('support', () => {
     captureError = sentry.captureError as Mock;
 
     supportReplyFromTopic.mockReturnValue(neutralReply);
-    deliverSupportReply.mockResolvedValue({ id: 'map-1' });
+    deliverSupportReply.mockResolvedValue({
+      record: { id: 'map-1' },
+      outcomes: [{ channel: 'TELEGRAM', status: 'delivered', messageId: 555 }],
+    });
 
     mockCtx = {
       from: {
@@ -241,13 +273,25 @@ describe('support', () => {
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
     });
 
-    it('should cancel SLA timers even when no channel showed the reply', async () => {
-      deliverSupportReply.mockResolvedValue(null);
+    it('should cancel SLA timers and stay quiet when no channel had anything to show', async () => {
+      deliverSupportReply.mockResolvedValue({
+        record: null,
+        outcomes: [{ channel: 'TELEGRAM', status: 'notSent' }],
+      });
 
       await supportMessageHandler(mockCtx as unknown as Context);
 
       expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
       expect(autoChangeStatus).toHaveBeenCalled();
+      expect(mockCtx.reply).not.toHaveBeenCalled();
+    });
+
+    it('should not write to the topic when the only channel got the reply', async () => {
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
+      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, telegramUser, 'SUPPORT_REPLY');
+      expect(mockCtx.reply).not.toHaveBeenCalled();
     });
 
     it('should auto change status on support reply', async () => {
@@ -257,7 +301,227 @@ describe('support', () => {
     });
   });
 
-  describe('error handling', () => {
+  describe('delivery through the service', () => {
+    const linkedUser = {
+      id: 'user-1',
+      tgUserId: BigInt(999),
+      webSessionId: 'session-1',
+      topicId: 100,
+    };
+
+    const record = {
+      id: 'map-1',
+      userId: 'user-1',
+      dmMessageId: null,
+      topicMessageId: 1,
+      createdAt: new Date('2026-12-10T10:00:00.000Z'),
+    } as MessageMap;
+
+    let telegramDeliver: Mock;
+    let webDeliver: Mock;
+    let createWebMessage: Mock;
+    let deleteById: Mock;
+
+    beforeEach(async () => {
+      findUserByTopicId.mockResolvedValue(linkedUser);
+
+      const actual = await vi.importActual<typeof import('../../../services/reply.service.js')>(
+        '../../../services/reply.service.js'
+      );
+      deliverSupportReply.mockImplementation(actual.deliverSupportReply);
+
+      const telegram = await import('../../../channels/telegram-visitor.js');
+      const web = await import('../../../channels/web-visitor.js');
+      const repository = await import('../../../db/repositories/message.repository.js');
+      telegramDeliver = telegram.telegramVisitor.deliverReply as Mock;
+      webDeliver = web.webVisitor.deliverReply as Mock;
+      createWebMessage = repository.messageRepository.createWebMessage as Mock;
+      deleteById = repository.messageRepository.deleteById as Mock;
+
+      createWebMessage.mockResolvedValue(record);
+      telegramDeliver.mockResolvedValue({ delivered: true, messageId: 555 });
+      webDeliver.mockResolvedValue({ delivered: true });
+    });
+
+    it('should give the reply to the widget and tell the operator when the DM is blocked', async () => {
+      telegramDeliver.mockRejectedValue(botBlockedError);
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(webDeliver).toHaveBeenCalledWith(linkedUser, neutralReply, record);
+      expect(deleteById).not.toHaveBeenCalled();
+      expect(mockCtx.reply).toHaveBeenCalledWith(
+        '// ⚠️ в Telegram не доставлено: посетитель заблокировал бота; в чат на сайте доставлено',
+        { message_thread_id: 100 }
+      );
+      expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
+      expect(captureError).toHaveBeenCalledWith(
+        botBlockedError,
+        expect.objectContaining({ channel: 'TELEGRAM' })
+      );
+    });
+
+    it('should leave no record and warn the operator when both channels refuse', async () => {
+      telegramDeliver.mockRejectedValue(botBlockedError);
+      webDeliver.mockRejectedValue(new Error('Socket closed'));
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(deleteById).toHaveBeenCalledWith('map-1');
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.botBlocked, {
+        message_thread_id: 100,
+      });
+      expect(cancelAllSlaTimers).not.toHaveBeenCalled();
+      expect(autoChangeStatus).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('delivery refusals', () => {
+    const linkedUser = {
+      id: 'user-1',
+      tgUserId: BigInt(999),
+      webSessionId: 'session-1',
+      topicId: 100,
+    };
+
+    beforeEach(() => {
+      findUserByTopicId.mockResolvedValue(linkedUser);
+    });
+
+    it('should tell the operator what did not arrive when the DM is blocked and the widget got the reply', async () => {
+      deliverSupportReply.mockResolvedValue({
+        record: { id: 'map-1' },
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'failed', error: botBlockedError },
+          { channel: 'WEB', status: 'delivered' },
+        ],
+      });
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(mockCtx.reply).toHaveBeenCalledTimes(1);
+      expect(mockCtx.reply).toHaveBeenCalledWith(
+        '// ⚠️ в Telegram не доставлено: посетитель заблокировал бота; в чат на сайте доставлено',
+        { message_thread_id: 100 }
+      );
+      expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
+      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, linkedUser, 'SUPPORT_REPLY');
+      expect(captureError).not.toHaveBeenCalled();
+    });
+
+    it('should tell the operator that the widget did not get the reply when the DM did', async () => {
+      deliverSupportReply.mockResolvedValue({
+        record: { id: 'map-1' },
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'delivered', messageId: 555 },
+          { channel: 'WEB', status: 'failed', error: new Error('Socket closed') },
+        ],
+      });
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(mockCtx.reply).toHaveBeenCalledWith(
+        '// ⚠️ в Telegram доставлено; в чат на сайте не доставлено: ошибка отправки',
+        { message_thread_id: 100 }
+      );
+      expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
+      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, linkedUser, 'SUPPORT_REPLY');
+    });
+
+    it('should warn the operator and leave SLA and status alone when every channel refuses', async () => {
+      deliverSupportReply.mockResolvedValue({
+        record: null,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'failed', error: botBlockedError },
+          { channel: 'WEB', status: 'failed', error: new Error('Socket closed') },
+        ],
+      });
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(mockCtx.reply).toHaveBeenCalledTimes(1);
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.botBlocked, {
+        message_thread_id: 100,
+      });
+      expect(cancelAllSlaTimers).not.toHaveBeenCalled();
+      expect(autoChangeStatus).not.toHaveBeenCalled();
+    });
+
+    it('should warn about a failed delivery when every channel refuses without the bot being blocked', async () => {
+      deliverSupportReply.mockResolvedValue({
+        record: null,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'failed', error: new Error('Network error') },
+          { channel: 'WEB', status: 'failed', error: new Error('Socket closed') },
+        ],
+      });
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(mockCtx.reply).toHaveBeenCalledTimes(1);
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.deliveryFailed, {
+        message_thread_id: 100,
+      });
+      expect(cancelAllSlaTimers).not.toHaveBeenCalled();
+      expect(autoChangeStatus).not.toHaveBeenCalled();
+    });
+
+    it('should notify operator when bot is blocked by user', async () => {
+      findUserByTopicId.mockResolvedValue({
+        id: 'user-1',
+        tgUserId: BigInt(999),
+        webSessionId: null,
+        topicId: 100,
+      });
+      deliverSupportReply.mockResolvedValue({
+        record: null,
+        outcomes: [{ channel: 'TELEGRAM', status: 'failed', error: botBlockedError }],
+      });
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(mockCtx.reply).toHaveBeenCalledTimes(1);
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.botBlocked, {
+        message_thread_id: 100,
+      });
+      expect(cancelAllSlaTimers).not.toHaveBeenCalled();
+      expect(autoChangeStatus).not.toHaveBeenCalled();
+    });
+
+    it('should not report a channel that had nothing to show when another channel delivered', async () => {
+      deliverSupportReply.mockResolvedValue({
+        record: { id: 'map-1' },
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'delivered', messageId: 555 },
+          { channel: 'WEB', status: 'notSent' },
+        ],
+      });
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(mockCtx.reply).not.toHaveBeenCalled();
+      expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
+      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, linkedUser, 'SUPPORT_REPLY');
+    });
+
+    it('should not report the widget being offline as a refusal', async () => {
+      deliverSupportReply.mockResolvedValue({
+        record: { id: 'map-1' },
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'delivered', messageId: 555 },
+          { channel: 'WEB', status: 'delivered' },
+        ],
+      });
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(mockCtx.reply).not.toHaveBeenCalled();
+      expect(cancelAllSlaTimers).toHaveBeenCalledWith('user-1', 100);
+      expect(autoChangeStatus).toHaveBeenCalledWith(mockCtx.api, linkedUser, 'SUPPORT_REPLY');
+    });
+  });
+
+  describe('service failure', () => {
     const mockUser = {
       id: 'user-1',
       tgUserId: BigInt(999),
@@ -268,28 +532,8 @@ describe('support', () => {
       findUserByTopicId.mockResolvedValue(mockUser);
     });
 
-    it('should notify operator when bot is blocked by user', async () => {
-      const blockedError = new GrammyError(
-        'Forbidden: bot was blocked by the user',
-        {
-          ok: false,
-          error_code: 403,
-          description: 'Forbidden: bot was blocked by the user',
-        },
-        'sendMessage',
-        { chat_id: 999, text: 'test' }
-      );
-      deliverSupportReply.mockRejectedValue(blockedError);
-
-      await supportMessageHandler(mockCtx as unknown as Context);
-
-      expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.botBlocked, {
-        message_thread_id: 100,
-      });
-    });
-
     it('should notify operator on delivery failure', async () => {
-      const error = new Error('Network error');
+      const error = new Error('Database is down');
       deliverSupportReply.mockRejectedValue(error);
 
       await supportMessageHandler(mockCtx as unknown as Context);
@@ -303,8 +547,8 @@ describe('support', () => {
       );
     });
 
-    it('should not cancel SLA timers or change status when delivery fails', async () => {
-      deliverSupportReply.mockRejectedValue(new Error('Network error'));
+    it('should not cancel SLA timers or change status when the service fails', async () => {
+      deliverSupportReply.mockRejectedValue(new Error('Database is down'));
 
       await supportMessageHandler(mockCtx as unknown as Context);
 
@@ -313,10 +557,35 @@ describe('support', () => {
     });
 
     it('should not throw when notification reply fails', async () => {
-      deliverSupportReply.mockRejectedValue(new Error('Network error'));
+      deliverSupportReply.mockRejectedValue(new Error('Database is down'));
       mockCtx.reply.mockRejectedValue(new Error('Reply also failed'));
 
       await expect(supportMessageHandler(mockCtx as unknown as Context)).resolves.not.toThrow();
+    });
+
+    it('should not throw when the note about a partial delivery cannot be sent', async () => {
+      const notifyError = new Error('Reply also failed');
+      findUserByTopicId.mockResolvedValue({
+        id: 'user-1',
+        tgUserId: BigInt(999),
+        webSessionId: 'session-1',
+        topicId: 100,
+      });
+      deliverSupportReply.mockResolvedValue({
+        record: { id: 'map-1' },
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'failed', error: new Error('Forbidden: bot was blocked') },
+          { channel: 'WEB', status: 'delivered' },
+        ],
+      });
+      mockCtx.reply.mockRejectedValue(notifyError);
+
+      await expect(supportMessageHandler(mockCtx as unknown as Context)).resolves.not.toThrow();
+
+      expect(captureError).toHaveBeenCalledWith(
+        notifyError,
+        expect.objectContaining({ action: 'notifyPartialDelivery' })
+      );
     });
   });
 });

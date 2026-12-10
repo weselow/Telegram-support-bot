@@ -1,10 +1,16 @@
 import type { Context } from 'grammy';
 import { GrammyError } from 'grammy';
+import type { User } from '../../generated/prisma/client.js';
 import { findUserByTopicId } from '../../services/ticket.service.js';
 import { deliverSupportReply, supportReplyFromTopic } from '../../services/reply.service.js';
+import type {
+  ChannelDeliveryFailure,
+  ChannelDeliveryResult,
+  ReplyDeliveryResult,
+} from '../../services/reply.service.js';
 import { autoChangeStatus } from '../../services/status.service.js';
 import { cancelAllSlaTimers } from '../../services/sla.service.js';
-import { messages } from '../../config/messages.js';
+import { messages, formatMessage } from '../../config/messages.js';
 import { logger } from '../../utils/logger.js';
 import { captureError, addBreadcrumb } from '../../config/sentry.js';
 
@@ -15,6 +21,125 @@ function isBotBlockedError(error: unknown): boolean {
     typeof error.description === 'string' &&
     error.description.includes('blocked by the user')
   );
+}
+
+/** Сообщение сотруднику в тему поддержки */
+interface StaffNotice {
+  text: string;
+  /** Действие для журнала и Sentry, если сообщение в тему не ушло */
+  action: string;
+}
+
+/** Написать сотруднику в тему; отказ отправки уходит в журнал и в Sentry, обработчик не падает */
+async function replyInTopic(
+  ctx: Context,
+  topicId: number,
+  userId: string,
+  notice: StaffNotice
+): Promise<void> {
+  try {
+    await ctx.reply(notice.text, { message_thread_id: topicId });
+  } catch (notifyError) {
+    captureError(notifyError, { topicId, userId, action: notice.action });
+    logger.error({ error: notifyError, topicId }, 'Failed to send a note to the support topic');
+  }
+}
+
+/** Почему канал не получил ответ — словами для сотрудника; подробности отказа в журнале */
+function refusalReason(error: unknown): string {
+  return isBotBlockedError(error)
+    ? messages.support.botBlockedReason
+    : messages.support.deliveryErrorReason;
+}
+
+/**
+ * Строка отчёта сотруднику о доставке в один канал: что дошло, что нет и почему.
+ * Каналу нечего показать (notSent) — это не отказ, строки нет.
+ */
+function describeChannelResult(outcome: ChannelDeliveryResult): string | null {
+  const channel = messages.channelNames[outcome.channel];
+
+  switch (outcome.status) {
+    case 'delivered':
+      return formatMessage(messages.support.channelDelivered, { channel });
+    case 'failed':
+      return formatMessage(messages.support.channelDeliveryFailed, {
+        channel,
+        reason: refusalReason(outcome.error),
+      });
+    case 'notSent':
+      return null;
+  }
+}
+
+/** Сообщение сотруднику: ответ дошёл не во все каналы — перечисляет, куда дошло и куда нет */
+function buildPartialDeliveryMessage(outcomes: ChannelDeliveryResult[]): string {
+  const report = outcomes
+    .map(describeChannelResult)
+    .filter((line): line is string => line !== null)
+    .join('; ');
+
+  return formatMessage(messages.support.partialDelivery, { report });
+}
+
+/** Отказы каналов из итога доставки, в порядке каналов */
+function failedChannels(outcomes: ChannelDeliveryResult[]): ChannelDeliveryFailure[] {
+  return outcomes.filter(
+    (outcome): outcome is ChannelDeliveryFailure => outcome.status === 'failed'
+  );
+}
+
+/**
+ * Сообщить сотруднику, что ответ не дошёл ни в один канал. Среди отказов есть
+ * «бот заблокирован» — показать его: сотруднику сразу понятно, в чём дело.
+ */
+async function notifyNothingDelivered(
+  ctx: Context,
+  topicId: number,
+  userId: string,
+  failures: ChannelDeliveryFailure[]
+): Promise<void> {
+  const botBlocked = failures.some((failure) => isBotBlockedError(failure.error));
+  const notice: StaffNotice = botBlocked
+    ? { text: messages.support.botBlocked, action: 'notifyBotBlocked' }
+    : { text: messages.support.deliveryFailed, action: 'notifyDeliveryFailed' };
+
+  await replyInTopic(ctx, topicId, userId, notice);
+}
+
+/**
+ * Что делать после доставки. Ответ дошёл хотя бы в один канал — сотрудник ответил,
+ * посетитель ответ получил: снять таймеры SLA, сменить статус, а о недошедших каналах
+ * сообщить в тему. Не дошёл никуда, и каналы отказывали — как при отказе доставки:
+ * предупредить сотрудника, таймеры и статус не трогать.
+ */
+async function handleDeliveryResult(
+  ctx: Context,
+  user: User,
+  topicId: number,
+  delivery: ReplyDeliveryResult
+): Promise<void> {
+  const failures = failedChannels(delivery.outcomes);
+
+  if (delivery.record === null && failures.length > 0) {
+    await notifyNothingDelivered(ctx, topicId, user.id, failures);
+    return;
+  }
+
+  // Cancel SLA timers on support reply
+  if (user.topicId) {
+    await cancelAllSlaTimers(user.id, user.topicId);
+  }
+
+  // Auto change status: NEW → IN_PROGRESS
+  await autoChangeStatus(ctx.api, user, 'SUPPORT_REPLY');
+
+  if (failures.length > 0) {
+    await replyInTopic(ctx, topicId, user.id, {
+      text: buildPartialDeliveryMessage(delivery.outcomes),
+      action: 'notifyPartialDelivery',
+    });
+  }
 }
 
 export async function supportMessageHandler(ctx: Context): Promise<void> {
@@ -50,38 +175,14 @@ export async function supportMessageHandler(ctx: Context): Promise<void> {
   addBreadcrumb('message', 'Support reply', 'info', { topicId, userId: user.id });
 
   try {
-    await deliverSupportReply(user, supportReplyFromTopic(ctx.message));
-
-    // Cancel SLA timers on support reply
-    if (user.topicId) {
-      await cancelAllSlaTimers(user.id, user.topicId);
-    }
-
-    // Auto change status: NEW → IN_PROGRESS
-    await autoChangeStatus(ctx.api, user, 'SUPPORT_REPLY');
+    const delivery = await deliverSupportReply(user, supportReplyFromTopic(ctx.message));
+    await handleDeliveryResult(ctx, user, topicId, delivery);
   } catch (error) {
     captureError(error, { topicId, userId: user.id, action: 'deliverSupportReply' });
-
-    if (isBotBlockedError(error)) {
-      logger.warn({ topicId, userId: user.id }, 'Bot blocked by user');
-      try {
-        await ctx.reply(messages.support.botBlocked, {
-          message_thread_id: topicId,
-        });
-      } catch (notifyError) {
-        captureError(notifyError, { topicId, userId: user.id, action: 'notifyBotBlocked' });
-        logger.error({ error: notifyError, topicId }, 'Failed to notify about bot blocked');
-      }
-    } else {
-      logger.error({ error, topicId, userId: user.id }, 'Failed to deliver support reply');
-      try {
-        await ctx.reply(messages.support.deliveryFailed, {
-          message_thread_id: topicId,
-        });
-      } catch (notifyError) {
-        captureError(notifyError, { topicId, userId: user.id, action: 'notifyDeliveryFailed' });
-        logger.error({ error: notifyError, topicId }, 'Failed to notify about delivery failure');
-      }
-    }
+    logger.error({ error, topicId, userId: user.id }, 'Failed to deliver support reply');
+    await replyInTopic(ctx, topicId, user.id, {
+      text: messages.support.deliveryFailed,
+      action: 'notifyDeliveryFailed',
+    });
   }
 }
