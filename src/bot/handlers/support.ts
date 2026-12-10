@@ -1,6 +1,9 @@
 import type { Context } from 'grammy';
 import { GrammyError } from 'grammy';
+import type { Message } from 'grammy/types';
+import type { SupportReply } from '../../channels/types.js';
 import type { User } from '../../generated/prisma/client.js';
+import { messageRepository } from '../../db/repositories/message.repository.js';
 import { findUserByTopicId } from '../../services/ticket.service.js';
 import { deliverSupportReply, supportReplyFromTopic } from '../../services/reply.service.js';
 import type {
@@ -142,6 +145,37 @@ async function handleDeliveryResult(
   }
 }
 
+/**
+ * Номер сообщения темы, на которое сотрудник ответил ответом. В теме каждое сообщение
+ * формально отвечает на первое сообщение темы — это не ответ. undefined — сотрудник
+ * написал в тему, ни на что не отвечая.
+ */
+function answeredMessageId(message: Message): number | undefined {
+  const answered = message.reply_to_message;
+  if (!answered || answered.message_id === message.message_thread_id) {
+    return undefined;
+  }
+
+  return answered.message_id;
+}
+
+/**
+ * Ответ сотрудника в нейтральном виде: текст и вложение из сообщения темы и, когда сотрудник
+ * ответил на конкретное сообщение, запись его истории — по ней каждый канал узнаёт своё
+ * сообщение, к которому привязать ответ. Записи нет (сообщение удалено, пришло из другого
+ * канала) — привязки нет, ответ уйдёт обычным сообщением.
+ */
+async function buildSupportReply(userId: string, message: Message): Promise<SupportReply> {
+  const reply = supportReplyFromTopic(message);
+  const answeredId = answeredMessageId(message);
+  if (answeredId === undefined) {
+    return reply;
+  }
+
+  const record = await messageRepository.findByTopicMessageId(userId, answeredId);
+  return record ? { ...reply, replyTo: record } : reply;
+}
+
 export async function supportMessageHandler(ctx: Context): Promise<void> {
   if (!ctx.from || !ctx.message) {
     return;
@@ -175,7 +209,8 @@ export async function supportMessageHandler(ctx: Context): Promise<void> {
   addBreadcrumb('message', 'Support reply', 'info', { topicId, userId: user.id });
 
   try {
-    const delivery = await deliverSupportReply(user, supportReplyFromTopic(ctx.message));
+    const reply = await buildSupportReply(user.id, ctx.message);
+    const delivery = await deliverSupportReply(user, reply);
     await handleDeliveryResult(ctx, user, topicId, delivery);
   } catch (error) {
     captureError(error, { topicId, userId: user.id, action: 'deliverSupportReply' });

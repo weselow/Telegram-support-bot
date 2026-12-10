@@ -42,6 +42,7 @@ vi.mock('../../../db/repositories/message.repository.js', () => ({
     createWebMessage: vi.fn(),
     updateDmMessageId: vi.fn(),
     deleteById: vi.fn(),
+    findByTopicMessageId: vi.fn(),
   },
 }));
 
@@ -55,6 +56,7 @@ type MockContext = {
     message_thread_id?: number;
     text?: string;
     caption?: string;
+    reply_to_message?: { message_id: number };
   };
   api: {
     sendMessage: Mock;
@@ -301,6 +303,100 @@ describe('support', () => {
     });
   });
 
+  describe('answer to a message', () => {
+    const telegramUser = {
+      id: 'user-1',
+      tgUserId: BigInt(999),
+      webSessionId: null,
+      topicId: 100,
+    };
+
+    // Сообщение посетителя в теме: запись, на которую сотрудник ответил ответом
+    const visitorRecord = {
+      id: 'map-9',
+      userId: 'user-1',
+      dmMessageId: 777,
+      topicMessageId: 150,
+      direction: 'USER_TO_SUPPORT',
+      channel: 'TELEGRAM',
+      text: 'Не работает вход',
+      mediaFileId: null,
+      mediaType: null,
+      mediaDuration: null,
+      createdAt: new Date('2026-12-10T09:00:00.000Z'),
+    } as MessageMap;
+
+    let findByTopicMessageId: Mock;
+
+    beforeEach(async () => {
+      findUserByTopicId.mockResolvedValue(telegramUser);
+      const repository = await import('../../../db/repositories/message.repository.js');
+      findByTopicMessageId = repository.messageRepository.findByTopicMessageId as Mock;
+    });
+
+    it('should bind the reply to the record of the message the operator answered', async () => {
+      mockCtx.message = {
+        message_id: 5,
+        message_thread_id: 100,
+        text: 'Hello user',
+        reply_to_message: { message_id: 150 },
+      };
+      findByTopicMessageId.mockResolvedValue(visitorRecord);
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(findByTopicMessageId).toHaveBeenCalledWith('user-1', 150);
+      expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, {
+        text: 'Hello user',
+        replyTo: visitorRecord,
+      });
+    });
+
+    it('should not look for a record when the operator wrote into the topic without answering', async () => {
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(findByTopicMessageId).not.toHaveBeenCalled();
+      expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, { text: 'Hello user' });
+    });
+
+    it('should treat a formal answer to the first message of the topic as no answer', async () => {
+      mockCtx.message = { ...mockCtx.message, reply_to_message: { message_id: 100 } };
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(findByTopicMessageId).not.toHaveBeenCalled();
+      expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, { text: 'Hello user' });
+    });
+
+    it('should deliver a plain message when the answered message has no record', async () => {
+      mockCtx.message = { ...mockCtx.message, reply_to_message: { message_id: 150 } };
+      findByTopicMessageId.mockResolvedValue(null);
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(deliverSupportReply).toHaveBeenCalledWith(telegramUser, { text: 'Hello user' });
+      expect(mockCtx.reply).not.toHaveBeenCalled();
+      expect(captureError).not.toHaveBeenCalled();
+    });
+
+    it('should tell the operator when the record of the answered message cannot be read', async () => {
+      mockCtx.message = { ...mockCtx.message, reply_to_message: { message_id: 150 } };
+      const error = new Error('Database is down');
+      findByTopicMessageId.mockRejectedValue(error);
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      expect(deliverSupportReply).not.toHaveBeenCalled();
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.deliveryFailed, {
+        message_thread_id: 100,
+      });
+      expect(captureError).toHaveBeenCalledWith(
+        error,
+        expect.objectContaining({ action: 'deliverSupportReply' })
+      );
+    });
+  });
+
   describe('delivery through the service', () => {
     const linkedUser = {
       id: 'user-1',
@@ -341,6 +437,29 @@ describe('support', () => {
       createWebMessage.mockResolvedValue(record);
       telegramDeliver.mockResolvedValue({ delivered: true, messageId: 555 });
       webDeliver.mockResolvedValue({ delivered: true });
+    });
+
+    it('should carry the record of the answered message to both channels', async () => {
+      // Сообщение посетителя в личке: в теме у него номер 150, в личке — 777
+      const answered = {
+        ...record,
+        id: 'map-9',
+        dmMessageId: 777,
+        topicMessageId: 150,
+      } as MessageMap;
+      mockCtx.message = { ...mockCtx.message, reply_to_message: { message_id: 150 } };
+      const repository = await import('../../../db/repositories/message.repository.js');
+      (repository.messageRepository.findByTopicMessageId as Mock).mockResolvedValue(answered);
+      // Личка отправила ответ — сервис дописал её номер в запись истории и передал её виджету
+      const recordWithDm = { ...record, dmMessageId: 555 } as MessageMap;
+      (repository.messageRepository.updateDmMessageId as Mock).mockResolvedValue(recordWithDm);
+
+      await supportMessageHandler(mockCtx as unknown as Context);
+
+      const boundReply = { ...neutralReply, replyTo: answered };
+      expect(telegramDeliver).toHaveBeenCalledWith(linkedUser, boundReply, record);
+      expect(webDeliver).toHaveBeenCalledWith(linkedUser, boundReply, recordWithDm);
+      expect(repository.messageRepository.updateDmMessageId).toHaveBeenCalledWith('map-1', 555);
     });
 
     it('should give the reply to the widget and tell the operator when the DM is blocked', async () => {

@@ -20,6 +20,9 @@ export const webVisitor: VisitorChannel = {
       from: 'support',
       channel: record.channel === 'WEB' ? 'web' : 'telegram',
       timestamp: record.createdAt.toISOString(),
+      // Запись сообщения, на которое сотрудник ответил; её же виджет называет
+      // в replyTo, когда посетитель отвечает сотруднику
+      ...(reply.replyTo && { replyTo: reply.replyTo.id }),
       ...(media.imageUrl && { imageUrl: media.imageUrl }),
       ...(media.voiceUrl && { voiceUrl: media.voiceUrl }),
       ...(media.fileUrl && { fileUrl: media.fileUrl }),

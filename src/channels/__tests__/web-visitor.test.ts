@@ -149,6 +149,36 @@ describe('web-visitor', () => {
       expect(sendToUser).not.toHaveBeenCalled();
     });
 
+    it('should name the answered message in the event sent to the widget', async () => {
+      const reply: SupportReply = { text: 'Здравствуйте', replyTo: buildRecord({ id: 'msg-9' }) };
+
+      const result = await webVisitor.deliverReply(VISITOR, reply, buildRecord({}));
+
+      expect(result).toEqual({ delivered: true });
+      expect(sendToUser).toHaveBeenCalledWith('user-1', 'message', {
+        id: 'msg-1',
+        text: 'Здравствуйте',
+        from: 'support',
+        channel: 'telegram',
+        timestamp: '2026-12-10T08:30:00.000Z',
+        replyTo: 'msg-9',
+      });
+    });
+
+    it('should name the answered message even when it came from the widget', async () => {
+      // Сообщение из виджета в личке не показывалось — номера в личке у записи нет
+      const answered = buildRecord({ id: 'msg-9', channel: 'WEB' });
+      const reply: SupportReply = { text: 'Здравствуйте', replyTo: answered };
+
+      await webVisitor.deliverReply(VISITOR, reply, buildRecord({}));
+
+      expect(sendToUser).toHaveBeenCalledWith(
+        'user-1',
+        'message',
+        expect.objectContaining({ replyTo: 'msg-9' })
+      );
+    });
+
     it('should not fail when the visitor is offline', async () => {
       sendToUser.mockReturnValue(false);
 

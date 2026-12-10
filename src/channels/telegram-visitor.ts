@@ -1,5 +1,5 @@
 import { GrammyError, InlineKeyboard } from 'grammy';
-import type { Message } from 'grammy/types';
+import type { Message, ReplyParameters } from 'grammy/types';
 import { bot } from '../bot/bot.js';
 import { formatMessage, messages } from '../config/messages.js';
 import { settings } from '../config/settings.js';
@@ -22,6 +22,8 @@ type TelegramDelivery = { delivered: false } | { delivered: true; messageId: num
 interface DmSendOptions {
   caption?: string;
   reply_markup?: InlineKeyboard;
+  /** Ответ на сообщение посетителя в его личке */
+  reply_parameters?: ReplyParameters;
 }
 
 type MediaSender = (chatId: number, fileId: string, options: DmSendOptions) => Promise<Message>;
@@ -37,8 +39,8 @@ interface Attachment {
 const CAPTIONED_MEDIA_TYPES: MediaType[] = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO', 'ANIMATION'];
 
 /**
- * Как отправить в личку файл каждого вида вложения. Голосовое, кружок и стикер
- * уходят без подписи и без кнопки, поэтому опции им не нужны.
+ * Как отправить в личку файл каждого вида вложения. Подпись и кнопку получают
+ * не все, а ответом на сообщение посетителя может быть любое.
  */
 const MEDIA_SENDERS: Record<MediaType, MediaSender> = {
   IMAGE: (chatId, fileId, options) => bot.api.sendPhoto(chatId, fileId, options),
@@ -46,9 +48,9 @@ const MEDIA_SENDERS: Record<MediaType, MediaSender> = {
   DOCUMENT: (chatId, fileId, options) => bot.api.sendDocument(chatId, fileId, options),
   AUDIO: (chatId, fileId, options) => bot.api.sendAudio(chatId, fileId, options),
   ANIMATION: (chatId, fileId, options) => bot.api.sendAnimation(chatId, fileId, options),
-  VOICE: (chatId, fileId) => bot.api.sendVoice(chatId, fileId),
-  VIDEO_NOTE: (chatId, fileId) => bot.api.sendVideoNote(chatId, fileId),
-  STICKER: (chatId, fileId) => bot.api.sendSticker(chatId, fileId),
+  VOICE: (chatId, fileId, options) => bot.api.sendVoice(chatId, fileId, options),
+  VIDEO_NOTE: (chatId, fileId, options) => bot.api.sendVideoNote(chatId, fileId, options),
+  STICKER: (chatId, fileId, options) => bot.api.sendSticker(chatId, fileId, options),
 };
 
 /** Читает файл вложения одного вида из сообщения темы */
@@ -83,16 +85,56 @@ function dmChatId(visitor: TelegramVisitor): number {
   return Number(visitor.tgUserId);
 }
 
-function sendTextToDm(chatId: number, text: string, userId: string): Promise<Message> {
-  return bot.api.sendMessage(chatId, text, { reply_markup: buildResolveKeyboard(userId) });
-}
-
-function buildDmOptions(mediaType: MediaType, caption: string, userId: string): DmSendOptions {
-  if (!CAPTIONED_MEDIA_TYPES.includes(mediaType)) {
-    return {};
+/**
+ * Привязка ответа к сообщению посетителя: номер в личке берётся из записи, на которую
+ * сотрудник ответил. Нет записи или в ней нет номера в личке (сообщение пришло из виджета) —
+ * привязки нет, ответ уйдёт обычным сообщением.
+ *
+ * Параметр allow_sending_without_reply велит Telegram отправить ответ и без привязки,
+ * если посетитель удалил своё сообщение: без него Telegram отказал бы с
+ * «message to be replied not found».
+ */
+function replyParameters(reply: SupportReply): ReplyParameters | undefined {
+  const dmMessageId = reply.replyTo?.dmMessageId;
+  if (dmMessageId === null || dmMessageId === undefined) {
+    return undefined;
   }
 
-  const options: DmSendOptions = { reply_markup: buildResolveKeyboard(userId) };
+  return { message_id: dmMessageId, allow_sending_without_reply: true };
+}
+
+/** Те же опции с ответом на сообщение посетителя, если он есть */
+function withReplyTo(options: DmSendOptions, replyTo: ReplyParameters | undefined): DmSendOptions {
+  return replyTo ? { ...options, reply_parameters: replyTo } : options;
+}
+
+function sendTextToDm(
+  chatId: number,
+  text: string,
+  userId: string,
+  replyTo: ReplyParameters | undefined
+): Promise<Message> {
+  return bot.api.sendMessage(
+    chatId,
+    text,
+    withReplyTo({ reply_markup: buildResolveKeyboard(userId) }, replyTo)
+  );
+}
+
+function buildDmOptions(
+  mediaType: MediaType,
+  caption: string,
+  userId: string,
+  replyTo: ReplyParameters | undefined
+): DmSendOptions {
+  if (!CAPTIONED_MEDIA_TYPES.includes(mediaType)) {
+    return withReplyTo({}, replyTo);
+  }
+
+  const options: DmSendOptions = withReplyTo(
+    { reply_markup: buildResolveKeyboard(userId) },
+    replyTo
+  );
   if (caption) {
     options.caption = caption;
   }
@@ -100,11 +142,16 @@ function buildDmOptions(mediaType: MediaType, caption: string, userId: string): 
   return options;
 }
 
-function sendAttachment(chatId: number, attachment: Attachment, userId: string): Promise<Message> {
+function sendAttachment(
+  chatId: number,
+  attachment: Attachment,
+  userId: string,
+  replyTo: ReplyParameters | undefined
+): Promise<Message> {
   return MEDIA_SENDERS[attachment.mediaType](
     chatId,
     attachment.fileId,
-    buildDmOptions(attachment.mediaType, attachment.caption, userId)
+    buildDmOptions(attachment.mediaType, attachment.caption, userId, replyTo)
   );
 }
 
@@ -126,23 +173,34 @@ function readAttachment(message: Message): Attachment | null {
 async function sendTopicMessage(
   chatId: number,
   message: Message,
-  userId: string
+  userId: string,
+  replyTo: ReplyParameters | undefined
 ): Promise<Message | null> {
   if (message.text) {
-    return sendTextToDm(chatId, message.text, userId);
+    return sendTextToDm(chatId, message.text, userId, replyTo);
   }
 
   const attachment = readAttachment(message);
   if (attachment) {
-    return sendAttachment(chatId, attachment, userId);
+    return sendAttachment(chatId, attachment, userId, replyTo);
   }
 
   if (message.contact) {
-    return bot.api.sendContact(chatId, message.contact.phone_number, message.contact.first_name);
+    return bot.api.sendContact(
+      chatId,
+      message.contact.phone_number,
+      message.contact.first_name,
+      withReplyTo({}, replyTo)
+    );
   }
 
   if (message.location) {
-    return bot.api.sendLocation(chatId, message.location.latitude, message.location.longitude);
+    return bot.api.sendLocation(
+      chatId,
+      message.location.latitude,
+      message.location.longitude,
+      withReplyTo({}, replyTo)
+    );
   }
 
   return null;
@@ -152,13 +210,15 @@ async function sendTopicMessage(
 async function sendReplyContent(
   chatId: number,
   reply: SupportReply,
-  userId: string
+  userId: string,
+  replyTo: ReplyParameters | undefined
 ): Promise<Message | null> {
   if (reply.mediaFileId && reply.mediaType) {
     return sendAttachment(
       chatId,
       { mediaType: reply.mediaType, fileId: reply.mediaFileId, caption: reply.text },
-      userId
+      userId,
+      replyTo
     );
   }
 
@@ -170,14 +230,15 @@ async function sendReplyContent(
   }
 
   if (reply.text) {
-    return sendTextToDm(chatId, reply.text, userId);
+    return sendTextToDm(chatId, reply.text, userId, replyTo);
   }
 
   return null;
 }
 
 /**
- * Доставить ответ сотрудника в личку и вернуть итог. Запись истории личке не нужна:
+ * Доставить ответ сотрудника в личку и вернуть итог. Ответ на конкретное сообщение
+ * посетителя приходит в личку ответом на то же сообщение. Запись истории личке не нужна:
  * номер отправленного сообщения уходит ядру (services/reply.service.ts), оно дописывает его.
  */
 export async function deliverTelegramReply(
@@ -186,10 +247,11 @@ export async function deliverTelegramReply(
 ): Promise<TelegramDelivery> {
   const chatId = dmChatId(visitor);
   const userId = visitor.id;
+  const replyTo = replyParameters(reply);
 
   const sent = reply.topicMessage
-    ? await sendTopicMessage(chatId, reply.topicMessage, userId)
-    : await sendReplyContent(chatId, reply, userId);
+    ? await sendTopicMessage(chatId, reply.topicMessage, userId, replyTo)
+    : await sendReplyContent(chatId, reply, userId, replyTo);
 
   if (!sent) {
     logger.warn(
