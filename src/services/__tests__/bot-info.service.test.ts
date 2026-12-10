@@ -99,6 +99,29 @@ describe('bot-info.service', () => {
       expect(result.avatarUrl).toBe('/api/chat/bot-avatar');
     });
 
+    it('should lead the avatar of project B to the bot of project B by its key', async () => {
+      const keyB = 'pk_' + 'b'.repeat(32);
+      bot.api.getMe.mockResolvedValue(mockBotUser);
+
+      const result = await getBotInfo(3, keyB);
+
+      expect(result.avatarUrl).toBe(`/api/chat/bot-avatar?key=${keyB}`);
+      expect(getProjectBot).toHaveBeenCalledWith(3);
+    });
+
+    it('should give the key in the avatar URL from the cache and in the fallback', async () => {
+      const keyB = 'pk_' + 'b'.repeat(32);
+      bot.api.getMe.mockResolvedValue(mockBotUser);
+      await getBotInfo(3);
+
+      const cached = await getBotInfo(3, keyB);
+      getProjectBot.mockReturnValue(null);
+      const fallback = await getBotInfo(4, keyB);
+
+      expect(cached.avatarUrl).toBe(`/api/chat/bot-avatar?key=${keyB}`);
+      expect(fallback.avatarUrl).toBe(`/api/chat/bot-avatar?key=${keyB}`);
+    });
+
     it('should return cached info on second call', async () => {
       bot.api.getMe.mockResolvedValue(mockBotUser);
 

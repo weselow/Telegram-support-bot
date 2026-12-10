@@ -1,13 +1,14 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { randomBytes } from 'crypto';
 import { getRedisClient } from '../../config/redis-client.js';
-import { env } from '../../config/env.js';
 import { logger } from '../../utils/logger.js';
 import { botFilterHook } from '../middleware/bot-filter.js';
 import { getLocationByIp, type DaDataLocation } from '../../services/geoip.service.js';
 import { checkIpRateLimit } from '../../services/rate-limit.service.js';
 import { resolveClickedPageUrl } from '../utils/page-url.js';
-import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
+import { captureError } from '../../config/sentry.js';
+import { getProjectBot } from '../../bot/bot-registry.js';
+import { resolveWidgetProject, type WidgetProject } from '../utils/widget-project.js';
 
 const REDIRECT_PREFIX = 'redirect:';
 const REDIRECT_TTL = 60 * 60; // 1 hour in seconds
@@ -20,8 +21,9 @@ const SHORT_ID_LENGTH = 8;
  * cuts the Referer down to the bare domain when the link leads to another site
  * — and then the ticket card names the site instead of the page. Old embed code
  * without the parameter keeps working: the Referer is still the fallback.
+ * key — public key of the project; without it the link leads to project 1.
  */
-type AskSupportRequest = FastifyRequest<{ Querystring: { pageUrl?: string } }>;
+type AskSupportRequest = FastifyRequest<{ Querystring: { pageUrl?: string; key?: string } }>;
 
 export interface RedirectData {
   /** Проект сайта, откуда пришёл посетитель; нет — ссылка создана до 9u9.5.3.3 */
@@ -31,6 +33,34 @@ export interface RedirectData {
   city: string | null;
   geoipResponse: DaDataLocation | null;
   createdAt: string;
+}
+
+function sendError(reply: FastifyReply, status: number, code: string, message: string) {
+  return reply.status(status).send({ success: false, error: { code, message } });
+}
+
+/** Проект ссылки по ключу; null — отказ уже отправлен (404 или 500) */
+async function projectOfLink(
+  request: AskSupportRequest,
+  reply: FastifyReply
+): Promise<WidgetProject | null> {
+  try {
+    const project = await resolveWidgetProject(request);
+    if (!project) {
+      await sendError(reply, 404, 'WIDGET_KEY_UNKNOWN', 'Unknown widget key');
+    }
+    return project;
+  } catch (error) {
+    logger.error({ error }, 'Failed to resolve project of support link');
+    captureError(error, { action: 'resolveWidgetProject' });
+    await sendError(reply, 500, 'INTERNAL_ERROR', 'Failed to resolve project');
+    return null;
+  }
+}
+
+/** Username бота проекта из реестра; null — бот проекта не запущен */
+function botUsernameOf(projectId: number): string | null {
+  return getProjectBot(projectId)?.botInfo.username ?? null;
 }
 
 function generateShortId(): string {
@@ -53,6 +83,17 @@ export function askSupportRoute(fastify: FastifyInstance): void {
       });
     }
 
+    const project = await projectOfLink(request, reply);
+    if (!project) {
+      return reply;
+    }
+
+    const botUsername = botUsernameOf(project.id);
+    if (!botUsername) {
+      logger.warn({ projectId: project.id }, 'Project bot is not running, support link refused');
+      return sendError(reply, 503, 'BOT_UNAVAILABLE', 'Telegram is temporarily unavailable');
+    }
+
     const referer = (request.headers.referer ?? request.headers.referrer) as string | undefined;
     const sourceUrl = resolveClickedPageUrl(request.query.pageUrl, referer) ?? null;
 
@@ -62,8 +103,7 @@ export function askSupportRoute(fastify: FastifyInstance): void {
     // Generate short ID and save redirect data
     const shortId = generateShortId();
     const redirectData: RedirectData = {
-      // Проект сайта маршрут пока не знает — проект по умолчанию (до 9u9.5.5)
-      projectId: DEFAULT_PROJECT_ID,
+      projectId: project.id,
       ip,
       sourceUrl,
       city: geoResult.city,
@@ -76,14 +116,14 @@ export function askSupportRoute(fastify: FastifyInstance): void {
 
     try {
       await redis.setex(cacheKey, REDIRECT_TTL, JSON.stringify(redirectData));
-      logger.info({ shortId, ip, referer, sourceUrl }, 'Created redirect entry');
+      logger.info({ shortId, projectId: project.id, ip, referer, sourceUrl }, 'Created redirect entry');
     } catch (error) {
       logger.error({ error, shortId }, 'Failed to save redirect data');
       // Continue anyway - bot will work without extra data
     }
 
     // Redirect to Telegram deep link
-    const telegramUrl = `https://t.me/${env.BOT_USERNAME}?start=${shortId}`;
+    const telegramUrl = `https://t.me/${botUsername}?start=${shortId}`;
     return reply.redirect(telegramUrl);
   });
 }

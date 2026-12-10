@@ -1,8 +1,8 @@
-import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { captureMessage, type SeverityLevel } from '../../config/sentry.js';
 import { logger } from '../../utils/logger.js';
-import { isOriginAllowedByConfig } from '../../utils/cors.js';
 import { checkKeyRateLimit } from '../../services/rate-limit.service.js';
+import { openWidgetRequest } from '../utils/widget-project.js';
 
 interface WidgetErrorContext {
   sessionId?: string;
@@ -32,28 +32,7 @@ const MAX_USER_AGENT_LENGTH = 500;
 const RATE_LIMIT_MAX_REQUESTS = 20;
 const RATE_LIMIT_WINDOW_SECONDS = 60;
 
-function setCorsHeaders(request: FastifyRequest, reply: FastifyReply): boolean {
-  const origin = request.headers.origin;
-
-  if (!isOriginAllowedByConfig(origin)) {
-    return false;
-  }
-
-  reply.header('Access-Control-Allow-Origin', origin);
-  reply.header('Access-Control-Allow-Credentials', 'true');
-  reply.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  reply.header('Access-Control-Allow-Headers', 'Content-Type');
-  reply.header('Access-Control-Max-Age', '86400');
-
-  return true;
-}
-
-function sendCorsError(reply: FastifyReply) {
-  return reply.status(403).send({
-    success: false,
-    error: { code: 'CORS_ERROR', message: 'Origin not allowed' },
-  });
-}
+const CORS_METHODS = 'POST, OPTIONS';
 
 function validateErrorBody(error: unknown): error is WidgetErrorBody {
   if (typeof error !== 'object' || error === null) return false;
@@ -77,11 +56,12 @@ function sanitizeMessage(msg: string): string {
   return msg.replace(/[\u0000-\u001F\u007F]/g, ' ').slice(0, MAX_MESSAGE_LENGTH);
 }
 
-function processError(error: WidgetErrorBody): void {
+function processError(error: WidgetErrorBody, projectId: number): void {
   const level: SeverityLevel = error.level === 'warn' ? 'warning' : 'error';
   const message = sanitizeMessage(error.message);
 
   const context: Record<string, unknown> = {
+    projectId,
     userAgent: error.context.userAgent,
     pageUrl: error.context.url,
     clientTimestamp: error.context.timestamp,
@@ -109,16 +89,17 @@ function processError(error: WidgetErrorBody): void {
 export function widgetErrorsRoutes(fastify: FastifyInstance): void {
   // CORS preflight handler
   fastify.options('/api/widget/errors', async (request, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    if (!(await openWidgetRequest(request, reply, CORS_METHODS))) {
+      return reply;
     }
     return reply.status(204).send();
   });
 
   // POST /api/widget/errors - Receive widget errors (batched)
   fastify.post('/api/widget/errors', async (request: FastifyRequest<{ Body: WidgetErrorBatchBody }>, reply) => {
-    if (!setCorsHeaders(request, reply)) {
-      return sendCorsError(reply);
+    const project = await openWidgetRequest(request, reply, CORS_METHODS);
+    if (!project) {
+      return reply;
     }
 
     // Rate limiting by origin
@@ -154,7 +135,7 @@ export function widgetErrorsRoutes(fastify: FastifyInstance): void {
     let processed = 0;
     for (const error of toProcess) {
       if (validateErrorBody(error)) {
-        processError(error);
+        processError(error, project.id);
         processed++;
       }
     }

@@ -8,15 +8,13 @@ vi.mock('../../config/env.js', () => ({
   },
 }));
 
-vi.mock('../../utils/logger.js', () => ({
-  logger: {
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-  },
-}));
-
-import { getBaseDomain, isOriginAllowed, getConfiguredBaseDomain, isOriginAllowedByConfig } from '../cors.js';
+import {
+  getBaseDomain,
+  isOriginAllowed,
+  getConfiguredBaseDomain,
+  isOriginAllowedForProject,
+  isOriginCheckEnabled,
+} from '../cors.js';
 
 describe('cors', () => {
   describe('getBaseDomain', () => {
@@ -132,20 +130,57 @@ describe('cors', () => {
     });
   });
 
-  describe('isOriginAllowedByConfig', () => {
-    it('should allow valid origins based on SUPPORT_DOMAIN', () => {
-      expect(isOriginAllowedByConfig('https://clientsite.test')).toBe(true);
-      expect(isOriginAllowedByConfig('https://www.clientsite.test')).toBe(true);
-      expect(isOriginAllowedByConfig('https://chat.clientsite.test')).toBe(true);
+  describe('isOriginAllowedForProject', () => {
+    const CLOSED = { allowAnyOrigin: false, domains: [] };
+    const SHOP = { allowAnyOrigin: false, domains: ['shop.test', 'xn----1-eddldb4czbcgk3p.xn--p1ai'] };
+    const OPEN = { allowAnyOrigin: true, domains: [] };
+
+    it('should allow a domain of the project and its subdomains', () => {
+      expect(isOriginAllowedForProject('https://shop.test', SHOP)).toBe(true);
+      expect(isOriginAllowedForProject('https://www.shop.test', SHOP)).toBe(true);
+      expect(isOriginAllowedForProject('https://xn----1-eddldb4czbcgk3p.xn--p1ai', SHOP)).toBe(true);
     });
 
-    it('should reject invalid origins', () => {
-      expect(isOriginAllowedByConfig('https://evil.com')).toBe(false);
-      expect(isOriginAllowedByConfig(undefined)).toBe(false);
+    it('should not allow the parent domain or a look-alike of a project domain', () => {
+      const sub = { allowAnyOrigin: false, domains: ['shop.example.com'] };
+
+      expect(isOriginAllowedForProject('https://example.com', sub)).toBe(false);
+      expect(isOriginAllowedForProject('https://evilshop.test', SHOP)).toBe(false);
+    });
+
+    it('should reject a domain of another project', () => {
+      expect(isOriginAllowedForProject('https://other.test', SHOP)).toBe(false);
+    });
+
+    it('should allow the service domain for any project, even without domains', () => {
+      expect(isOriginAllowedForProject('https://clientsite.test', CLOSED)).toBe(true);
+      expect(isOriginAllowedForProject('https://admin.clientsite.test', SHOP)).toBe(true);
+    });
+
+    it('should reject a request without an origin', () => {
+      expect(isOriginAllowedForProject(undefined, SHOP)).toBe(false);
+      expect(isOriginAllowedForProject(undefined, OPEN)).toBe(false);
+    });
+
+    it('should allow any http(s) site when the project allows any origin', () => {
+      expect(isOriginAllowedForProject('https://anything.example', OPEN)).toBe(true);
+      expect(isOriginAllowedForProject('http://192.168.1.10:8080', OPEN)).toBe(true);
+    });
+
+    it('should reject origins that are not web sites even when any origin is allowed', () => {
+      expect(isOriginAllowedForProject('file://', OPEN)).toBe(false);
+      expect(isOriginAllowedForProject('chrome-extension://abcdef', OPEN)).toBe(false);
+      expect(isOriginAllowedForProject('null', OPEN)).toBe(false);
     });
   });
 
-  describe('isOriginAllowedByConfig without SUPPORT_DOMAIN', () => {
+  describe('isOriginCheckEnabled', () => {
+    it('should be on whenever SUPPORT_DOMAIN is set', () => {
+      expect(isOriginCheckEnabled({ allowAnyOrigin: false, domains: [] })).toBe(true);
+    });
+  });
+
+  describe('without SUPPORT_DOMAIN', () => {
     beforeEach(() => {
       vi.resetModules();
     });
@@ -154,470 +189,41 @@ describe('cors', () => {
       vi.resetModules();
     });
 
-    it('should reject all origins when SUPPORT_DOMAIN is not set', async () => {
+    async function loadWithoutSupportDomain() {
       vi.doMock('../../config/env.js', () => ({
-        env: {
-          SUPPORT_DOMAIN: undefined,
-          NODE_ENV: 'production',
-        },
-      }));
-
-      const { isOriginAllowedByConfig: isOriginAllowedByConfigNoEnv } = await import('../cors.js');
-      expect(isOriginAllowedByConfigNoEnv('https://clientsite.test')).toBe(false);
-      expect(isOriginAllowedByConfigNoEnv('https://any-domain.com')).toBe(false);
-    });
-  });
-
-  describe('isOriginAllowedByConfig with ALLOWED_ORIGINS', () => {
-    beforeEach(() => {
-      vi.resetModules();
-    });
-
-    afterEach(() => {
-      vi.resetModules();
-    });
-
-    async function loadWith(envOverrides: Record<string, string | undefined>) {
-      vi.doMock('../../config/env.js', () => ({
-        env: { NODE_ENV: 'production', ...envOverrides },
-      }));
-      return import('../cors.js');
-    }
-
-    it('should allow a domain from the list', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.supportapp.test',
-        ALLOWED_ORIGINS: 'clientsite.test,example.com',
-      });
-
-      expect(check('https://clientsite.test')).toBe(true);
-      expect(check('https://example.com')).toBe(true);
-    });
-
-    it('should allow subdomains of a listed domain', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.supportapp.test',
-        ALLOWED_ORIGINS: 'clientsite.test',
-      });
-
-      expect(check('https://www.clientsite.test')).toBe(true);
-      expect(check('https://shop.clientsite.test')).toBe(true);
-    });
-
-    it('should still allow the base domain of SUPPORT_DOMAIN', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.supportapp.test',
-        ALLOWED_ORIGINS: 'clientsite.test',
-      });
-
-      expect(check('https://supportapp.test')).toBe(true);
-      expect(check('https://chat.supportapp.test')).toBe(true);
-    });
-
-    it('should treat a listed subdomain as itself, not as its parent domain', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'shop.clientsite.test',
-      });
-
-      expect(check('https://shop.clientsite.test')).toBe(true);
-      expect(check('https://api.shop.clientsite.test')).toBe(true);
-      expect(check('https://clientsite.test')).toBe(false);
-      expect(check('https://www.clientsite.test')).toBe(false);
-    });
-
-    it('should reject origins outside the list', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.supportapp.test',
-        ALLOWED_ORIGINS: 'clientsite.test',
-      });
-
-      expect(check('https://evil.com')).toBe(false);
-      expect(check('https://notclientsite.test')).toBe(false);
-    });
-
-    it('should tolerate spaces, empty entries and full origins in the list', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: ' clientsite.test , , https://example.com/ ',
-      });
-
-      expect(check('https://clientsite.test')).toBe(true);
-      expect(check('https://example.com')).toBe(true);
-      expect(check('https://evil.com')).toBe(false);
-    });
-
-    it('should work without SUPPORT_DOMAIN when the list is set', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'clientsite.test',
-      });
-
-      expect(check('https://clientsite.test')).toBe(true);
-      expect(check('https://www.clientsite.test')).toBe(true);
-    });
-
-    it('should enable the origin check when only ALLOWED_ORIGINS is set', async () => {
-      const { isOriginCheckEnabled } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'clientsite.test',
-      });
-
-      expect(isOriginCheckEnabled()).toBe(true);
-    });
-
-    it('should enable the origin check when only SUPPORT_DOMAIN is set', async () => {
-      const { isOriginCheckEnabled } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.supportapp.test',
-        ALLOWED_ORIGINS: undefined,
-      });
-
-      expect(isOriginCheckEnabled()).toBe(true);
-    });
-
-    it('should disable the origin check when nothing is configured', async () => {
-      const { isOriginCheckEnabled } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: undefined,
-      });
-
-      expect(isOriginCheckEnabled()).toBe(false);
-    });
-  });
-
-  describe('isOriginAllowedByConfig with a cyrillic domain', () => {
-    beforeEach(() => {
-      vi.resetModules();
-    });
-
-    afterEach(() => {
-      vi.resetModules();
-    });
-
-    // A browser always sends Origin in its ascii form, so both ways of writing
-    // the domain in the settings have to lead to the same result
-    const ASCII_ORIGIN = 'https://xn----1-eddldb4czbcgk3p.xn--p1ai';
-
-    async function loadWith(envOverrides: Record<string, string | undefined>) {
-      vi.doMock('../../config/env.js', () => ({
-        env: { NODE_ENV: 'production', ...envOverrides },
+        env: { SUPPORT_DOMAIN: undefined, NODE_ENV: 'production' },
       }));
       return import('../cors.js');
     }
 
-    it('should allow the ascii origin for an entry written in cyrillic', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'сервер-для-1с.рф',
-      });
+    it('should allow only the project domains', async () => {
+      const cors = await loadWithoutSupportDomain();
+      const project = { allowAnyOrigin: false, domains: ['shop.test'] };
 
-      expect(check(ASCII_ORIGIN)).toBe(true);
-      expect(check(`https://www.xn----1-eddldb4czbcgk3p.xn--p1ai`)).toBe(true);
-      expect(check('https://evil.com')).toBe(false);
+      expect(cors.isOriginAllowedForProject('https://shop.test', project)).toBe(true);
+      expect(cors.isOriginAllowedForProject('https://clientsite.test', project)).toBe(false);
     });
 
-    it('should allow the ascii origin for an entry written in ascii', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'xn----1-eddldb4czbcgk3p.xn--p1ai',
-      });
+    it('should turn the check off only when there is nothing to compare against', async () => {
+      const cors = await loadWithoutSupportDomain();
 
-      expect(check(ASCII_ORIGIN)).toBe(true);
+      expect(cors.isOriginCheckEnabled({ allowAnyOrigin: false, domains: [] })).toBe(false);
+      expect(cors.isOriginCheckEnabled({ allowAnyOrigin: false, domains: ['shop.test'] })).toBe(true);
+      expect(cors.isOriginCheckEnabled({ allowAnyOrigin: true, domains: [] })).toBe(true);
     });
 
-    it('should accept a full origin written in cyrillic', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: ' https://сервер-для-1с.рф/ ',
-      });
-
-      expect(check(ASCII_ORIGIN)).toBe(true);
-    });
-
-    it('should allow a cyrillic SUPPORT_DOMAIN', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: 'чат.сервер-для-1с.рф',
-        ALLOWED_ORIGINS: undefined,
-      });
-
-      expect(check(ASCII_ORIGIN)).toBe(true);
-    });
-
-    it('should ignore letter case in entries', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'ClientSite.TEST',
-      });
-
-      expect(check('https://clientsite.test')).toBe(true);
-    });
-
-    it('should keep an entry that is not a domain at all', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'localhost:3000,192.168.1.10',
-      });
-
-      expect(check('http://192.168.1.10')).toBe(true);
-      expect(check('https://evil.com')).toBe(false);
-    });
-  });
-
-  describe('isOriginAllowedByConfig with ALLOWED_ORIGINS set to *', () => {
-    beforeEach(() => {
-      vi.resetModules();
-    });
-
-    afterEach(() => {
-      vi.resetModules();
-    });
-
-    async function loadWith(envOverrides: Record<string, string | undefined>) {
+    it('should allow a cyrillic SUPPORT_DOMAIN by its ascii origin', async () => {
       vi.doMock('../../config/env.js', () => ({
-        env: { NODE_ENV: 'production', ...envOverrides },
+        env: { SUPPORT_DOMAIN: 'чат.сервер-для-1с.рф', NODE_ENV: 'production' },
       }));
-      return import('../cors.js');
-    }
+      const cors = await import('../cors.js');
 
-    it('should allow any site', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: '*',
-      });
-
-      expect(check('https://any-site.com')).toBe(true);
-      expect(check('https://shop.another-site.org')).toBe(true);
-      expect(check('http://xn----1-eddldb4czbcgk3p.xn--p1ai')).toBe(true);
-    });
-
-    it('should allow any site next to listed domains', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.clientsite.test',
-        ALLOWED_ORIGINS: 'clientsite.test, * ',
-      });
-
-      expect(check('https://any-site.com')).toBe(true);
-      expect(check('https://clientsite.test')).toBe(true);
-    });
-
-    it('should still reject a request without an Origin header', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: '*',
-      });
-
-      expect(check(undefined)).toBe(false);
-      expect(check('')).toBe(false);
-    });
-
-    it('should reject an origin that is not an http address', async () => {
-      const { isOriginAllowedByConfig: check } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: '*',
-      });
-
-      expect(check('not-a-url')).toBe(false);
-      expect(check('file:///home/user/page.html')).toBe(false);
-      expect(check('chrome-extension://abcdefghijklmnop')).toBe(false);
-    });
-
-    it('should keep the origin check enabled so websockets require an origin', async () => {
-      const { isOriginCheckEnabled } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: '*',
-      });
-
-      expect(isOriginCheckEnabled()).toBe(true);
-    });
-
-    it('should not treat * as a domain of its own', async () => {
-      const { getAllowedDomains } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: '*,clientsite.test',
-      });
-
-      expect(getAllowedDomains()).toEqual(['clientsite.test']);
-    });
-  });
-
-  describe('warnAboutOriginConfig', () => {
-    beforeEach(() => {
-      vi.clearAllMocks();
-      vi.resetModules();
-    });
-
-    afterEach(() => {
-      vi.resetModules();
-    });
-
-    async function loadWith(envOverrides: Record<string, string | undefined>) {
-      vi.doMock('../../config/env.js', () => ({
-        env: { NODE_ENV: 'production', ...envOverrides },
-      }));
-      const { warnAboutOriginConfig } = await import('../cors.js');
-      const { logger } = await import('../../utils/logger.js');
-      return { warnAboutOriginConfig, logger };
-    }
-
-    it('should warn when an entry repeats the base domain of SUPPORT_DOMAIN', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.clientsite.test',
-        ALLOWED_ORIGINS: 'clientsite.test',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).toHaveBeenCalledTimes(1);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          entry: 'clientsite.test',
-          supportDomain: 'chat.clientsite.test',
-          supportBaseDomain: 'clientsite.test',
-          hint: expect.stringContaining('SUPPORT_DOMAIN'),
-        }),
-        'ALLOWED_ORIGINS entry repeats the base domain of SUPPORT_DOMAIN',
-      );
-    });
-
-    it('should warn when a listed subdomain does not cover its parent domain', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'shop.clientsite.test',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).toHaveBeenCalledTimes(1);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          entry: 'shop.clientsite.test',
-          parentDomain: 'clientsite.test',
-          hint: expect.stringContaining('ALLOWED_ORIGINS'),
-        }),
-        'ALLOWED_ORIGINS entry does not allow its parent domain',
-      );
-    });
-
-    it('should not warn when the parent domain is listed as well', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'shop.clientsite.test,clientsite.test',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).not.toHaveBeenCalled();
-    });
-
-    it('should not warn when the parent domain is covered by SUPPORT_DOMAIN', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.clientsite.test',
-        ALLOWED_ORIGINS: 'shop.eu.clientsite.test',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).not.toHaveBeenCalled();
-    });
-
-    it('should not warn about plain second-level domains', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'clientsite.test,example.com',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).not.toHaveBeenCalled();
-    });
-
-    it('should not warn about a cyrillic second-level domain', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'сервер-для-1с.рф',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).not.toHaveBeenCalled();
-    });
-
-    it('should not warn when ALLOWED_ORIGINS is not set', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.clientsite.test',
-        ALLOWED_ORIGINS: undefined,
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).not.toHaveBeenCalled();
-    });
-
-    it('should not warn about localhost or an IP address', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: 'localhost:3000,192.168.1.10',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).not.toHaveBeenCalled();
-    });
-
-    it('should skip empty entries and normalize full origins before checking', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: undefined,
-        ALLOWED_ORIGINS: ' , https://shop.clientsite.test/ ',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).toHaveBeenCalledTimes(1);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ entry: 'shop.clientsite.test' }),
-        'ALLOWED_ORIGINS entry does not allow its parent domain',
-      );
-    });
-
-    it('should warn once per problematic entry', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.clientsite.test',
-        ALLOWED_ORIGINS: 'clientsite.test,shop.example.com',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).toHaveBeenCalledTimes(2);
-    });
-
-    it('should warn that the widget accepts requests from any site', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.clientsite.test',
-        ALLOWED_ORIGINS: '*',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).toHaveBeenCalledTimes(1);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ hint: expect.stringContaining('ALLOWED_ORIGINS') }),
-        'ALLOWED_ORIGINS contains *: requests are accepted from any site',
-      );
-    });
-
-    it('should not warn about domains listed next to *', async () => {
-      const { warnAboutOriginConfig, logger } = await loadWith({
-        SUPPORT_DOMAIN: 'chat.clientsite.test',
-        ALLOWED_ORIGINS: '*,clientsite.test,shop.example.com',
-      });
-
-      warnAboutOriginConfig();
-
-      expect(logger.warn).toHaveBeenCalledTimes(1);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.anything(),
-        'ALLOWED_ORIGINS contains *: requests are accepted from any site',
-      );
+      expect(
+        cors.isOriginAllowedForProject('https://xn----1-eddldb4czbcgk3p.xn--p1ai', {
+          allowAnyOrigin: false,
+          domains: [],
+        })
+      ).toBe(true);
     });
   });
 });

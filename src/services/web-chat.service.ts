@@ -9,10 +9,10 @@ import { sendToUser } from '../http/ws/connection-manager.js';
 import { messages } from '../config/messages.js';
 import { getProjectBot, getSupportDesk } from '../bot/bot-registry.js';
 import type { SupportDesk } from './support-desk.js';
-import { DEFAULT_PROJECT_ID } from '../constants/project.js';
 import { logger } from '../utils/logger.js';
 import { buildMediaUrls } from '../utils/media.js';
 import type { FileCategory } from '../utils/file-validation.js';
+import { PROJECT_BOT_NOT_RUNNING, SESSION_OF_OTHER_PROJECT } from '../constants/errors.js';
 
 export interface InitSessionResult {
   sessionId: string;
@@ -238,28 +238,40 @@ function shouldUpdateSourceUrl(user: User, sourceUrl: string | undefined): sourc
   return !!sourceUrl && user.topicId === null && user.sourceUrl !== sourceUrl;
 }
 
+/** Откуда пришёл посетитель виджета: страница, город и адрес IP */
+export interface InitSessionSource {
+  url?: string | undefined;
+  city?: string | undefined;
+  ip?: string | undefined;
+}
+
 /**
- * Initialize or resume a web chat session
+ * Initialize or resume a web chat session in the project of the widget key.
+ * A session of another project is not resumed and not replaced: the session of
+ * one site cannot be continued with the key of another.
  */
 export async function initSession(
   sessionId: string,
-  sourceUrl?: string,
-  sourceCity?: string,
-  sourceIp?: string
+  projectId: number,
+  source: InitSessionSource = {}
 ): Promise<InitSessionResult> {
+  const { url: sourceUrl, city: sourceCity, ip: sourceIp } = source;
   let user = await userRepository.findByWebSessionId(sessionId);
   const isNewSession = user === null;
 
+  if (user && user.projectId !== projectId) {
+    throw new Error(SESSION_OF_OTHER_PROJECT);
+  }
+
   if (!user) {
     user = await userRepository.createWebUser({
-      // до 9u9.5.5: проект виджета пока не известен, посетитель — в проекте №1
-      projectId: DEFAULT_PROJECT_ID,
+      projectId,
       webSessionId: sessionId,
       sourceUrl,
       sourceCity,
       sourceIp,
     });
-    logger.info({ userId: user.id, sessionId }, 'Created new web chat user');
+    logger.info({ userId: user.id, sessionId, projectId }, 'Created new web chat user');
   } else if (shouldUpdateSourceUrl(user, sourceUrl)) {
     // The session is created on the first page load, the ticket card only on the
     // first message. Until the topic exists the card should show the page the
@@ -369,7 +381,7 @@ export async function linkTelegram(sessionId: string): Promise<LinkTelegramResul
       { projectId: user.projectId, userId: user.id },
       'Project bot is not running, Telegram link not created'
     );
-    throw new Error('Project bot is not running');
+    throw new Error(PROJECT_BOT_NOT_RUNNING);
   }
 
   const linkToken = await webLinkTokenRepository.create(user.id);

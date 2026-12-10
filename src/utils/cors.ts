@@ -1,32 +1,20 @@
 /**
  * CORS utilities for origin validation
  *
- * Extracts base domain from SUPPORT_DOMAIN and validates origins
- * against the base domain and its subdomains.
+ * A widget request is accepted from the sites of its project (project_domains,
+ * or any site when the project allows it) and from the service itself:
+ * the base domain of SUPPORT_DOMAIN and its subdomains, for every project.
  */
 
 import { env } from '../config/env.js';
-import { normalizeDomain, toAsciiHost } from './domain.js';
-import { logger } from './logger.js';
+import { toAsciiHost } from './domain.js';
 
-/** Entries like 192.168.1.10 have no parent domain to talk about */
-const IPV4_PATTERN = /^\d{1,3}(\.\d{1,3}){3}$/;
-
-/**
- * ALLOWED_ORIGINS entry that turns the domain check off: the widget is then
- * accepted on any site. Kept as a setting rather than removed from the code,
- * so the door is opened and closed without a new release.
- */
-const ALLOW_ANY_ORIGIN = '*';
-
-/** ALLOWED_ORIGINS as written: a comma separated list, entries not trimmed yet */
-function getOriginEntries(): string[] {
-  return env.ALLOWED_ORIGINS?.split(',') ?? [];
-}
-
-/** Whether ALLOWED_ORIGINS opens the widget to every site */
-export function isAnyOriginAllowed(): boolean {
-  return getOriginEntries().some((entry) => entry.trim() === ALLOW_ANY_ORIGIN);
+/** What the origin check needs to know about a project */
+export interface ProjectOriginPolicy {
+  /** Accept the widget on any site — the domain check is off */
+  allowAnyOrigin: boolean;
+  /** Domains of the project as stored: lower case, punycode */
+  domains: readonly string[];
 }
 
 /**
@@ -36,7 +24,7 @@ export function isAnyOriginAllowed(): boolean {
  * it is echoed back in Access-Control-Allow-Origin, and addresses like
  * file:// or chrome-extension:// are not sites the widget is embedded on.
  */
-function isHttpOrigin(origin: string | undefined): boolean {
+export function isHttpOrigin(origin: string | undefined): boolean {
   if (!origin) {
     return false;
   }
@@ -123,145 +111,41 @@ export function getConfiguredBaseDomain(): string {
 }
 
 /**
- * All domains the widget may be embedded on:
- * base domain of SUPPORT_DOMAIN plus everything listed in ALLOWED_ORIGINS
- *
- * The two settings deliberately differ. SUPPORT_DOMAIN is reduced to its base
- * domain, so chat.clientsite.test also allows clientsite.test and its other subdomains.
- * ALLOWED_ORIGINS entries are taken as written: an entry allows itself and its
- * own subdomains, never its parent domain. So 'shop.clientsite.test' allows
- * shop.clientsite.test and api.shop.clientsite.test, but not clientsite.test — list the
- * parent domain explicitly if that is what you want.
- *
- * The * entry is not a domain and is left out of the list: it is handled in
- * isOriginAllowedByConfig, which then accepts every site.
+ * Domains a project's widget is accepted on: the service itself plus the
+ * domains of the project. Each allows itself and its subdomains, never its
+ * parent domain — the same semantics the ALLOWED_ORIGINS entries had.
  */
-export function getAllowedDomains(): string[] {
-  const domains: string[] = [];
-
-  const baseDomain = getConfiguredBaseDomain();
-  if (baseDomain) {
-    domains.push(baseDomain);
-  }
-
-  for (const entry of getOriginEntries()) {
-    if (entry.trim() === ALLOW_ANY_ORIGIN) {
-      continue;
-    }
-
-    const domain = normalizeDomain(entry);
-    if (domain) {
-      domains.push(domain);
-    }
-  }
-
-  return domains;
+function getProjectDomains(project: ProjectOriginPolicy): string[] {
+  const serviceDomain = getConfiguredBaseDomain();
+  return serviceDomain ? [serviceDomain, ...project.domains] : [...project.domains];
 }
 
 /**
- * Whether origin checking is configured at all.
- * With no domains configured every origin would be rejected,
- * so callers skip the check instead of blocking everyone.
+ * Whether the origin check applies to the project at all. With nothing to
+ * compare against every origin would be rejected, so the WebSocket skips the
+ * check instead of blocking everyone (no SUPPORT_DOMAIN, no project domains).
  */
-export function isOriginCheckEnabled(): boolean {
-  return isAnyOriginAllowed() || getAllowedDomains().length > 0;
+export function isOriginCheckEnabled(project: ProjectOriginPolicy): boolean {
+  return project.allowAnyOrigin || getProjectDomains(project).length > 0;
 }
 
 /**
- * Validate origin against SUPPORT_DOMAIN and ALLOWED_ORIGINS
+ * Validate origin against the project and SUPPORT_DOMAIN
  *
- * With ALLOWED_ORIGINS set to * any site is accepted, but a request still has
- * to carry an http(s) Origin header — a request without one is nobody's site.
+ * With allowAnyOrigin any site is accepted, but a request still has to carry
+ * an http(s) Origin header — a request without one is nobody's site.
  *
  * @param origin - The Origin header value
+ * @param project - Origin policy of the project the widget key belongs to
  * @returns true if origin is allowed
  */
-export function isOriginAllowedByConfig(origin: string | undefined): boolean {
-  if (isAnyOriginAllowed()) {
+export function isOriginAllowedForProject(
+  origin: string | undefined,
+  project: ProjectOriginPolicy
+): boolean {
+  if (project.allowAnyOrigin) {
     return isHttpOrigin(origin);
   }
 
-  return getAllowedDomains().some((domain) => isOriginAllowed(origin, domain));
-}
-
-/**
- * Domain one level up from the given one, or null if there is none
- *
- * @example
- * getParentDomain('shop.clientsite.test') → 'clientsite.test'
- * getParentDomain('clientsite.test') → null
- * getParentDomain('192.168.1.10') → null
- */
-function getParentDomain(domain: string): string | null {
-  if (IPV4_PATTERN.test(domain)) {
-    return null;
-  }
-
-  const parts = domain.split('.');
-  if (parts.length <= 2) {
-    return null;
-  }
-  return parts.slice(1).join('.');
-}
-
-/**
- * Warn about ALLOWED_ORIGINS entries that likely do not do what the operator expected
- *
- * SUPPORT_DOMAIN is reduced to its base domain, ALLOWED_ORIGINS entries are not
- * (see getAllowedDomains). Two settings that look alike but behave differently are
- * easy to mix up, so both suspicious shapes are reported once at startup:
- *
- * 1. the entry repeats the base domain of SUPPORT_DOMAIN — it grants nothing new
- * 2. the entry is a subdomain and its parent domain is not allowed by anything else
- *
- * A * entry replaces both checks with a single warning: with the door open to
- * every site, hints about individual domains say nothing.
- *
- * Warnings only: nothing is blocked and origin resolution stays unchanged.
- */
-export function warnAboutOriginConfig(): void {
-  if (isAnyOriginAllowed()) {
-    logger.warn(
-      {
-        allowedOrigins: env.ALLOWED_ORIGINS,
-        hint: 'Every site may embed the widget and open tickets in the support group. Replace the * entry in ALLOWED_ORIGINS with the domains of your own sites to close this.',
-      },
-      'ALLOWED_ORIGINS contains *: requests are accepted from any site',
-    );
-    return;
-  }
-
-  const supportBaseDomain = getConfiguredBaseDomain();
-
-  for (const entry of getOriginEntries()) {
-    const domain = normalizeDomain(entry);
-    if (!domain) {
-      continue;
-    }
-
-    if (domain === supportBaseDomain) {
-      logger.warn(
-        {
-          entry: domain,
-          supportDomain: env.SUPPORT_DOMAIN,
-          supportBaseDomain,
-          hint: 'SUPPORT_DOMAIN is already reduced to this base domain and allows all of its subdomains, so the entry grants nothing. Remove it, or replace it with the domain you actually need — ALLOWED_ORIGINS entries are used as written and are never reduced.',
-        },
-        'ALLOWED_ORIGINS entry repeats the base domain of SUPPORT_DOMAIN',
-      );
-      continue;
-    }
-
-    const parentDomain = getParentDomain(domain);
-    if (parentDomain && !isOriginAllowedByConfig(`https://${parentDomain}`)) {
-      logger.warn(
-        {
-          entry: domain,
-          parentDomain,
-          hint: 'Unlike SUPPORT_DOMAIN, ALLOWED_ORIGINS entries are used as written: this entry allows only itself and its own subdomains. Add the parent domain to ALLOWED_ORIGINS as a separate entry if the widget is embedded there as well.',
-        },
-        'ALLOWED_ORIGINS entry does not allow its parent domain',
-      );
-    }
-  }
+  return getProjectDomains(project).some((domain) => isOriginAllowed(origin, domain));
 }

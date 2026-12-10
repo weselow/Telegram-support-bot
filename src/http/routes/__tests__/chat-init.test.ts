@@ -8,9 +8,25 @@ vi.mock('../../../config/env.js', () => ({
   },
 }));
 
+vi.mock('../../../db/repositories/project.repository.js', () => ({
+  projectRepository: {
+    findById: vi.fn().mockResolvedValue({ id: 1, allowAnyOrigin: false }),
+    findByPublicKey: vi.fn().mockResolvedValue(null),
+  },
+}));
+
+vi.mock('../../../db/repositories/project-domain.repository.js', () => ({
+  projectDomainRepository: { findByProjectId: vi.fn().mockResolvedValue([]) },
+}));
+
+vi.mock('../../../db/repositories/user.repository.js', () => ({
+  userRepository: { findByWebSessionId: vi.fn().mockResolvedValue(null) },
+}));
+
 vi.mock('../../../utils/logger.js', () => ({
   logger: {
     info: vi.fn(),
+    debug: vi.fn(),
     error: vi.fn(),
     warn: vi.fn(),
   },
@@ -85,12 +101,11 @@ describe('chat-init', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(initSession).toHaveBeenCalledWith(
-      expect.any(String),
-      'https://clientsite.test/catalog/product-42',
-      'Saratov',
-      expect.any(String)
-    );
+    expect(initSession).toHaveBeenCalledWith(expect.any(String), 1, {
+      url: 'https://clientsite.test/catalog/product-42',
+      city: 'Saratov',
+      ip: expect.any(String),
+    });
   });
 
   it('should fall back to the referer when the body has no page url', async () => {
@@ -106,12 +121,11 @@ describe('chat-init', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(initSession).toHaveBeenCalledWith(
-      expect.any(String),
-      'https://clientsite.test/',
-      'Saratov',
-      expect.any(String)
-    );
+    expect(initSession).toHaveBeenCalledWith(expect.any(String), 1, {
+      url: 'https://clientsite.test/',
+      city: 'Saratov',
+      ip: expect.any(String),
+    });
   });
 
   it('should still create a session when the body is not an object', async () => {
@@ -127,12 +141,11 @@ describe('chat-init', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(initSession).toHaveBeenCalledWith(
-      expect.any(String),
-      'https://clientsite.test/',
-      'Saratov',
-      expect.any(String)
-    );
+    expect(initSession).toHaveBeenCalledWith(expect.any(String), 1, {
+      url: 'https://clientsite.test/',
+      city: 'Saratov',
+      ip: expect.any(String),
+    });
   });
 
   it('should ignore a page url from a foreign origin', async () => {
@@ -148,11 +161,10 @@ describe('chat-init', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(initSession).toHaveBeenCalledWith(
-      expect.any(String),
-      'https://clientsite.test/',
-      'Saratov',
-      expect.any(String)
-    );
+    expect(initSession).toHaveBeenCalledWith(expect.any(String), 1, {
+      url: 'https://clientsite.test/',
+      city: 'Saratov',
+      ip: expect.any(String),
+    });
   });
 });

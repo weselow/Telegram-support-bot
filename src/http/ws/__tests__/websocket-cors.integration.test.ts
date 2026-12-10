@@ -159,7 +159,7 @@ describe('WebSocket CORS Integration', () => {
       expect(result.code).toBe(4003);
       expect(result.reason).toBe('Origin not allowed');
       expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
-        { origin: 'https://evil.com' },
+        { projectId: DEFAULT_PROJECT_ID, origin: 'https://evil.com' },
         'WebSocket connection rejected: origin not allowed'
       );
     });
@@ -214,14 +214,125 @@ describe('WebSocket CORS Integration', () => {
     });
 
     it('should reject connection without origin header', async () => {
-      // Note: When no origin header is sent, isOriginAllowedByConfig returns false
-      // because origin is undefined
+      // Без заголовка Origin запрос не принадлежит ни одному сайту
       const ws = new WebSocket(`${serverAddress}/ws/chat?session=${testSessionId}`);
 
       const result = await waitForClose(ws);
 
       expect(result.code).toBe(4003);
       expect(result.reason).toBe('Origin not allowed');
+    });
+  });
+
+  describe('Project key', () => {
+    const KEY_A = 'pk_' + 'a'.repeat(32);
+    const KEY_B = 'pk_' + 'b'.repeat(32);
+    const sessionOfA = '550e8400-e29b-41d4-a716-4466554400a1';
+    const sessionOfB = '550e8400-e29b-41d4-a716-4466554400b1';
+    let accountId: number;
+    let projectIds: number[] = [];
+
+    beforeAll(async () => {
+      const { clearWidgetProjectCache } = await import('../../utils/widget-project.js');
+      clearWidgetProjectCache();
+      const account = await prisma.account.create({ data: { name: 'Владелец двух сайтов' } });
+      accountId = account.id;
+      const projectA = await prisma.project.create({
+        data: { accountId, name: 'A', publicKey: KEY_A, domains: { create: { domain: 'shop-a.test' } } },
+      });
+      const projectB = await prisma.project.create({
+        data: { accountId, name: 'B', publicKey: KEY_B, domains: { create: { domain: 'shop-b.test' } } },
+      });
+      projectIds = [projectA.id, projectB.id];
+      await prisma.user.createMany({
+        data: [
+          { projectId: projectA.id, webSessionId: sessionOfA, status: 'NEW', topicId: 301 },
+          { projectId: projectB.id, webSessionId: sessionOfB, status: 'NEW', topicId: 302 },
+        ],
+      });
+    });
+
+    afterAll(async () => {
+      await prisma.messageMap.deleteMany({ where: { user: { projectId: { in: projectIds } } } });
+      await prisma.user.deleteMany({ where: { projectId: { in: projectIds } } });
+      await prisma.project.deleteMany({ where: { id: { in: projectIds } } });
+      await prisma.account.delete({ where: { id: accountId } });
+    });
+
+    function connect(key: string, session: string, origin: string): WebSocket {
+      return new WebSocket(`${serverAddress}/ws/chat?key=${key}&session=${session}`, {
+        headers: { origin },
+      });
+    }
+
+    it('should not open the chat with the key of project A on a domain of project B', async () => {
+      const result = await waitForClose(connect(KEY_A, sessionOfA, 'https://shop-b.test'));
+
+      expect(result.code).toBe(4003);
+      expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+        { projectId: projectIds[0], origin: 'https://shop-b.test' },
+        'WebSocket connection rejected: origin not allowed'
+      );
+    });
+
+    it('should open the chat of project A on its own domain', async () => {
+      const ws = connect(KEY_A, sessionOfA, 'https://www.shop-a.test');
+
+      await waitForOpen(ws);
+      expect(ws.readyState).toBe(WebSocket.OPEN);
+      await closeClient(ws);
+    });
+
+    it('should accept the service domain with the key of any project', async () => {
+      const ws = connect(KEY_B, sessionOfB, 'https://clientsite.test');
+
+      await waitForOpen(ws);
+      expect(ws.readyState).toBe(WebSocket.OPEN);
+      await closeClient(ws);
+    });
+
+    it('should refuse a session of project A with the key of project B', async () => {
+      const result = await waitForClose(connect(KEY_B, sessionOfA, 'https://shop-b.test'));
+
+      expect(result.code).toBe(4005);
+      expect(result.reason).toBe('Session belongs to another project');
+    });
+
+    it('should refuse a session of project A without a key, as project 1', async () => {
+      const ws = new WebSocket(`${serverAddress}/ws/chat?session=${sessionOfA}`, {
+        headers: { origin: 'https://clientsite.test' },
+      });
+
+      const result = await waitForClose(ws);
+
+      expect(result.code).toBe(4005);
+    });
+
+    it('should read the session cookie of the key project only', async () => {
+      const { sessionCookieNameFor } = await import('../../utils/session.js');
+      const ownCookie = new WebSocket(`${serverAddress}/ws/chat?key=${KEY_B}`, {
+        headers: {
+          origin: 'https://shop-b.test',
+          cookie: `webchat_session=${sessionOfA}; ${sessionCookieNameFor(projectIds[1] ?? 0)}=${sessionOfB}`,
+        },
+      });
+      await waitForOpen(ownCookie);
+      expect(ownCookie.readyState).toBe(WebSocket.OPEN);
+      await closeClient(ownCookie);
+
+      const foreignCookie = new WebSocket(`${serverAddress}/ws/chat?key=${KEY_B}`, {
+        headers: { origin: 'https://shop-b.test', cookie: `webchat_session=${sessionOfB}` },
+      });
+      const result = await waitForClose(foreignCookie);
+
+      expect(result.code).toBe(4001);
+    });
+
+    it('should close with 4004 for an unknown key', async () => {
+      const result = await waitForClose(connect('pk_' + 'c'.repeat(32), sessionOfA, 'https://shop-a.test'));
+
+      expect(result.code).toBe(4004);
+      expect(result.reason).toBe('Unknown widget key');
     });
   });
 });

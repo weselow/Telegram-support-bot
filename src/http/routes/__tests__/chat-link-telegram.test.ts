@@ -8,9 +8,25 @@ vi.mock('../../../config/env.js', () => ({
   },
 }));
 
+vi.mock('../../../db/repositories/project.repository.js', () => ({
+  projectRepository: {
+    findById: vi.fn().mockResolvedValue({ id: 1, allowAnyOrigin: false }),
+    findByPublicKey: vi.fn().mockResolvedValue(null),
+  },
+}));
+
+vi.mock('../../../db/repositories/project-domain.repository.js', () => ({
+  projectDomainRepository: { findByProjectId: vi.fn().mockResolvedValue([]) },
+}));
+
+vi.mock('../../../db/repositories/user.repository.js', () => ({
+  userRepository: { findByWebSessionId: vi.fn().mockResolvedValue(null) },
+}));
+
 vi.mock('../../../utils/logger.js', () => ({
   logger: {
     info: vi.fn(),
+    debug: vi.fn(),
     error: vi.fn(),
     warn: vi.fn(),
   },
@@ -41,6 +57,7 @@ vi.mock('../../../services/bot-info.service.js', () => ({
 
 import { chatRoutes } from '../chat.js';
 import { SESSION_COOKIE_NAME } from '../../utils/session.js';
+import { PROJECT_BOT_NOT_RUNNING } from '../../../constants/errors.js';
 
 const SESSION_ID = '0b5c2f9e-3d4a-4c1b-9e8f-7a6b5c4d3e2f';
 
@@ -88,7 +105,7 @@ describe('chat', () => {
     });
 
     it('should answer 503 BOT_UNAVAILABLE without an error log when the project bot is not running', async () => {
-      linkTelegram.mockRejectedValue(new Error('Project bot is not running'));
+      linkTelegram.mockRejectedValue(new Error(PROJECT_BOT_NOT_RUNNING));
 
       const response = await requestLink();
 

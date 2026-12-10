@@ -15,7 +15,6 @@ import { adminStaticRoutes } from './admin-static.js';
 import { httpServerOptions } from './server-options.js';
 import { securityHeadersHook } from './middleware/security-headers.js';
 import { registerWebSocket } from './ws/websocket.js';
-import { warnAboutOriginConfig } from '../utils/cors.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -23,9 +22,6 @@ const __dirname = dirname(__filename);
 let server: FastifyInstance | null = null;
 
 export async function startHttpServer(): Promise<FastifyInstance> {
-  // Origin config is only used by HTTP and WebSocket, so it is checked here, once per start
-  warnAboutOriginConfig();
-
   server = Fastify(httpServerOptions());
 
   // Security headers on every response (proxy-independent)
