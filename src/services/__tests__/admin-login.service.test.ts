@@ -27,6 +27,7 @@ import {
   readLoginStatus,
 } from '../admin-login.service.js';
 import { resolveLoginAccount } from '../admin-account.service.js';
+import { touchAdminSession } from '../admin-session.service.js';
 import { logger } from '../../utils/logger.js';
 
 const OWNER = { id: 555, username: 'owner_name', firstName: 'Иван' };
@@ -257,8 +258,54 @@ describe('admin-login.service', () => {
       const { requestId, waitSecret } = await openedLogin();
       await decideLogin(requestId, OWNER, 'confirm');
 
-      expect(await readLoginStatus(waitSecret)).toEqual({ status: 'confirmed', accountId: 4 });
+      const confirmed = await readLoginStatus(waitSecret);
+
+      expect(confirmed).toEqual({
+        status: 'confirmed',
+        accountId: 4,
+        sessionToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) as unknown,
+      });
+      if (confirmed.status !== 'confirmed') throw new Error('not confirmed');
+      expect(await touchAdminSession(confirmed.sessionToken)).toBe(4);
       expect(await readLoginStatus(waitSecret)).toEqual({ status: 'expired' });
+    });
+
+    it('should keep a confirmed login when the session could not be written', async () => {
+      const { requestId, waitSecret } = await openedLogin();
+      await decideLogin(requestId, OWNER, 'confirm');
+      const failure = new Error('Connection is closed.');
+      vi.spyOn(redis, 'set').mockRejectedValueOnce(failure);
+
+      await expect(readLoginStatus(waitSecret)).rejects.toBe(failure);
+
+      expect(await readLoginStatus(waitSecret)).toEqual(
+        expect.objectContaining({ status: 'confirmed', accountId: 4 })
+      );
+    });
+
+    it('should give a session to one of two simultaneous polls and drop the spare one', async () => {
+      const { requestId, waitSecret } = await openedLogin();
+      await decideLogin(requestId, OWNER, 'confirm');
+
+      const results = await Promise.all([readLoginStatus(waitSecret), readLoginStatus(waitSecret)]);
+
+      expect(results.map((result) => result.status).sort()).toEqual(['confirmed', 'expired']);
+      const sessions = [...redis.store.keys()].filter((key) => key.startsWith('admin:session:'));
+      expect(sessions).toHaveLength(1);
+    });
+
+    it('should still hand out the session when the wait secret could not be deleted', async () => {
+      const { requestId, waitSecret } = await openedLogin();
+      await decideLogin(requestId, OWNER, 'confirm');
+      vi.spyOn(redis, 'del').mockRejectedValueOnce(new Error('Connection is closed.'));
+
+      expect(await readLoginStatus(waitSecret)).toEqual(
+        expect.objectContaining({ status: 'confirmed' })
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ requestId }),
+        'Could not delete admin login wait secret'
+      );
     });
 
     it('should tell the page about "not me" once and forget the wait secret', async () => {

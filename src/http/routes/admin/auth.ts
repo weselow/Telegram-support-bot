@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { getServiceBot } from '../../../bot/service-bot.js';
 import { captureError } from '../../../config/sentry.js';
 import {
   createLoginRequest,
@@ -7,7 +8,6 @@ import {
 } from '../../../services/admin-login.service.js';
 import {
   ADMIN_REDIS_TIMEOUT_MS,
-  createAdminSession,
   deleteAdminSession,
 } from '../../../services/admin-session.service.js';
 import { checkKeyRateLimit } from '../../../services/rate-limit.service.js';
@@ -48,8 +48,23 @@ async function isRateLimited(ip: string): Promise<boolean> {
   return !limit.allowed;
 }
 
+/** Служебный бот не поднялся при запуске — ссылка вела бы к боту, который не ответит */
+function sendBotUnavailable(reply: FastifyReply) {
+  logger.warn('Admin login refused: service bot is not running');
+  return reply.code(503).send({
+    success: false,
+    error: {
+      code: 'SERVICE_BOT_UNAVAILABLE',
+      message: 'Sign-in via Telegram is temporarily unavailable, try again later',
+    },
+  });
+}
+
 /** POST /api/admin/auth/login — новая ссылка на служебного бота */
 async function startLogin(request: FastifyRequest, reply: FastifyReply) {
+  if (getServiceBot() === null) {
+    return sendBotUnavailable(reply);
+  }
   try {
     if (await isRateLimited(request.ip)) {
       logger.warn({ ip: request.ip }, 'Admin login links rate limited');
@@ -87,7 +102,7 @@ async function loginStatus(request: FastifyRequest, reply: FastifyReply) {
     }
     const cookies = [waitCookie('', 0)];
     if (result.status === 'confirmed') {
-      cookies.push(sessionCookie(await createAdminSession(result.accountId)));
+      cookies.push(sessionCookie(result.sessionToken));
       logger.info({ accountId: result.accountId }, 'Admin session started');
     }
     return await reply.header('set-cookie', cookies).send({

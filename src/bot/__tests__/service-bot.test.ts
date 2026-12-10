@@ -232,9 +232,24 @@ describe('service-bot', () => {
       );
     });
 
+    it('should set the webhook again even when Telegram reports the same address', async () => {
+      vi.mocked(Api.prototype.getWebhookInfo).mockResolvedValue({
+        url: 'https://support.example.com/telegram/service-webhook',
+        has_custom_certificate: false,
+        pending_update_count: 0,
+        allowed_updates: [],
+        max_connections: 1,
+      });
+
+      await setServiceWebhook();
+
+      expect(Api.prototype.setWebhook).toHaveBeenCalledTimes(1);
+      expect(Api.prototype.getWebhookInfo).not.toHaveBeenCalled();
+    });
+
     it('should log and report a failure instead of throwing', async () => {
       const failure = new Error('network down');
-      vi.mocked(Api.prototype.getWebhookInfo).mockRejectedValue(failure);
+      vi.mocked(Api.prototype.setWebhook).mockRejectedValue(failure);
 
       await expect(setServiceWebhook()).resolves.toBeUndefined();
 

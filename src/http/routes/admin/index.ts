@@ -6,7 +6,8 @@ import { adminMeRoute } from './me.js';
 /**
  * Все маршруты админки (/api/admin/*). Вход и выход открыты; остальное — в
  * закрытой части, где каждый запрос проходит requireAdminSession. Новый
- * маршрут, которому нужен вошедший владелец, регистрируется в signedIn.
+ * маршрут, которому нужен вошедший владелец, регистрируется в signedIn; заявку
+ * (PENDING) он пустит, только если объявит config: { allowPending: true }.
  */
 export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.decorateRequest('adminSession', null);

@@ -33,14 +33,21 @@ function displayName(user: TelegramLoginUser): string {
   return [user.firstName, user.lastName].filter(Boolean).join(' ');
 }
 
-/** Приглашённый по @имени, ещё не входивший: его аккаунт получает Telegram-номер */
+/**
+ * Приглашённый по @имени, ещё не входивший: его аккаунт получает Telegram-номер.
+ *
+ * Принятый риск (решение по рецензии 9u9.6.1, R5): приглашение забирает тот,
+ * кто носит это @имя в момент входа, — опечатка в приглашении или имя, которое
+ * приглашённый сменил или ещё не завёл, отдают приглашение другому человеку.
+ * После входа номер привязан, и дальше аккаунт ищется только по нему.
+ */
 async function claimInvitedAccount(user: TelegramLoginUser, tgUserId: bigint) {
   const username = normalizeTgUsername(user.username ?? '');
   if (username === '') {
     return null;
   }
-  const invited = await accountRepository.findByTgUsername(username);
-  if (invited?.tgUserId !== null) {
+  const invited = await accountRepository.findInvitationByTgUsername(username);
+  if (!invited) {
     return null;
   }
   logger.info({ accountId: invited.id }, 'Invited account matched by Telegram username');
@@ -59,15 +66,31 @@ async function createAccount(user: TelegramLoginUser, tgUserId: bigint): Promise
 }
 
 /**
+ * Номер из SERVICE_OWNER_TG_IDS одобрен всегда: его могли добавить в окружение
+ * уже после того, как он подал заявку или был заблокирован
+ */
+async function approveServiceOwner(account: Account): Promise<Account> {
+  if (account.status === 'APPROVED' || !isServiceOwner(account.tgUserId)) {
+    return account;
+  }
+  logger.warn(
+    { accountId: account.id, previousStatus: account.status },
+    'Service owner account approved on login'
+  );
+  return accountRepository.updateStatus(account.id, 'APPROVED');
+}
+
+/**
  * Аккаунт того, кто подтвердил вход. Заблокированный возвращается как есть —
  * не впускать его решает вызывающий; остальным отмечается время входа.
  */
 export async function resolveLoginAccount(user: TelegramLoginUser): Promise<Account> {
   const tgUserId = BigInt(user.id);
-  const account =
+  const found =
     (await accountRepository.findByTgUserId(tgUserId)) ??
     (await claimInvitedAccount(user, tgUserId)) ??
     (await createAccount(user, tgUserId));
+  const account = await approveServiceOwner(found);
   if (account.status === 'BLOCKED') {
     return account;
   }

@@ -108,6 +108,12 @@ export async function setWebhookIfChanged<C extends Context>(
     logger.info(context, 'Webhook already set');
     return;
   }
+  await setWebhook(bot, target);
+  logger.info({ ...context, replaced: info.url !== '' }, 'Webhook set');
+}
+
+/** Ставит webhook без сверки с тем, что стоит сейчас: так меняется и секрет */
+export async function setWebhook<C extends Context>(bot: Bot<C>, target: WebhookTarget): Promise<void> {
   await withDeadline((signal) =>
     bot.api.setWebhook(
       target.url,
@@ -119,7 +125,6 @@ export async function setWebhookIfChanged<C extends Context>(
       signal
     )
   );
-  logger.info({ ...context, replaced: info.url !== '' }, 'Webhook set');
 }
 
 /** Опрос Telegram — режим локальной разработки; отказ опроса — в журнал и Sentry */

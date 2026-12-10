@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify';
 import {
   cleanDatabase,
@@ -10,6 +10,9 @@ import { closeRedisClient, getRedisClient } from '../../config/redis-client.js';
 import { accountRepository } from '../../db/repositories/account.repository.js';
 import { adminRoutes } from '../../http/routes/admin/index.js';
 import { decideLogin, openLoginLink } from '../admin-login.service.js';
+
+// Служебный бот в Telegram не запускается: маршрут входа проверяет только, что он есть
+vi.mock('../../bot/service-bot.js', () => ({ getServiceBot: () => ({}) }));
 
 /** Владелец сервиса из integration-setup.ts (SERVICE_OWNER_TG_IDS) */
 const SERVICE_OWNER_ID = 111111111;
@@ -36,7 +39,7 @@ describe('admin login (integration)', () => {
 
   beforeAll(async () => {
     await connectTestDatabase();
-    app = Fastify({ trustProxy: true });
+    app = Fastify({ trustProxy: 1 });
     await app.register(adminRoutes);
     await app.ready();
   });
@@ -128,6 +131,30 @@ describe('admin login (integration)', () => {
     expect(stored.lastLoginAt).not.toBeNull();
     const data = (await me(session ?? '')).json<{ data: { account: { id: number } } }>().data;
     expect(data.account.id).toBe(invited.id);
+  });
+
+  it('should find the invitation even when an older account kept the same @name', async () => {
+    await accountRepository.create({ tgUserId: 777000111n, tgUsername: 'shared_name' });
+    const invited = await accountRepository.create({ tgUsername: 'shared_name', status: 'APPROVED' });
+
+    const { session } = await signIn({ id: 888000111, username: 'Shared_Name', firstName: 'Ольга' });
+
+    const data = (await me(session ?? '')).json<{ data: { account: { id: number } } }>().data;
+    expect(data.account.id).toBe(invited.id);
+  });
+
+  it('should approve the service owner who had filed an application', async () => {
+    const pending = await accountRepository.create({
+      tgUserId: BigInt(SERVICE_OWNER_ID),
+      status: 'PENDING',
+    });
+
+    const { session } = await signIn({ id: SERVICE_OWNER_ID, firstName: 'Виктор' });
+
+    const data = (await me(session ?? '')).json<{
+      data: { account: { id: number; status: string } };
+    }>().data;
+    expect(data.account).toEqual(expect.objectContaining({ id: pending.id, status: 'APPROVED' }));
   });
 
   it('should turn a stranger into a pending application with a session', async () => {

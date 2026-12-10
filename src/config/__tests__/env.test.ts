@@ -68,6 +68,19 @@ describe('env', () => {
       expect(issuePaths({ ...BASE_ENV, BOT_UPDATES_MODE: 'both' })).toEqual(['BOT_UPDATES_MODE']);
     });
 
+    it('should trust one proxy in front of the app unless told otherwise', () => {
+      expect(envSchema.parse(BASE_ENV).TRUST_PROXY_HOPS).toBe(1);
+      expect(envSchema.parse({ ...BASE_ENV, TRUST_PROXY_HOPS: '0' }).TRUST_PROXY_HOPS).toBe(0);
+    });
+
+    it.each([
+      ['negative', '-1'],
+      ['a fraction', '1.5'],
+      ['not a number', 'yes'],
+    ])('should reject TRUST_PROXY_HOPS that is %s', (_name, hops) => {
+      expect(issuePaths({ ...BASE_ENV, TRUST_PROXY_HOPS: hops })).toEqual(['TRUST_PROXY_HOPS']);
+    });
+
     it('should parse SERVICE_OWNER_TG_IDS into a list of bigint', () => {
       const result = envSchema.parse({
         ...BASE_ENV,

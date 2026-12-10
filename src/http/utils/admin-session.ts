@@ -31,6 +31,14 @@ declare module 'fastify' {
   interface FastifyRequest {
     adminSession: AdminSession | null;
   }
+  interface FastifyContextConfig {
+    /**
+     * Маршрут открыт и для заявки (PENDING): кто я, экран заявки. Без этого
+     * флага закрытая часть пускает только одобренных и владельцев сервиса —
+     * заявку может подать любой пользователь Telegram.
+     */
+    allowPending?: boolean;
+  }
 }
 
 interface CookieOptions {
@@ -76,6 +84,22 @@ function sendUnauthorized(reply: FastifyReply, withCookie: boolean) {
   });
 }
 
+function sendNotApproved(reply: FastifyReply) {
+  return reply.code(403).send({
+    success: false,
+    error: { code: 'ACCOUNT_NOT_APPROVED', message: 'Your application has not been approved yet' },
+  });
+}
+
+/** Одобренный аккаунт и владелец сервиса — везде; заявка — только где маршрут разрешил */
+function isAdmitted(request: FastifyRequest, account: Account, role: AdminRole): boolean {
+  return (
+    account.status === 'APPROVED' ||
+    role === 'service_owner' ||
+    request.routeOptions.config.allowPending === true
+  );
+}
+
 export function sendUnavailable(reply: FastifyReply) {
   return reply.code(503).send({
     success: false,
@@ -102,8 +126,9 @@ async function loadSessionAccount(token: string): Promise<Account | null> {
 }
 
 /**
- * Хук preHandler для маршрутов админки: без живой сессии — 401, Redis или
- * база недоступны — 503. Каждое обращение продлевает сессию и её cookie.
+ * Хук preHandler для маршрутов админки: без живой сессии — 401, заявка на
+ * маршруте без allowPending — 403, Redis или база недоступны — 503. Каждое
+ * обращение продлевает сессию и её cookie.
  */
 export async function requireAdminSession(
   request: FastifyRequest,
@@ -124,8 +149,12 @@ export async function requireAdminSession(
   if (!account) {
     return sendUnauthorized(reply, true);
   }
-  request.adminSession = { account, role: adminRole(account), token };
   void reply.header('set-cookie', sessionCookie(token));
+  const role = adminRole(account);
+  if (!isAdmitted(request, account, role)) {
+    return sendNotApproved(reply);
+  }
+  request.adminSession = { account, role, token };
 }
 
 /** Сессия запроса в маршруте за requireAdminSession */

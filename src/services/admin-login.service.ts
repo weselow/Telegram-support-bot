@@ -6,7 +6,11 @@ import { withTimeout } from '../utils/deadline.js';
 import { logger } from '../utils/logger.js';
 import { hashSecretToken, isSecretToken, newSecretToken } from '../utils/secret-token.js';
 import { resolveLoginAccount, type TelegramLoginUser } from './admin-account.service.js';
-import { ADMIN_REDIS_TIMEOUT_MS } from './admin-session.service.js';
+import {
+  ADMIN_REDIS_TIMEOUT_MS,
+  createAdminSession,
+  deleteAdminSession,
+} from './admin-session.service.js';
 
 /**
  * Вход в админку по одноразовой ссылке на служебного бота.
@@ -66,9 +70,10 @@ type Outcome =
   | { result: 'deciding' | 'rejected' | 'blocked' | 'failed' }
   | { result: 'confirmed'; accountId: number };
 
+/** confirmed — вход состоялся: сессия уже записана, sessionToken — для cookie */
 export type LoginStatus =
   | { status: 'waiting' | 'opened' | 'rejected' | 'blocked' | 'failed' | 'expired' }
-  | { status: 'confirmed'; accountId: number };
+  | { status: 'confirmed'; accountId: number; sessionToken: string };
 
 const keys = {
   link: (token: string) => `${KEY_PREFIX}link:${hashSecretToken(token)}`,
@@ -226,9 +231,35 @@ async function statusWithoutOutcome(requestId: string): Promise<LoginStatus> {
 }
 
 /**
- * Состояние входа для страницы. Подтверждённый вход отдаётся один раз:
- * решение забирается из Redis (GETDEL), и сессию по нему получит только один
- * опрос. Окончательный отказ гасит секрет ожидания.
+ * Подтверждённый вход превращается в сессию. Сессия пишется до того, как
+ * решение забрано: отказ записи оставляет решение на месте, и следующий опрос
+ * страницы попробует снова — человек не начинает вход заново. Решение забирает
+ * один опрос (GETDEL); проигравший соседний опрос стирает свою лишнюю сессию.
+ */
+async function takeConfirmedLogin(
+  requestId: string,
+  waitSecret: string,
+  accountId: number
+): Promise<LoginStatus> {
+  const sessionToken = await createAdminSession(accountId);
+  const redis = getRedisClient();
+  const taken = await redisCall(redis.getdel(keys.outcome(requestId)));
+  if (taken === null) {
+    await deleteAdminSession(sessionToken);
+    return { status: 'expired' };
+  }
+  try {
+    await redisCall(redis.del(keys.wait(waitSecret)));
+  } catch (error) {
+    // Решение уже забрано: сессию отдать надо, а секрет ожидания истечёт сам
+    logger.warn({ requestId, error }, 'Could not delete admin login wait secret');
+  }
+  return { status: 'confirmed', accountId, sessionToken };
+}
+
+/**
+ * Состояние входа для страницы. Подтверждённый вход отдаётся один раз — с
+ * готовой сессией. Окончательный отказ гасит секрет ожидания.
  */
 export async function readLoginStatus(waitSecret: string): Promise<LoginStatus> {
   const redis = getRedisClient();
@@ -246,10 +277,5 @@ export async function readLoginStatus(waitSecret: string): Promise<LoginStatus> 
     await redisCall(redis.del(keys.wait(waitSecret)));
     return { status: outcome.result };
   }
-  const taken = await redisCall(redis.getdel(keys.outcome(requestId)));
-  await redisCall(redis.del(keys.wait(waitSecret)));
-  if (taken === null) {
-    return { status: 'expired' };
-  }
-  return { status: 'confirmed', accountId: outcome.accountId };
+  return takeConfirmedLogin(requestId, waitSecret, outcome.accountId);
 }

@@ -23,17 +23,20 @@ vi.mock('../../../db/repositories/account.repository.js', () => ({
   accountRepository: {
     findById: vi.fn(),
     findByTgUserId: vi.fn(),
-    findByTgUsername: vi.fn(),
+    findInvitationByTgUsername: vi.fn(),
     create: vi.fn(),
     updateTgUserId: vi.fn(),
+    updateStatus: vi.fn(),
     recordLogin: vi.fn(),
   },
 }));
 vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
+vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
 
 import { adminRoutes } from '../admin/index.js';
 import { decideLogin, openLoginLink } from '../../../services/admin-login.service.js';
 import { checkKeyRateLimit } from '../../../services/rate-limit.service.js';
+import { getServiceBot } from '../../../bot/service-bot.js';
 import { accountRepository } from '../../../db/repositories/account.repository.js';
 import { captureError } from '../../../config/sentry.js';
 import { logger } from '../../../utils/logger.js';
@@ -87,7 +90,8 @@ describe('admin-auth', () => {
     vi.mocked(accountRepository.findByTgUserId).mockResolvedValue(account({}));
     vi.mocked(accountRepository.recordLogin).mockResolvedValue(account({}));
     vi.mocked(accountRepository.findById).mockResolvedValue(account({}));
-    app = Fastify({ trustProxy: true });
+    vi.mocked(getServiceBot).mockReturnValue({} as never);
+    app = Fastify({ trustProxy: 1 });
     await app.register(adminRoutes);
     await app.ready();
   });
@@ -166,6 +170,37 @@ describe('admin-auth', () => {
         maxRequests: 10,
         windowSeconds: 60,
       });
+      expect(redis.store.size).toBe(0);
+    });
+
+    it('should limit links by the address our proxy saw, not by what the client claims', async () => {
+      await app.inject({
+        method: 'POST',
+        url: '/api/admin/auth/login',
+        remoteAddress: '10.0.0.5',
+        headers: { 'x-forwarded-for': '192.0.2.99, 203.0.113.5' },
+      });
+
+      expect(checkKeyRateLimit).toHaveBeenCalledWith(
+        'admin-login:203.0.113.5',
+        expect.anything()
+      );
+    });
+
+    it('should answer 503 and give no link while the service bot is not running', async () => {
+      vi.mocked(getServiceBot).mockReturnValue(null);
+
+      const response = await startLogin();
+
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toEqual({
+        success: false,
+        error: {
+          code: 'SERVICE_BOT_UNAVAILABLE',
+          message: 'Sign-in via Telegram is temporarily unavailable, try again later',
+        },
+      });
+      expect(setCookieLines(response)).toEqual([]);
       expect(redis.store.size).toBe(0);
     });
 
@@ -286,6 +321,19 @@ describe('admin-auth', () => {
         },
       });
       expect(response.headers['cache-control']).toBe('no-store');
+    });
+
+    it('should show a pending application its status', async () => {
+      vi.mocked(accountRepository.recordLogin).mockResolvedValue(account({ status: 'PENDING' }));
+      vi.mocked(accountRepository.findById).mockResolvedValue(account({ status: 'PENDING' }));
+      const session = await signIn();
+
+      const response = await me(session);
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json<{ data: { account: { status: string } } }>().data.account.status).toBe(
+        'PENDING'
+      );
     });
 
     it('should refuse without a session', async () => {

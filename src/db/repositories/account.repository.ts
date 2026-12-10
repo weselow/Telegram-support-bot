@@ -34,10 +34,15 @@ export const accountRepository = {
     return prisma.account.findUnique({ where: { tgUserId } });
   },
 
-  /** Имя не уникально: Telegram может отдать его другому человеку — берётся самый ранний аккаунт */
-  async findByTgUsername(tgUsername: string): Promise<Account | null> {
+  /**
+   * Приглашение по @имени — аккаунт без Telegram-номера. Аккаунт с номером
+   * чужой, даже если имя совпадает: Telegram отдаёт освободившееся имя другому
+   * человеку, а у старого аккаунта оно остаётся записанным. Приглашений с одним
+   * именем может быть несколько — берётся самое раннее.
+   */
+  async findInvitationByTgUsername(tgUsername: string): Promise<Account | null> {
     return prisma.account.findFirst({
-      where: { tgUsername: normalizeTgUsername(tgUsername) },
+      where: { tgUsername: normalizeTgUsername(tgUsername), tgUserId: null },
       orderBy: { id: 'asc' },
     });
   },

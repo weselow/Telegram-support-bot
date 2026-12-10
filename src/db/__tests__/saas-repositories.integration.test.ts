@@ -39,7 +39,20 @@ describe('saas repositories', () => {
 
       expect(account.tgUsername).toBe('some_owner');
       expect(account.status).toBe('PENDING');
-      expect((await accountRepository.findByTgUsername('@SOME_OWNER'))?.id).toBe(account.id);
+      expect((await accountRepository.findInvitationByTgUsername('@SOME_OWNER'))?.id).toBe(
+        account.id
+      );
+    });
+
+    it('should find by @name only an invitation, not an account that has a Telegram id', async () => {
+      await accountRepository.create({ tgUserId: 555000222n, tgUsername: 'taken_name' });
+
+      expect(await accountRepository.findInvitationByTgUsername('taken_name')).toBeNull();
+
+      const invitation = await accountRepository.create({ tgUsername: 'taken_name' });
+      expect((await accountRepository.findInvitationByTgUsername('taken_name'))?.id).toBe(
+        invitation.id
+      );
     });
 
     it('should find an account by Telegram id and return null for an unknown one', async () => {

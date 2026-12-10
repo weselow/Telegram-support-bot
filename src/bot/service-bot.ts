@@ -11,7 +11,7 @@ import {
   serviceStartHandler,
 } from './handlers/service-login.js';
 import {
-  setWebhookIfChanged,
+  setWebhook,
   startPolling,
   telegramErrorFields,
   withDeadline,
@@ -91,14 +91,19 @@ export async function startServiceBot(): Promise<void> {
   }
 }
 
-/** Ставит webhook служебного бота; звать, когда HTTP уже слушает */
+/**
+ * Ставит webhook служебного бота при каждом запуске; звать, когда HTTP уже
+ * слушает. Сверка через getWebhookInfo не годится: Telegram не отдаёт секрет,
+ * и после смены TOKEN_ENCRYPTION_KEY остался бы старый — webhook получал бы 401.
+ */
 export async function setServiceWebhook(): Promise<void> {
   if (env.BOT_UPDATES_MODE !== 'webhook' || !running) {
     return;
   }
   const url = `https://${env.SUPPORT_DOMAIN ?? ''}${SERVICE_WEBHOOK_PATH}`;
   try {
-    await setWebhookIfChanged(running.bot, { url, secret: serviceWebhookSecret() }, CONTEXT);
+    await setWebhook(running.bot, { url, secret: serviceWebhookSecret() });
+    logger.info(CONTEXT, 'Webhook set');
   } catch (error) {
     logger.error({ ...CONTEXT, ...telegramErrorFields(error) }, 'Could not set webhook');
     captureError(error, { action: 'ensureServiceWebhook', ...CONTEXT });

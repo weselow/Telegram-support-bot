@@ -16,9 +16,10 @@ vi.mock('../../db/repositories/account.repository.js', async (importOriginal) =>
     normalizeTgUsername: original.normalizeTgUsername,
     accountRepository: {
       findByTgUserId: vi.fn(),
-      findByTgUsername: vi.fn(),
+      findInvitationByTgUsername: vi.fn(),
       create: vi.fn(),
       updateTgUserId: vi.fn(),
+      updateStatus: vi.fn(),
       recordLogin: vi.fn(),
     },
   };
@@ -26,6 +27,7 @@ vi.mock('../../db/repositories/account.repository.js', async (importOriginal) =>
 
 import { adminRole, isServiceOwner, resolveLoginAccount } from '../admin-account.service.js';
 import { accountRepository } from '../../db/repositories/account.repository.js';
+import { logger } from '../../utils/logger.js';
 
 function account(overrides: Partial<Account>): Account {
   return {
@@ -50,7 +52,7 @@ describe('admin-account.service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(accountRepository.findByTgUserId).mockResolvedValue(null);
-    vi.mocked(accountRepository.findByTgUsername).mockResolvedValue(null);
+    vi.mocked(accountRepository.findInvitationByTgUsername).mockResolvedValue(null);
     vi.mocked(accountRepository.recordLogin).mockImplementation((id) =>
       Promise.resolve(account({ id, lastLoginAt: LOGGED_IN_AT }))
     );
@@ -78,13 +80,13 @@ describe('admin-account.service', () => {
       const result = await resolveLoginAccount({ id: 555, username: 'someone', firstName: 'Иван' });
 
       expect(accountRepository.findByTgUserId).toHaveBeenCalledWith(555n);
-      expect(accountRepository.findByTgUsername).not.toHaveBeenCalled();
+      expect(accountRepository.findInvitationByTgUsername).not.toHaveBeenCalled();
       expect(accountRepository.recordLogin).toHaveBeenCalledWith(4);
       expect(result.lastLoginAt).toEqual(LOGGED_IN_AT);
     });
 
     it('should claim the invited account found by @name in lower case', async () => {
-      vi.mocked(accountRepository.findByTgUsername).mockResolvedValue(
+      vi.mocked(accountRepository.findInvitationByTgUsername).mockResolvedValue(
         account({ id: 9, tgUserId: null, tgUsername: 'invited_one' })
       );
       vi.mocked(accountRepository.updateTgUserId).mockResolvedValue(
@@ -93,20 +95,18 @@ describe('admin-account.service', () => {
 
       await resolveLoginAccount({ id: 555, username: 'Invited_One', firstName: 'Пётр' });
 
-      expect(accountRepository.findByTgUsername).toHaveBeenCalledWith('invited_one');
+      expect(accountRepository.findInvitationByTgUsername).toHaveBeenCalledWith('invited_one');
       expect(accountRepository.updateTgUserId).toHaveBeenCalledWith(9, 555n);
       expect(accountRepository.create).not.toHaveBeenCalled();
       expect(accountRepository.recordLogin).toHaveBeenCalledWith(9);
     });
 
-    it('should not take over an account by @name that already has another Telegram number', async () => {
-      vi.mocked(accountRepository.findByTgUsername).mockResolvedValue(
-        account({ id: 9, tgUserId: 777n, tgUsername: 'renamed' })
-      );
+    it('should file an application when no invitation carries the @name', async () => {
       vi.mocked(accountRepository.create).mockResolvedValue(account({ id: 10, status: 'PENDING' }));
 
       await resolveLoginAccount({ id: 555, username: 'renamed', firstName: 'Пётр' });
 
+      expect(accountRepository.findInvitationByTgUsername).toHaveBeenCalledWith('renamed');
       expect(accountRepository.updateTgUserId).not.toHaveBeenCalled();
       expect(accountRepository.create).toHaveBeenCalled();
     });
@@ -135,7 +135,7 @@ describe('admin-account.service', () => {
 
       await resolveLoginAccount({ id: 555, firstName: 'Анна' });
 
-      expect(accountRepository.findByTgUsername).not.toHaveBeenCalled();
+      expect(accountRepository.findInvitationByTgUsername).not.toHaveBeenCalled();
       expect(accountRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({ tgUsername: null, name: 'Анна' })
       );
@@ -149,6 +149,37 @@ describe('admin-account.service', () => {
       expect(accountRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({ tgUserId: 111n, status: 'APPROVED' })
       );
+    });
+
+    it.each(['PENDING', 'BLOCKED'] as const)(
+      'should approve the service owner whose account was %s and warn',
+      async (status) => {
+        vi.mocked(accountRepository.findByTgUserId).mockResolvedValue(
+          account({ id: 7, tgUserId: 111n, status })
+        );
+        vi.mocked(accountRepository.updateStatus).mockResolvedValue(
+          account({ id: 7, tgUserId: 111n, status: 'APPROVED' })
+        );
+
+        await resolveLoginAccount({ id: 111, firstName: 'Виктор' });
+
+        expect(accountRepository.updateStatus).toHaveBeenCalledWith(7, 'APPROVED');
+        expect(logger.warn).toHaveBeenCalledWith(
+          { accountId: 7, previousStatus: status },
+          'Service owner account approved on login'
+        );
+        expect(accountRepository.recordLogin).toHaveBeenCalledWith(7);
+      }
+    );
+
+    it('should leave an approved service owner as is', async () => {
+      vi.mocked(accountRepository.findByTgUserId).mockResolvedValue(
+        account({ id: 7, tgUserId: 111n })
+      );
+
+      await resolveLoginAccount({ id: 111, firstName: 'Виктор' });
+
+      expect(accountRepository.updateStatus).not.toHaveBeenCalled();
     });
 
     it('should return a blocked account without recording a login', async () => {

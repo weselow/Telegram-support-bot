@@ -1,9 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { getAdminSession } from '../../utils/admin-session.js';
 
-/** GET /api/admin/me — кто вошёл: аккаунт и роль. Только за проверкой сессии */
+/**
+ * GET /api/admin/me — кто вошёл: аккаунт и роль. Только за проверкой сессии;
+ * открыт и для заявки — по статусу страница решает, показать ли экран заявки
+ */
 export function adminMeRoute(fastify: FastifyInstance): void {
-  fastify.get('/api/admin/me', async (request, reply) => {
+  fastify.get('/api/admin/me', { config: { allowPending: true } }, async (request, reply) => {
     const { account, role } = getAdminSession(request);
     return reply.send({
       success: true,

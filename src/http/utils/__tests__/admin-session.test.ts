@@ -23,9 +23,10 @@ vi.mock('../../../db/repositories/account.repository.js', () => ({
   accountRepository: {
     findById: vi.fn(),
     findByTgUserId: vi.fn(),
-    findByTgUsername: vi.fn(),
+    findInvitationByTgUsername: vi.fn(),
     create: vi.fn(),
     updateTgUserId: vi.fn(),
+    updateStatus: vi.fn(),
     recordLogin: vi.fn(),
   },
 }));
@@ -74,6 +75,11 @@ describe('admin-session', () => {
       const session = getAdminSession(request);
       return { accountId: session.account.id, role: session.role };
     });
+    app.get(
+      '/api/admin/application',
+      { preHandler: requireAdminSession, config: { allowPending: true } },
+      async (request) => ({ status: getAdminSession(request).account.status })
+    );
     await app.ready();
   });
 
@@ -136,6 +142,49 @@ describe('admin-session', () => {
 
       const response = await probe(`admin_session=${token}`);
 
+      expect(response.json()).toEqual({ accountId: 4, role: 'service_owner' });
+    });
+
+    it('should refuse a pending application on a route that does not allow it', async () => {
+      vi.mocked(accountRepository.findById).mockResolvedValue(account({ status: 'PENDING' }));
+      const token = await createAdminSession(4);
+
+      const response = await probe(`admin_session=${token}`);
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toEqual({
+        success: false,
+        error: {
+          code: 'ACCOUNT_NOT_APPROVED',
+          message: 'Your application has not been approved yet',
+        },
+      });
+      expect(await touchAdminSession(token)).toBe(4);
+    });
+
+    it('should let a pending application through where the route allows it', async () => {
+      vi.mocked(accountRepository.findById).mockResolvedValue(account({ status: 'PENDING' }));
+      const token = await createAdminSession(4);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/admin/application',
+        headers: { cookie: `admin_session=${token}` },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ status: 'PENDING' });
+    });
+
+    it('should let the service owner through whatever the account status', async () => {
+      vi.mocked(accountRepository.findById).mockResolvedValue(
+        account({ tgUserId: 111n, status: 'PENDING' })
+      );
+      const token = await createAdminSession(4);
+
+      const response = await probe(`admin_session=${token}`);
+
+      expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({ accountId: 4, role: 'service_owner' });
     });
 
