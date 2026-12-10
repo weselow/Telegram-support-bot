@@ -11,18 +11,24 @@ import {
   sendDmToAdmins,
 } from '../services/group.service.js';
 import { messages, formatMessage } from '../config/messages.js';
-import { settings } from '../config/settings.js';
+import type { Settings } from '../config/settings.js';
+import { getProjectSettings } from '../services/project-settings.service.js';
 import { captureError, addBreadcrumb } from '../config/sentry.js';
 import { escapeHtml } from '../utils/telegram-html.js';
 import type { SlaJobData } from './queues.js';
 
 let worker: Worker<SlaJobData> | null = null;
 
-const SLA_MESSAGES = {
-  first: formatMessage(messages.sla.first, { minutes: settings.sla.firstReminderMinutes }),
-  second: formatMessage(messages.sla.second, { minutes: settings.sla.secondReminderMinutes }),
-  escalation: formatMessage(messages.sla.escalation, { hours: settings.sla.escalationMinutes / 60 }),
-} as const;
+/** Тексты напоминаний с числами из настроек проекта, к которому относится обращение */
+function buildSlaMessages(settings: Settings): Record<SlaJobData['level'], string> {
+  return {
+    first: formatMessage(messages.sla.first, { minutes: settings.sla.firstReminderMinutes }),
+    second: formatMessage(messages.sla.second, { minutes: settings.sla.secondReminderMinutes }),
+    escalation: formatMessage(messages.sla.escalation, {
+      hours: settings.sla.escalationMinutes / 60,
+    }),
+  };
+}
 
 async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
   const { userId, topicId, level } = job.data;
@@ -41,6 +47,9 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
     return;
   }
 
+  // Числа в тексте — по настройкам проекта обращения. Срок задачи выбран при постановке
+  // в очередь; если владелец успел поменять настройки, текст покажет новые числа.
+  const settings = await getProjectSettings(user.projectId);
   const supportGroupId = Number(env.SUPPORT_GROUP_ID);
 
   let admins;
@@ -57,7 +66,7 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
   }
 
   const mentions = formatAdminMentions(admins);
-  const baseMessage = SLA_MESSAGES[level];
+  const baseMessage = buildSlaMessages(settings)[level];
   const message = `// ${baseMessage}\n${mentions}`;
 
   try {
