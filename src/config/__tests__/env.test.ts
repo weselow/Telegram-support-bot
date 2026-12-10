@@ -71,6 +71,7 @@ describe('env', () => {
     it('should trust one proxy in front of the app unless told otherwise', () => {
       expect(envSchema.parse(BASE_ENV).TRUST_PROXY_HOPS).toBe(1);
       expect(envSchema.parse({ ...BASE_ENV, TRUST_PROXY_HOPS: '0' }).TRUST_PROXY_HOPS).toBe(0);
+      expect(envSchema.parse({ ...BASE_ENV, TRUST_PROXY_HOPS: '' }).TRUST_PROXY_HOPS).toBe(1);
     });
 
     it.each([

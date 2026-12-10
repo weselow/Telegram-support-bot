@@ -59,7 +59,11 @@ const envFields = z.object({
   // X-Forwarded-For. Адрес клиента берётся на столько звеньев от конца
   // заголовка: всё левее прислал сам клиент и подделать мог. На боевом сервере
   // перед приложением один Traefik Coolify; 0 — заголовок не читается вовсе.
-  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
+  // Пустая переменная — как незаданная: иначе z.coerce превратит '' в 0.
+  TRUST_PROXY_HOPS: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.coerce.number().int().min(0).default(1)
+  ),
   SUPPORT_DOMAIN: z.string().optional(),
 
   // Как приходят обновления ботов. webhook — Telegram сам присылает их на
