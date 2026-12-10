@@ -3,8 +3,8 @@ import type { User } from '../../generated/prisma/client.js';
 import { visitorChannels } from '../index.js';
 import { notifyVisitorChannels } from '../notify.js';
 
-vi.mock('../../bot/bot.js', () => ({
-  bot: { api: { sendMessage: vi.fn() } },
+vi.mock('../../bot/bot-registry.js', () => ({
+  getProjectBot: () => ({ api: { sendMessage: vi.fn() } }),
 }));
 
 vi.mock('../../http/ws/connection-manager.js', () => ({

@@ -199,12 +199,39 @@ describe('sla.worker', () => {
       expect(sendMessage).not.toHaveBeenCalled();
     });
 
-    it('should skip an unknown user', async () => {
+    it('should skip a deleted ticket with a warning and without an error', async () => {
+      const { logger } = await import('../../utils/logger.js');
       findById.mockResolvedValue(null);
 
-      await runJob({ userId: 'user-1', topicId: 100, level: 'first' });
+      await expect(
+        runJob({ userId: 'user-1', topicId: 100, level: 'first' })
+      ).resolves.toBeUndefined();
 
       expect(sendMessage).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1', topicId: 100 }),
+        'SLA job: user not found'
+      );
+    });
+
+    it('should send each project its reminder in its own group', async () => {
+      const groups: Record<number, number> = { 1: -1001111111111, 2: -1002222222222 };
+      getSupportDesk.mockImplementation((projectId: number) => ({
+        api: deskApi,
+        projectId,
+        groupId: groups[projectId],
+      }));
+      findById.mockImplementation((id: string) =>
+        Promise.resolve({ id, projectId: id === 'user-1' ? 1 : 2, status: 'NEW', tgFirstName: 'Пётр' })
+      );
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'first', minutes: 10 });
+      await runJob({ userId: 'user-2', topicId: 200, level: 'first', minutes: 10 });
+
+      expect(sendMessage.mock.calls.map((call) => [call[0], call[2]])).toEqual([
+        [-1001111111111, expect.objectContaining({ message_thread_id: 100 })],
+        [-1002222222222, expect.objectContaining({ message_thread_id: 200 })],
+      ]);
     });
   });
 
@@ -273,6 +300,33 @@ describe('sla.worker', () => {
       expect(escalation).toContain(
         formatMessage(messages.sla.escalation, { hours: defaults.escalationMinutes / 60 })
       );
+    });
+
+    it('should take the minutes from the current settings for an old job without them', async () => {
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+      const oldJob = { userId: 'user-1', topicId: 100, level: 'second' } as const;
+
+      await runJob(oldJob);
+
+      expect(sentTopicText()).toContain(formatMessage(messages.sla.second, { minutes: 45 }));
+    });
+
+    it('should name the minutes of the job even after the project settings changed', async () => {
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'first', minutes: 7 });
+
+      expect(sentTopicText()).toContain(formatMessage(messages.sla.first, { minutes: 7 }));
+      expect(findProject).not.toHaveBeenCalled();
+    });
+
+    it('should name the hours of the job in the escalation reminder and dm', async () => {
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'escalation', minutes: 90 });
+
+      expect(sentTopicText()).toContain(formatMessage(messages.sla.escalation, { hours: 1.5 }));
+      expect(sendDmToAdmins.mock.calls[0]?.[2]).toContain('более 1.5 часов');
     });
 
     it('should fail the job so it is retried when the project cannot be read', async () => {

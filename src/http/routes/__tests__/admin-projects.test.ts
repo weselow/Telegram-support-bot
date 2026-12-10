@@ -1,0 +1,470 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { Account, Project } from '../../../generated/prisma/client.js';
+import type { ProjectWithLinks } from '../../../db/repositories/project.repository.js';
+
+const { env } = vi.hoisted(() => ({
+  env: {
+    NODE_ENV: 'test' as const,
+    SERVICE_BOT_USERNAME: 'service_bot',
+    SERVICE_OWNER_TG_IDS: [111n],
+  },
+}));
+
+vi.mock('../../../config/env.js', () => ({ env }));
+vi.mock('../../../config/sentry.js', () => ({ captureError: vi.fn() }));
+vi.mock('../../../utils/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('../../../services/admin-session.service.js', () => ({
+  ADMIN_SESSION_TTL_SECONDS: 60,
+  touchAdminSession: vi.fn(),
+  deleteAdminSession: vi.fn(),
+}));
+vi.mock('../../../db/repositories/account.repository.js', () => ({
+  normalizeTgUsername: (name: string) => name.toLowerCase(),
+  accountRepository: { findById: vi.fn() },
+}));
+vi.mock('../../../db/repositories/project.repository.js', () => ({
+  projectRepository: {
+    findById: vi.fn(),
+    findWithLinksByAccountId: vi.fn(),
+    findWithLinksById: vi.fn(),
+    createWithinLimit: vi.fn(),
+  },
+}));
+vi.mock('../../../db/repositories/user.repository.js', () => ({
+  userRepository: { countOpenByProject: vi.fn() },
+}));
+vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
+vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
+
+import { adminRoutes } from '../admin/index.js';
+import { touchAdminSession } from '../../../services/admin-session.service.js';
+import { accountRepository } from '../../../db/repositories/account.repository.js';
+import { projectRepository } from '../../../db/repositories/project.repository.js';
+import { userRepository } from '../../../db/repositories/user.repository.js';
+import { captureError } from '../../../config/sentry.js';
+import { logger } from '../../../utils/logger.js';
+
+function account(overrides: Partial<Account>): Account {
+  return {
+    id: 4,
+    tgUserId: 555n,
+    tgUsername: 'owner_name',
+    name: 'Иван',
+    status: 'APPROVED',
+    requestSite: null,
+    requestNote: null,
+    lastLoginAt: null,
+    projectLimit: null,
+    createdAt: new Date('2026-12-01T00:00:00Z'),
+    updatedAt: new Date('2026-12-01T00:00:00Z'),
+    ...overrides,
+  };
+}
+
+function project(overrides: Partial<Project>): Project {
+  return {
+    id: 10,
+    accountId: 4,
+    name: 'Мебель Дом',
+    publicKey: 'pk_00000000000000000000000000000000',
+    timezone: null,
+    allowAnyOrigin: false,
+    slaFirstReminderMinutes: null,
+    slaSecondReminderMinutes: null,
+    slaEscalationMinutes: null,
+    autocloseDays: null,
+    escalationTgUserId: null,
+    widgetSettings: null,
+    texts: null,
+    wizardSteps: null,
+    createdAt: new Date('2026-12-02T00:00:00Z'),
+    updatedAt: new Date('2026-12-02T00:00:00Z'),
+    ...overrides,
+  };
+}
+
+function withLinks(
+  overrides: Partial<Project>,
+  links: Partial<Pick<ProjectWithLinks, 'domains' | 'telegramConnection'>> = {}
+): ProjectWithLinks {
+  return { ...project(overrides), domains: [], telegramConnection: null, ...links };
+}
+
+/** Аккаунты по номеру; cookie сессии — 'tok-<номер>' */
+let accounts: Map<number, Account>;
+
+function cookieOf(accountId: number): Record<string, string> {
+  return { cookie: `admin_session=tok-${String(accountId)}` };
+}
+
+describe('admin-projects', () => {
+  let app: FastifyInstance;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    accounts = new Map([
+      [4, account({})],
+      [5, account({ id: 5, tgUserId: 777n, status: 'PENDING' })],
+      [6, account({ id: 6, tgUserId: 111n, status: 'APPROVED' })],
+    ]);
+    vi.mocked(touchAdminSession).mockImplementation((token) =>
+      Promise.resolve(Number(token.replace('tok-', '')))
+    );
+    vi.mocked(accountRepository.findById).mockImplementation((id) =>
+      Promise.resolve(accounts.get(id) ?? null)
+    );
+    vi.mocked(userRepository.countOpenByProject).mockResolvedValue(new Map());
+    app = Fastify();
+    await app.register(adminRoutes);
+    await app.ready();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  describe('GET /api/admin/projects', () => {
+    it('should list the account projects with domain, connection, open tickets and limit', async () => {
+      vi.mocked(projectRepository.findWithLinksByAccountId).mockResolvedValue([
+        withLinks(
+          { id: 10 },
+          {
+            domains: [{ domain: 'mebel-dom.example' }],
+            telegramConnection: { status: 'ACTIVE', groupId: -100n, botUsername: 'mebel_bot' },
+          }
+        ),
+        withLinks(
+          { id: 11, name: 'Кухни' },
+          {
+            telegramConnection: { status: 'GROUP_LOST', groupId: null, botUsername: 'kuhni_bot' },
+          }
+        ),
+        withLinks({ id: 12, name: 'Матрасы' }),
+      ]);
+      vi.mocked(userRepository.countOpenByProject).mockResolvedValue(new Map([[10, 3]]));
+
+      const response = await app.inject({ url: '/api/admin/projects', headers: cookieOf(4) });
+
+      expect(response.statusCode).toBe(200);
+      expect(projectRepository.findWithLinksByAccountId).toHaveBeenCalledWith(4);
+      expect(userRepository.countOpenByProject).toHaveBeenCalledTimes(1);
+      expect(userRepository.countOpenByProject).toHaveBeenCalledWith([10, 11, 12]);
+      expect(response.json()).toEqual({
+        success: true,
+        data: {
+          projects: [
+            {
+              id: 10,
+              name: 'Мебель Дом',
+              domain: 'mebel-dom.example',
+              connection: { status: 'ACTIVE', hasGroup: true, botUsername: 'mebel_bot' },
+              openTickets: 3,
+            },
+            {
+              id: 11,
+              name: 'Кухни',
+              domain: null,
+              connection: { status: 'GROUP_LOST', hasGroup: false, botUsername: 'kuhni_bot' },
+              openTickets: 0,
+            },
+            { id: 12, name: 'Матрасы', domain: null, connection: null, openTickets: 0 },
+          ],
+          limit: { used: 3, max: 5 },
+        },
+      });
+    });
+
+    it('should take the account own project limit when it is set', async () => {
+      accounts.set(4, account({ projectLimit: 12 }));
+      vi.mocked(projectRepository.findWithLinksByAccountId).mockResolvedValue([]);
+
+      const response = await app.inject({ url: '/api/admin/projects', headers: cookieOf(4) });
+
+      expect(response.json()).toEqual({
+        success: true,
+        data: { projects: [], limit: { used: 0, max: 12 } },
+      });
+    });
+
+    it('should show the service owner only own projects', async () => {
+      vi.mocked(projectRepository.findWithLinksByAccountId).mockResolvedValue([]);
+
+      await app.inject({ url: '/api/admin/projects', headers: cookieOf(6) });
+
+      expect(projectRepository.findWithLinksByAccountId).toHaveBeenCalledWith(6);
+    });
+
+    it('should answer 401 without a session', async () => {
+      const response = await app.inject({ url: '/api/admin/projects' });
+
+      expect(response.statusCode).toBe(401);
+      expect(projectRepository.findWithLinksByAccountId).not.toHaveBeenCalled();
+    });
+
+    it('should answer 500 and report when the database fails', async () => {
+      const error = new Error('db down');
+      vi.mocked(projectRepository.findWithLinksByAccountId).mockRejectedValue(error);
+
+      const response = await app.inject({ url: '/api/admin/projects', headers: cookieOf(4) });
+
+      expect(response.statusCode).toBe(500);
+      expect(response.json()).toMatchObject({ error: { code: 'INTERNAL_ERROR' } });
+      expect(captureError).toHaveBeenCalledWith(error, {
+        action: 'listAdminProjects',
+        accountId: 4,
+      });
+    });
+  });
+
+  describe('not admitted account (PENDING)', () => {
+    it.each([
+      ['GET', '/api/admin/projects'],
+      ['POST', '/api/admin/projects'],
+      ['GET', '/api/admin/projects/10'],
+    ] as const)('should answer 403 on %s %s', async (method, url) => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ accountId: 5 }));
+
+      const response = await app.inject({
+        method,
+        url,
+        headers: cookieOf(5),
+        ...(method === 'POST' ? { payload: { name: 'Сайт' } } : {}),
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ error: { code: 'ACCOUNT_NOT_APPROVED' } });
+      expect(projectRepository.createWithinLimit).not.toHaveBeenCalled();
+      expect(projectRepository.findWithLinksByAccountId).not.toHaveBeenCalled();
+      expect(projectRepository.findWithLinksById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('POST /api/admin/projects', () => {
+    function create(payload: unknown) {
+      return app.inject({
+        method: 'POST',
+        url: '/api/admin/projects',
+        headers: cookieOf(4),
+        payload: payload as Record<string, unknown>,
+      });
+    }
+
+    it('should create a project with the trimmed name and answer 201', async () => {
+      vi.mocked(projectRepository.createWithinLimit).mockResolvedValue(
+        project({ id: 20, name: 'Новый сайт' })
+      );
+
+      const response = await create({ name: '  Новый сайт  ' });
+
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toEqual({
+        success: true,
+        data: { id: 20, name: 'Новый сайт', domain: null, connection: null, openTickets: 0 },
+      });
+      expect(projectRepository.createWithinLimit).toHaveBeenCalledWith(
+        { accountId: 4, name: 'Новый сайт' },
+        expect.any(Function)
+      );
+      expect(logger.info).toHaveBeenCalledWith({ accountId: 4, projectId: 20 }, 'Project created');
+    });
+
+    it('should pass the limit rule that reads the locked account row', async () => {
+      vi.mocked(projectRepository.createWithinLimit).mockResolvedValue(project({ id: 20 }));
+
+      await create({ name: 'Сайт' });
+
+      const limitOf = vi.mocked(projectRepository.createWithinLimit).mock.calls[0]?.[1];
+      expect(limitOf?.({ projectLimit: null })).toBe(5);
+      expect(limitOf?.({ projectLimit: 8 })).toBe(8);
+    });
+
+    it('should answer 409 PROJECT_LIMIT_REACHED when the limit is reached', async () => {
+      vi.mocked(projectRepository.createWithinLimit).mockResolvedValue(null);
+
+      const response = await create({ name: 'Шестой' });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toEqual({
+        success: false,
+        error: { code: 'PROJECT_LIMIT_REACHED', message: 'Project limit reached' },
+      });
+    });
+
+    it.each([
+      ['no name', {}],
+      ['empty', { name: '' }],
+      ['only spaces', { name: '   ' }],
+      ['too long', { name: 'я'.repeat(101) }],
+      ['control character', { name: 'Сайт\u0007' }],
+      ['line break inside', { name: 'Сай\nт' }],
+      ['zero width space (Cf)', { name: 'Сай\u200Bт' }],
+      ['right-to-left override (Cf)', { name: '\u202EСайт' }],
+      ['soft hyphen (Cf)', { name: 'Сай\u00ADт' }],
+      ['line separator (Zl)', { name: 'Сай\u2028т' }],
+      ['paragraph separator (Zp)', { name: 'Сай\u2029т' }],
+      ['not a string', { name: 42 }],
+    ])('should answer 400 INVALID_NAME for %s', async (_case, payload) => {
+      const response = await create(payload);
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: { code: 'INVALID_NAME' } });
+      expect(projectRepository.createWithinLimit).not.toHaveBeenCalled();
+    });
+
+    it('should accept a name of exactly 100 characters, counting emoji as one', async () => {
+      vi.mocked(projectRepository.createWithinLimit).mockResolvedValue(project({ id: 21 }));
+      const name = '🛋'.repeat(100);
+
+      const response = await create({ name });
+
+      expect(response.statusCode).toBe(201);
+    });
+
+    it('should answer 500 and report when creation fails', async () => {
+      const error = new Error('db down');
+      vi.mocked(projectRepository.createWithinLimit).mockRejectedValue(error);
+
+      const response = await create({ name: 'Сайт' });
+
+      expect(response.statusCode).toBe(500);
+      expect(captureError).toHaveBeenCalledWith(error, {
+        action: 'createAdminProject',
+        accountId: 4,
+      });
+    });
+  });
+
+  describe('GET /api/admin/projects/:projectId', () => {
+    it('should give the own project in the list form', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 10 }));
+      vi.mocked(projectRepository.findWithLinksById).mockResolvedValue(
+        withLinks({ id: 10 }, { domains: [{ domain: 'mebel-dom.example' }] })
+      );
+      vi.mocked(userRepository.countOpenByProject).mockResolvedValue(new Map([[10, 2]]));
+
+      const response = await app.inject({ url: '/api/admin/projects/10', headers: cookieOf(4) });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        success: true,
+        data: {
+          id: 10,
+          name: 'Мебель Дом',
+          domain: 'mebel-dom.example',
+          connection: null,
+          openTickets: 2,
+        },
+      });
+    });
+
+    it('should answer 404 when the project vanished between the check and the read', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 10 }));
+      vi.mocked(projectRepository.findWithLinksById).mockResolvedValue(null);
+
+      const response = await app.inject({ url: '/api/admin/projects/10', headers: cookieOf(4) });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ error: { code: 'PROJECT_NOT_FOUND' } });
+    });
+
+    it('should answer 500 and report when reading the project fails', async () => {
+      const error = new Error('db down');
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 10 }));
+      vi.mocked(projectRepository.findWithLinksById).mockRejectedValue(error);
+
+      const response = await app.inject({ url: '/api/admin/projects/10', headers: cookieOf(4) });
+
+      expect(response.statusCode).toBe(500);
+      expect(captureError).toHaveBeenCalledWith(error, {
+        action: 'getAdminProject',
+        projectId: 10,
+      });
+    });
+  });
+
+  /**
+   * Каждый маршрут проекта (/api/admin/projects/:projectId*). Новый маршрут
+   * в области проекта добавляет сюда строку.
+   */
+  const PROJECT_ROUTES = [['GET', '']] as const;
+  const NOT_FOUND = {
+    success: false,
+    error: { code: 'PROJECT_NOT_FOUND', message: 'Project not found' },
+  };
+
+  describe.each(PROJECT_ROUTES)(
+    'project owner check on %s /api/admin/projects/:projectId%s',
+    (method, tail) => {
+      function call(projectId: string, accountId = 4) {
+        return app.inject({
+          method,
+          url: `/api/admin/projects/${projectId}${tail}`,
+          headers: cookieOf(accountId),
+        });
+      }
+
+      it('should answer 404 for a project of another account', async () => {
+        vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 30, accountId: 99 }));
+
+        const response = await call('30');
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+        expect(projectRepository.findWithLinksById).not.toHaveBeenCalled();
+      });
+
+      it('should answer the same 404 to the service owner for a foreign project', async () => {
+        vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 30, accountId: 4 }));
+
+        const response = await call('30', 6);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+      });
+
+      it('should answer the same 404 for a project that does not exist', async () => {
+        vi.mocked(projectRepository.findById).mockResolvedValue(null);
+
+        const response = await call('31');
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual(NOT_FOUND);
+      });
+
+      it.each(['abc', '0', '01', '-1', '1.5', '1e3', '2147483648', '99999999999999999999'])(
+        'should answer the same 404 for project id %s without asking the database',
+        async (projectId) => {
+          const response = await call(projectId);
+
+          expect(response.statusCode).toBe(404);
+          expect(response.json()).toEqual(NOT_FOUND);
+          expect(projectRepository.findById).not.toHaveBeenCalled();
+        }
+      );
+
+      it('should answer 401 without a session before looking at the project', async () => {
+        const response = await app.inject({ method, url: `/api/admin/projects/10${tail}` });
+
+        expect(response.statusCode).toBe(401);
+        expect(projectRepository.findById).not.toHaveBeenCalled();
+      });
+
+      it('should answer 500 and report when the owner check fails', async () => {
+        const error = new Error('db down');
+        vi.mocked(projectRepository.findById).mockRejectedValue(error);
+
+        const response = await call('10');
+
+        expect(response.statusCode).toBe(500);
+        expect(captureError).toHaveBeenCalledWith(error, {
+          action: 'checkAdminProject',
+          accountId: 4,
+          projectId: 10,
+        });
+      });
+    }
+  );
+});

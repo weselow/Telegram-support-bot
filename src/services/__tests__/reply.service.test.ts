@@ -339,6 +339,21 @@ describe('reply.service', () => {
       });
     });
 
+    it('should report a known refusal of the DM as failed, without Sentry', async () => {
+      telegramDeliver.mockResolvedValue({ delivered: false, failure: 'bot_not_running' });
+
+      const result = await deliverSupportReply(linkedVisitor, textReply);
+
+      expect(captureError).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        record,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'failed', error: 'bot_not_running' },
+          { channel: 'WEB', status: 'delivered' },
+        ],
+      });
+    });
+
     it('should keep the record and report the widget refusal after the DM sent', async () => {
       const error = new Error('Socket closed');
       webDeliver.mockRejectedValue(error);

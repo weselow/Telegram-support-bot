@@ -26,41 +26,52 @@ export async function startHandler(ctx: BotContext): Promise<void> {
     return;
   }
 
-  let onboardingState: OnboardingState = {
-    step: 'awaiting_question',
-  };
-
-  // Handle SHORT_ID from /ask-support redirect
-  if (payload && SHORT_ID_PATTERN.test(payload)) {
-    logger.debug({ tgUserId, payload }, 'Processing start with payload');
-
-    const redirectData = await getRedirectData(payload);
-
-    if (redirectData) {
-      logger.info(
-        { tgUserId, ip: redirectData.ip, city: redirectData.city },
-        'User arrived from website redirect',
-      );
-
-      const sourceUrl = redirectData.sourceUrl;
-      const sourceCity = redirectData.city;
-      const ip = redirectData.ip;
-
-      onboardingState = {
-        step: 'awaiting_question',
-        ...(sourceUrl && { sourceUrl }),
-        ...(sourceCity && { sourceCity }),
-        ...(ip && { ip }),
-      };
-    } else {
-      logger.debug({ tgUserId, payload }, 'No redirect data found for payload');
-    }
+  const onboardingState: OnboardingState | null =
+    payload && SHORT_ID_PATTERN.test(payload)
+      ? await redirectOnboardingState(ctx, tgUserId, payload)
+      : { step: 'awaiting_question' };
+  if (!onboardingState) {
+    return;
   }
 
   // Start onboarding flow
   await setOnboardingState(ctx.project.projectId, BigInt(tgUserId), onboardingState);
 
   await ctx.reply(formatMessage(messages.welcome, { site: DEFAULT_PROJECT_SITE_NAME }));
+}
+
+/**
+ * Начало онбординга по короткой ссылке с сайта (/ask-support): откуда пришёл
+ * посетитель. null — ссылка сайта другого проекта, посетителю уже ответили:
+ * обращение в этом боте не начинаем.
+ */
+async function redirectOnboardingState(
+  ctx: BotContext,
+  tgUserId: number,
+  payload: string
+): Promise<OnboardingState | null> {
+  logger.debug({ tgUserId, payload }, 'Processing start with payload');
+
+  const lookup = await getRedirectData(payload, ctx.project.projectId);
+  if (lookup.status === 'otherProject') {
+    // Посетитель пришёл с кнопки на сайте, а не из виджета — совет про веб-чат его запутает
+    await ctx.reply(messages.startLink.siteInvalid);
+    return null;
+  }
+  if (lookup.status === 'notFound') {
+    logger.debug({ tgUserId, payload }, 'No redirect data found for payload');
+    return { step: 'awaiting_question' };
+  }
+
+  const { sourceUrl, city: sourceCity, ip } = lookup.data;
+  logger.info({ tgUserId, ip, city: sourceCity }, 'User arrived from website redirect');
+
+  return {
+    step: 'awaiting_question',
+    ...(sourceUrl && { sourceUrl }),
+    ...(sourceCity && { sourceCity }),
+    ...(ip && { ip }),
+  };
 }
 
 async function handleLinkToken(ctx: BotContext, token: string): Promise<void> {
@@ -74,16 +85,16 @@ async function handleLinkToken(ctx: BotContext, token: string): Promise<void> {
 
   logger.info({ tgUserId, token }, 'Processing Telegram link token');
 
-  const user = await processLinkToken(
-    token,
-    BigInt(tgUserId),
+  // Ссылку принимает только бот проекта посетителя
+  const user = await processLinkToken(token, ctx.project.projectId, {
+    tgUserId: BigInt(tgUserId),
     tgUsername,
-    tgFirstName
-  );
+    tgFirstName,
+  });
 
   if (!user) {
     logger.warn({ tgUserId, token }, 'Invalid or expired link token');
-    await ctx.reply('Ссылка недействительна или устарела. Попробуйте получить новую ссылку в веб-чате.');
+    await ctx.reply(messages.startLink.webChatInvalid);
     return;
   }
 

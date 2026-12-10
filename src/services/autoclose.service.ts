@@ -7,10 +7,14 @@ export async function startAutocloseTimer(userId: string, topicId: number): Prom
   try {
     // Срок проекта берётся сейчас, в момент постановки: смена настроек проекта
     // не двигает задачи, уже стоящие в очереди. Сбой чтения настроек — срок по умолчанию,
-    // автозакрытие не теряется
+    // автозакрытие не теряется. Число дней кладётся в задачу из того же чтения —
+    // текст в теме совпадёт с её сроком
     const settings = await getSettingsForUserOrDefaults(userId, 'startAutocloseTimer');
     logger.info({ userId, topicId, days: settings.autoclose.days }, 'Starting autoclose timer');
-    await scheduleAutocloseJob({ userId, topicId }, autocloseDelayMs(settings));
+    await scheduleAutocloseJob(
+      { userId, topicId, days: settings.autoclose.days },
+      autocloseDelayMs(settings)
+    );
     logger.debug({ userId, topicId }, 'Autoclose timer scheduled');
     return true;
   } catch (error) {

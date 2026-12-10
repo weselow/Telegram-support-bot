@@ -5,11 +5,21 @@ export interface SlaJobData {
   userId: string;
   topicId: number;
   level: 'first' | 'second' | 'escalation';
+  /**
+   * Срок этого уровня в минутах, по которому задача поставлена: им же подписан текст
+   * напоминания. Задачи, поставленные до появления поля, его не имеют.
+   */
+  minutes?: number;
 }
 
 export interface AutocloseJobData {
   userId: string;
   topicId: number;
+  /**
+   * Срок автозакрытия в днях, по которому задача поставлена: им же подписан текст.
+   * Задачи, поставленные до появления поля, его не имеют.
+   */
+  days?: number;
 }
 
 const DEFAULT_JOB_OPTIONS = {

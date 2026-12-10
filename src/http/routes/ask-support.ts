@@ -7,6 +7,7 @@ import { botFilterHook } from '../middleware/bot-filter.js';
 import { getLocationByIp, type DaDataLocation } from '../../services/geoip.service.js';
 import { checkIpRateLimit } from '../../services/rate-limit.service.js';
 import { resolveClickedPageUrl } from '../utils/page-url.js';
+import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 
 const REDIRECT_PREFIX = 'redirect:';
 const REDIRECT_TTL = 60 * 60; // 1 hour in seconds
@@ -23,6 +24,8 @@ const SHORT_ID_LENGTH = 8;
 type AskSupportRequest = FastifyRequest<{ Querystring: { pageUrl?: string } }>;
 
 export interface RedirectData {
+  /** Проект сайта, откуда пришёл посетитель; нет — ссылка создана до 9u9.5.3.3 */
+  projectId?: number;
   ip: string;
   sourceUrl: string | null;
   city: string | null;
@@ -59,6 +62,8 @@ export function askSupportRoute(fastify: FastifyInstance): void {
     // Generate short ID and save redirect data
     const shortId = generateShortId();
     const redirectData: RedirectData = {
+      // Проект сайта маршрут пока не знает — проект по умолчанию (до 9u9.5.5)
+      projectId: DEFAULT_PROJECT_ID,
       ip,
       sourceUrl,
       city: geoResult.city,
@@ -83,20 +88,52 @@ export function askSupportRoute(fastify: FastifyInstance): void {
   });
 }
 
-export async function getRedirectData(shortId: string): Promise<RedirectData | null> {
+/**
+ * Что нашлось по короткой ссылке: данные; ничего (нет, устарела, ошибка Redis);
+ * ссылка другого проекта — её открыли не в том боте.
+ */
+export type RedirectLookup =
+  | { status: 'found'; data: RedirectData }
+  | { status: 'notFound' }
+  | { status: 'otherProject' };
+
+const NOT_FOUND: RedirectLookup = { status: 'notFound' };
+
+/**
+ * Забрать данные короткой ссылки для бота проекта botProjectId. Ссылка
+ * одноразовая, но гасится только в боте своего проекта: открытая в чужом боте,
+ * она остаётся. Ссылки без проекта (созданы до 9u9.5.3.3, живут час) принимаются.
+ */
+export async function getRedirectData(
+  shortId: string,
+  botProjectId: number
+): Promise<RedirectLookup> {
   const redis = getRedisClient();
   const cacheKey = `${REDIRECT_PREFIX}${shortId}`;
 
   try {
-    // Atomic get + delete (one-time use)
-    const data = await redis.getdel(cacheKey);
-    if (!data) {
-      return null;
+    const stored = await redis.get(cacheKey);
+    if (!stored) {
+      return NOT_FOUND;
     }
 
-    return JSON.parse(data) as RedirectData;
+    const linkProjectId = (JSON.parse(stored) as RedirectData).projectId;
+    if (linkProjectId !== undefined && linkProjectId !== botProjectId) {
+      logger.warn(
+        { shortId, botProjectId, linkProjectId },
+        'Support link opened in a bot of another project'
+      );
+      return { status: 'otherProject' };
+    }
+
+    // Одноразовая: забирает тот, кто удалил первым
+    const claimed = await redis.getdel(cacheKey);
+    if (!claimed) {
+      return NOT_FOUND;
+    }
+    return { status: 'found', data: JSON.parse(claimed) as RedirectData };
   } catch (error) {
     logger.error({ error, shortId }, 'Failed to get redirect data');
-    return null;
+    return NOT_FOUND;
   }
 }

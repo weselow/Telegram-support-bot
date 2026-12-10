@@ -1,0 +1,198 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import Fastify, { type FastifyInstance } from 'fastify';
+import {
+  cleanDatabase,
+  connectTestDatabase,
+  disconnectTestDatabase,
+  testPrisma,
+} from '../../../db/__tests__/test-client.js';
+import { closeRedisClient, getRedisClient } from '../../../config/redis-client.js';
+import { generatePublicKey } from '../../../db/repositories/project.repository.js';
+import { createAdminSession } from '../../../services/admin-session.service.js';
+import { adminRoutes } from '../admin/index.js';
+
+vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: () => ({}) }));
+
+let tgCounter = 900_000;
+
+async function newAccount(
+  status: 'APPROVED' | 'PENDING',
+  projectLimit: number | null = null
+): Promise<{ id: number; cookie: string }> {
+  tgCounter += 1;
+  const account = await testPrisma.account.create({
+    data: { tgUserId: BigInt(tgCounter), status, projectLimit },
+  });
+  const token = await createAdminSession(account.id);
+  return { id: account.id, cookie: `admin_session=${token}` };
+}
+
+async function newProject(accountId: number, name = 'Сайт'): Promise<number> {
+  const project = await testPrisma.project.create({
+    data: { accountId, name, publicKey: generatePublicKey() },
+  });
+  return project.id;
+}
+
+async function clearSessions(): Promise<void> {
+  const redis = getRedisClient();
+  const keys = await redis.keys('admin:session:*');
+  if (keys.length > 0) {
+    await redis.del(...keys);
+  }
+}
+
+describe('admin projects (integration)', () => {
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    await connectTestDatabase();
+    app = Fastify();
+    await app.register(adminRoutes);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await clearSessions();
+    await closeRedisClient();
+    await cleanDatabase();
+    await disconnectTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await cleanDatabase();
+    await clearSessions();
+  });
+
+  function create(cookie: string, name: string) {
+    return app.inject({
+      method: 'POST',
+      url: '/api/admin/projects',
+      headers: { cookie },
+      payload: { name },
+    });
+  }
+
+  it('should not let concurrent creations go over the limit', async () => {
+    const owner = await newAccount('APPROVED', 3);
+    await newProject(owner.id);
+
+    const responses = await Promise.all(
+      Array.from({ length: 6 }, (_, index) => create(owner.cookie, `Сайт ${String(index)}`))
+    );
+
+    const codes = responses.map((response) => response.statusCode).sort();
+    expect(codes).toEqual([201, 201, 409, 409, 409, 409]);
+    expect(await testPrisma.project.count({ where: { accountId: owner.id } })).toBe(3);
+  });
+
+  it('should refuse the creation over the limit with 409', async () => {
+    const owner = await newAccount('APPROVED', 1);
+    await newProject(owner.id);
+
+    const response = await create(owner.cookie, 'Второй');
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'PROJECT_LIMIT_REACHED' } });
+  });
+
+  it('should create a project for the account and give it in the list', async () => {
+    const owner = await newAccount('APPROVED');
+
+    const created = await create(owner.cookie, '  Мебель Дом ');
+    const list = await app.inject({
+      url: '/api/admin/projects',
+      headers: { cookie: owner.cookie },
+    });
+
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json<{ data: { id: number } }>().data;
+    const stored = await testPrisma.project.findUniqueOrThrow({ where: { id } });
+    expect(stored).toMatchObject({ accountId: owner.id, name: 'Мебель Дом' });
+    expect(stored.publicKey).toMatch(/^pk_[0-9a-f]{32}$/);
+    expect(list.json()).toEqual({
+      success: true,
+      data: {
+        projects: [{ id, name: 'Мебель Дом', domain: null, connection: null, openTickets: 0 }],
+        limit: { used: 1, max: 5 },
+      },
+    });
+  });
+
+  it('should refuse a not admitted account (PENDING) and create nothing', async () => {
+    const applicant = await newAccount('PENDING');
+
+    const response = await create(applicant.cookie, 'Сайт');
+
+    expect(response.statusCode).toBe(403);
+    expect(await testPrisma.project.count({ where: { accountId: applicant.id } })).toBe(0);
+  });
+
+  it('should count open tickets and take the first domain in one list', async () => {
+    const owner = await newAccount('APPROVED');
+    const first = await newProject(owner.id, 'Первый');
+    const second = await newProject(owner.id, 'Второй');
+    await testPrisma.projectDomain.create({
+      data: { projectId: first, domain: 'b.example', createdAt: new Date('2026-12-02') },
+    });
+    await testPrisma.projectDomain.create({
+      data: { projectId: first, domain: 'a.example', createdAt: new Date('2026-12-03') },
+    });
+    await testPrisma.telegramConnection.create({
+      data: {
+        projectId: first,
+        botId: 123n,
+        botUsername: 'first_bot',
+        botTokenEncrypted: 'x',
+        webhookSecret: 'y',
+        groupId: -100123n,
+        status: 'GROUP_LOST',
+      },
+    });
+    const statuses = ['NEW', 'IN_PROGRESS', 'WAITING_CLIENT', 'CLOSED'] as const;
+    for (const [index, status] of statuses.entries()) {
+      await testPrisma.user.create({
+        data: { projectId: first, webSessionId: `s-${String(index)}`, status },
+      });
+    }
+    await testPrisma.user.create({
+      data: { projectId: second, webSessionId: 's-closed', status: 'CLOSED' },
+    });
+
+    const response = await app.inject({
+      url: '/api/admin/projects',
+      headers: { cookie: owner.cookie },
+    });
+
+    expect(response.json<{ data: { projects: unknown[] } }>().data.projects).toEqual([
+      {
+        id: first,
+        name: 'Первый',
+        domain: 'b.example',
+        connection: { status: 'GROUP_LOST', hasGroup: true, botUsername: 'first_bot' },
+        openTickets: 3,
+      },
+      { id: second, name: 'Второй', domain: null, connection: null, openTickets: 0 },
+    ]);
+  });
+
+  it('should give the own project and hide foreign and missing ones behind the same 404', async () => {
+    const owner = await newAccount('APPROVED');
+    const stranger = await newAccount('APPROVED');
+    const own = await newProject(owner.id, 'Свой');
+    const foreign = await newProject(stranger.id, 'Чужой');
+
+    const [ownResponse, foreignResponse, missingResponse] = await Promise.all(
+      [own, foreign, foreign + 1000].map((id) =>
+        app.inject({ url: `/api/admin/projects/${String(id)}`, headers: { cookie: owner.cookie } })
+      )
+    );
+
+    expect(ownResponse.statusCode).toBe(200);
+    expect(ownResponse.json()).toMatchObject({ data: { id: own, name: 'Свой' } });
+    expect(foreignResponse.statusCode).toBe(404);
+    expect(missingResponse.statusCode).toBe(404);
+    expect(foreignResponse.json()).toEqual(missingResponse.json());
+  });
+});

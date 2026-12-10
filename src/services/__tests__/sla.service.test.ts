@@ -62,15 +62,15 @@ describe('sla.service', () => {
       expect(result).toBe(true);
       expect(scheduleSlaJob).toHaveBeenCalledTimes(3);
       expect(scheduleSlaJob).toHaveBeenCalledWith(
-        { userId: 'user-1', topicId: 100, level: 'first' },
+        { userId: 'user-1', topicId: 100, level: 'first', minutes: 10 },
         600000
       );
       expect(scheduleSlaJob).toHaveBeenCalledWith(
-        { userId: 'user-1', topicId: 100, level: 'second' },
+        { userId: 'user-1', topicId: 100, level: 'second', minutes: 30 },
         1800000
       );
       expect(scheduleSlaJob).toHaveBeenCalledWith(
-        { userId: 'user-1', topicId: 100, level: 'escalation' },
+        { userId: 'user-1', topicId: 100, level: 'escalation', minutes: 120 },
         7200000
       );
     });
@@ -101,17 +101,26 @@ describe('sla.service', () => {
       await startSlaTimers('user-1', 100);
       await startSlaTimers('user-2', 200);
 
-      const delays = (userId: string, level: string): unknown =>
+      const call = (userId: string, level: string): unknown[] | undefined =>
         scheduleSlaJob.mock.calls.find(([data]) => {
           const job = data as { userId: string; level: string };
           return job.userId === userId && job.level === level;
-        })?.[1];
+        });
+      const delays = (userId: string, level: string): unknown => call(userId, level)?.[1];
+      const minutes = (userId: string, level: string): unknown =>
+        (call(userId, level)?.[0] as { minutes?: number } | undefined)?.minutes;
       expect(delays('user-1', 'first')).toBe(5 * MINUTE);
       expect(delays('user-1', 'second')).toBe(15 * MINUTE);
       expect(delays('user-1', 'escalation')).toBe(60 * MINUTE);
       expect(delays('user-2', 'first')).toBe(20 * MINUTE);
       expect(delays('user-2', 'second')).toBe(45 * MINUTE);
       expect(delays('user-2', 'escalation')).toBe(240 * MINUTE);
+      expect(minutes('user-1', 'first')).toBe(5);
+      expect(minutes('user-1', 'second')).toBe(15);
+      expect(minutes('user-1', 'escalation')).toBe(60);
+      expect(minutes('user-2', 'first')).toBe(20);
+      expect(minutes('user-2', 'second')).toBe(45);
+      expect(minutes('user-2', 'escalation')).toBe(240);
     });
 
     it('should take the default term where a project has no own value for it', async () => {
@@ -121,11 +130,11 @@ describe('sla.service', () => {
       await startSlaTimers('user-1', 100);
 
       expect(scheduleSlaJob).toHaveBeenCalledWith(
-        { userId: 'user-1', topicId: 100, level: 'first' },
+        { userId: 'user-1', topicId: 100, level: 'first', minutes: 3 },
         3 * MINUTE
       );
       expect(scheduleSlaJob).toHaveBeenCalledWith(
-        { userId: 'user-1', topicId: 100, level: 'second' },
+        { userId: 'user-1', topicId: 100, level: 'second', minutes: 30 },
         1800000
       );
     });
@@ -140,15 +149,15 @@ describe('sla.service', () => {
       expect(result).toBe(true);
       expect(scheduleSlaJob).toHaveBeenCalledTimes(3);
       expect(scheduleSlaJob).toHaveBeenCalledWith(
-        { userId: 'user-1', topicId: 100, level: 'first' },
+        { userId: 'user-1', topicId: 100, level: 'first', minutes: 10 },
         10 * MINUTE
       );
       expect(scheduleSlaJob).toHaveBeenCalledWith(
-        { userId: 'user-1', topicId: 100, level: 'second' },
+        { userId: 'user-1', topicId: 100, level: 'second', minutes: 30 },
         30 * MINUTE
       );
       expect(scheduleSlaJob).toHaveBeenCalledWith(
-        { userId: 'user-1', topicId: 100, level: 'escalation' },
+        { userId: 'user-1', topicId: 100, level: 'escalation', minutes: 120 },
         120 * MINUTE
       );
       const { logger } = await import('../../utils/logger.js');

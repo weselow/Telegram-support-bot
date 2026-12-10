@@ -1,0 +1,108 @@
+import type { Account, TelegramConnectionStatus } from '../generated/prisma/client.js';
+import { projectLimitOf } from '../constants/project.js';
+import { projectRepository, type ProjectWithLinks } from '../db/repositories/project.repository.js';
+import { userRepository } from '../db/repositories/user.repository.js';
+import { logger } from '../utils/logger.js';
+
+/** Проекты аккаунта для кабинета: список, один проект, создание с пределом */
+
+/** Самое длинное название проекта, в знаках */
+export const PROJECT_NAME_MAX_LENGTH = 100;
+
+/**
+ * Управляющие знаки — в названии не допускаются: C0, DEL, C1 (Cc), невидимые знаки
+ * форматирования и смены направления текста (Cf: U+200B, U+202E…), разделители строки
+ * и абзаца (U+2028, U+2029)
+ */
+const CONTROL_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+export interface ProjectConnectionView {
+  status: TelegramConnectionStatus;
+  hasGroup: boolean;
+  botUsername: string;
+}
+
+/** Проект, каким его видит кабинет */
+export interface ProjectView {
+  id: number;
+  name: string;
+  /** Первый домен проекта; null — доменов нет */
+  domain: string | null;
+  /** Связка с Telegram; null — бот ещё не подключён */
+  connection: ProjectConnectionView | null;
+  /** Обращения проекта не в закрытом статусе */
+  openTickets: number;
+}
+
+export interface ProjectListResult {
+  projects: ProjectView[];
+  limit: { used: number; max: number };
+}
+
+/** Название из тела запроса: обрезано, 1..100 знаков, без управляющих; иначе null */
+export function parseProjectName(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || !('name' in body)) {
+    return null;
+  }
+  const raw: unknown = body.name;
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const name = raw.trim();
+  // Знак — кодовая точка Юникода, как char_length в PostgreSQL
+  const length = Array.from(name).length;
+  if (length === 0 || length > PROJECT_NAME_MAX_LENGTH || CONTROL_CHARS.test(name)) {
+    return null;
+  }
+  return name;
+}
+
+function toView(project: ProjectWithLinks, openTickets: number): ProjectView {
+  const connection = project.telegramConnection;
+  return {
+    id: project.id,
+    name: project.name,
+    domain: project.domains[0]?.domain ?? null,
+    connection: connection
+      ? {
+          status: connection.status,
+          hasGroup: connection.groupId !== null,
+          botUsername: connection.botUsername,
+        }
+      : null,
+    openTickets,
+  };
+}
+
+export async function listAccountProjects(account: Account): Promise<ProjectListResult> {
+  const projects = await projectRepository.findWithLinksByAccountId(account.id);
+  const open = await userRepository.countOpenByProject(projects.map((project) => project.id));
+  return {
+    projects: projects.map((project) => toView(project, open.get(project.id) ?? 0)),
+    limit: { used: projects.length, max: projectLimitOf(account) },
+  };
+}
+
+/** Один проект; null — его нет (принадлежность проверяет хук маршрута) */
+export async function getProjectView(projectId: number): Promise<ProjectView | null> {
+  const project = await projectRepository.findWithLinksById(projectId);
+  if (!project) {
+    return null;
+  }
+  const open = await userRepository.countOpenByProject([project.id]);
+  return toView(project, open.get(project.id) ?? 0);
+}
+
+/** Новый проект аккаунта; null — предел числа проектов достигнут */
+export async function createAccountProject(
+  accountId: number,
+  name: string
+): Promise<ProjectView | null> {
+  const project = await projectRepository.createWithinLimit({ accountId, name }, projectLimitOf);
+  if (!project) {
+    logger.info({ accountId }, 'Project not created: limit reached');
+    return null;
+  }
+  logger.info({ accountId, projectId: project.id }, 'Project created');
+  return { id: project.id, name: project.name, domain: null, connection: null, openTickets: 0 };
+}

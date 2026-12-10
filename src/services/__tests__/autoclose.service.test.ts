@@ -62,9 +62,9 @@ describe('autoclose.service', () => {
       await startAutocloseTimer('user-1', 100);
       await startAutocloseTimer('user-2', 200);
 
-      expect(scheduleAutocloseJob).toHaveBeenCalledWith({ userId: 'user-1', topicId: 100 }, 3 * DAY);
+      expect(scheduleAutocloseJob).toHaveBeenCalledWith({ userId: 'user-1', topicId: 100, days: 3 }, 3 * DAY);
       expect(scheduleAutocloseJob).toHaveBeenCalledWith(
-        { userId: 'user-2', topicId: 200 },
+        { userId: 'user-2', topicId: 200, days: 14 },
         14 * DAY
       );
     });
@@ -72,7 +72,7 @@ describe('autoclose.service', () => {
     it('should use the default term for a project without its own value', async () => {
       await startAutocloseTimer('user-3', 300);
 
-      expect(scheduleAutocloseJob).toHaveBeenCalledWith({ userId: 'user-3', topicId: 300 }, 7 * DAY);
+      expect(scheduleAutocloseJob).toHaveBeenCalledWith({ userId: 'user-3', topicId: 300, days: 7 }, 7 * DAY);
     });
 
     it('should return true when the timer is scheduled', async () => {
@@ -85,7 +85,7 @@ describe('autoclose.service', () => {
 
       expect(await startAutocloseTimer('user-1', 100)).toBe(true);
 
-      expect(scheduleAutocloseJob).toHaveBeenCalledWith({ userId: 'user-1', topicId: 100 }, 7 * DAY);
+      expect(scheduleAutocloseJob).toHaveBeenCalledWith({ userId: 'user-1', topicId: 100, days: 7 }, 7 * DAY);
       const { logger } = await import('../../utils/logger.js');
       const { captureError } = await import('../../config/sentry.js');
       expect(logger.error).toHaveBeenCalled();

@@ -225,6 +225,7 @@ describe('routes', () => {
     fakeServer({
       'GET /api/admin/me': ok(meOf('owner')),
       'POST /api/admin/auth/logout': fail(503, 'SERVICE_UNAVAILABLE'),
+      'GET /api/admin/projects': ok({ projects: [], limit: { used: 0, max: 5 } }),
     })
 
     renderApp('/projects')

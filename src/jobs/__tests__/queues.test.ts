@@ -134,18 +134,20 @@ describe('queues', () => {
   });
 
   describe('scheduleSlaJob', () => {
+    // Имя и номер задачи не зависят от числа минут: по номеру её находит отмена,
+    // и задачи, поставленные до появления поля, отменяются так же
     it('should add a job with delay and deterministic id', async () => {
       const { scheduleSlaJob } = await importQueues();
 
       const jobId = await scheduleSlaJob(
-        { userId: 'user-1', topicId: 100, level: 'first' },
+        { userId: 'user-1', topicId: 100, level: 'first', minutes: 10 },
         600000
       );
 
       expect(jobId).toBe('job-1');
       expect(queueAdd).toHaveBeenCalledWith(
         'sla-user-1-first',
-        { userId: 'user-1', topicId: 100, level: 'first' },
+        { userId: 'user-1', topicId: 100, level: 'first', minutes: 10 },
         { delay: 600000, jobId: 'sla-user-1-100-first' }
       );
     });
@@ -167,12 +169,15 @@ describe('queues', () => {
     it('should add a job with delay and deterministic id', async () => {
       const { scheduleAutocloseJob } = await importQueues();
 
-      const jobId = await scheduleAutocloseJob({ userId: 'user-1', topicId: 100 }, 3600000);
+      const jobId = await scheduleAutocloseJob(
+        { userId: 'user-1', topicId: 100, days: 7 },
+        3600000
+      );
 
       expect(jobId).toBe('job-1');
       expect(queueAdd).toHaveBeenCalledWith(
         'autoclose-user-1',
-        { userId: 'user-1', topicId: 100 },
+        { userId: 'user-1', topicId: 100, days: 7 },
         { delay: 3600000, jobId: 'autoclose-user-1-100' }
       );
     });
