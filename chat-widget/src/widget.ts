@@ -22,6 +22,7 @@ import {
   TelegramLink
 } from './ui'
 import { errorLogger } from './utils/error-logger'
+import { withWidgetKey } from './utils/widget-key'
 
 /**
  * Widget version, taken from chat-widget/package.json at build time.
@@ -29,6 +30,11 @@ import { errorLogger } from './utils/error-logger'
  * it exists so the footer never renders "vundefined".
  */
 export const WIDGET_VERSION = process.env.WIDGET_VERSION ?? 'dev'
+
+/** Shown once when the server does not know the project key of the embed code. */
+export const WIDGET_KEY_UNKNOWN_MESSAGE =
+  '[ChatWidget] The support server does not know the project key (data-key) of this embed code, ' +
+  'so the chat button is not shown. Copy the embed code from the project settings again.'
 
 export class ChatWidget {
   private config: WidgetConfig
@@ -47,6 +53,8 @@ export class ChatWidget {
   private telegramLink: TelegramLink | null = null
 
   private initialized = false
+  // The server does not know the project key: the widget stays hidden for good
+  private keyRejected = false
   private _sessionId: string | null = null
   private resizeHandler: (() => void) | null = null
   private botInfo: { name: string; avatarUrl: string | null } | null = null
@@ -74,13 +82,13 @@ export class ChatWidget {
     )
 
     // Initialize error logger
-    errorLogger.init({ apiUrl: this.config.apiUrl })
+    errorLogger.init({ apiUrl: this.config.apiUrl, key: this.config.key })
 
     // Initialize managers
     this.state = new StateManager()
-    this.httpClient = new HttpClient(this.config.apiUrl)
+    this.httpClient = new HttpClient(this.config.apiUrl, this.config.key)
     this.wsClient = new WebSocketClient({
-      url: this.config.wsUrl
+      url: withWidgetKey(this.config.wsUrl, this.config.key)
     })
 
     // Setup WebSocket handlers
@@ -99,13 +107,21 @@ export class ChatWidget {
    * Initialize widget
    */
   async init(): Promise<void> {
-    if (this.initialized) return
+    if (this.initialized || this.keyRejected) return
 
     await domReady()
 
     try {
-      // Load base CSS
-      await loadCSS(`${this.config.baseUrl}/base.css`)
+      // Load base CSS and send the presence signal, which also checks the project key
+      const [, presence] = await Promise.all([
+        loadCSS(`${this.config.baseUrl}/base.css`),
+        this.httpClient.reportPresence()
+      ])
+      if (presence === 'key-unknown') {
+        this.keyRejected = true
+        console.warn(WIDGET_KEY_UNKNOWN_MESSAGE)
+        return
+      }
 
       // Create UI components
       this.createButton()
@@ -140,6 +156,7 @@ export class ChatWidget {
     if (!this.initialized) {
       await this.init()
     }
+    if (this.keyRejected) return
 
     this.button?.hide()
     this.container?.open()

@@ -141,5 +141,21 @@ describe('parseScriptConfig', () => {
       expect(config.autoOpen).toBe(false)
       expect(config.sound).toBe(true)
     })
+
+    it('should read the project key from data-key', () => {
+      const script = scriptWith('https://chat.example.com/w/chat-widget.js', {
+        key: 'pk_' + 'a'.repeat(32)
+      })
+
+      const config = parseScriptConfig(script)
+
+      expect(config.key).toBe('pk_' + 'a'.repeat(32))
+    })
+
+    it('should leave the key out when data-key is absent', () => {
+      const config = parseScriptConfig(scriptWith('https://chat.example.com/w/chat-widget.js', {}))
+
+      expect(config.key).toBeUndefined()
+    })
   })
 })

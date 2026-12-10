@@ -3,6 +3,8 @@
  * Batches errors and sends to backend endpoint
  */
 
+import { withWidgetKey } from './widget-key'
+
 export type ErrorLevel = 'error' | 'warn'
 
 export interface ErrorContext {
@@ -27,6 +29,8 @@ interface QueuedError {
 
 interface ErrorLoggerConfig {
   apiUrl: string
+  /** Public project key, added to the errors address */
+  key?: string
   batchIntervalMs?: number
   maxErrorsPerMinute?: number
   maxQueueSize?: number
@@ -39,7 +43,7 @@ const DEFAULT_CONFIG = {
 }
 
 class ErrorLogger {
-  private config: Required<ErrorLoggerConfig>
+  private config: Required<Omit<ErrorLoggerConfig, 'key'>> & Pick<ErrorLoggerConfig, 'key'>
   private queue: QueuedError[] = []
   private errorTimestamps: number[] = []
   private batchTimer: ReturnType<typeof setTimeout> | null = null
@@ -248,7 +252,7 @@ class ErrorLogger {
 
   private async sendErrors(errors: QueuedError[]): Promise<void> {
     try {
-      await fetch(`${this.config.apiUrl}/api/widget/errors`, {
+      await fetch(withWidgetKey(`${this.config.apiUrl}/api/widget/errors`, this.config.key), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
