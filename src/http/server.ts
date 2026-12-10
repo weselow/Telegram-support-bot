@@ -9,6 +9,7 @@ import { askSupportRoute } from './routes/ask-support.js';
 import { chatRoutes } from './routes/chat.js';
 import { mediaRoutes } from './routes/media.routes.js';
 import { widgetErrorsRoutes } from './routes/widget-errors.js';
+import { widgetSettingsRoute } from './routes/widget-settings.js';
 import { telegramWebhookRoute } from './routes/telegram-webhook.js';
 import { adminRoutes } from './routes/admin/index.js';
 import { adminStaticRoutes } from './admin-static.js';
@@ -45,6 +46,7 @@ export async function startHttpServer(): Promise<FastifyInstance> {
   await server.register(chatRoutes);
   await server.register(mediaRoutes);
   await server.register(widgetErrorsRoutes);
+  await server.register(widgetSettingsRoute);
   await server.register(telegramWebhookRoute);
   await server.register(adminRoutes);
 

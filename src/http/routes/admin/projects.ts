@@ -11,6 +11,7 @@ import { logger } from '../../../utils/logger.js';
 import { getAdminSession } from '../../utils/admin-session.js';
 import { getAdminProject, requireAdminProject } from '../../utils/admin-project.js';
 import { adminMediaRoute } from '../media.routes.js';
+import { adminWidgetSettingsRoutes } from './widget-settings.js';
 
 const PROJECTS_PATH = '/api/admin/projects';
 
@@ -118,6 +119,7 @@ function projectScope(scope: FastifyInstance): void {
   scope.get(`${PROJECTS_PATH}/:projectId`, getProject);
   scope.delete(`${PROJECTS_PATH}/:projectId`, deleteProject);
   adminMediaRoute(scope);
+  adminWidgetSettingsRoutes(scope);
 }
 
 /** Проекты аккаунта; регистрируется в закрытой части админки (за requireAdminSession) */
