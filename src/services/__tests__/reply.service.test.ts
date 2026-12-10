@@ -206,6 +206,17 @@ describe('reply.service', () => {
       ]);
     });
 
+    it('should hand the record of the answered message to every channel unchanged', async () => {
+      // Сотрудник ответил на сообщение посетителя: личка берёт из записи номер в личке, виджет — id
+      const answered = { ...record, id: 'map-9', dmMessageId: 777, topicMessageId: 150 };
+      const reply = { ...textReply, replyTo: answered };
+
+      await deliverSupportReply(linkedVisitor, reply);
+
+      expect(telegramDeliver).toHaveBeenCalledWith(linkedVisitor, reply, record);
+      expect(webDeliver).toHaveBeenCalledWith(linkedVisitor, reply, recordWithDm);
+    });
+
     it('should store a placeholder in history for a photo without caption', async () => {
       const reply = supportReplyFromTopic({
         message_id: 103,

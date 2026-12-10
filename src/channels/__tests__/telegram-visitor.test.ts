@@ -86,7 +86,10 @@ const RESOLVE_BUTTON = {
 
 const WITH_CAPTION_AND_BUTTON = [{ caption: 'Look', reply_markup: expect.any(Object) }];
 
-/** Ожидаемые аргументы вызова API после чата и файла: у голосового, кружка и стикера их нет */
+/**
+ * Ожидаемые аргументы вызова API после чата и файла. Опции получает каждое вложение:
+ * у голосового, кружка и стикера они пустые, пока ответ не привязан к сообщению посетителя.
+ */
 const MEDIA_CASES: {
   label: string;
   mediaType: MediaType;
@@ -173,7 +176,7 @@ const MEDIA_CASES: {
       message_id: 106,
       voice: { file_id: 'voice-1', file_unique_id: 'v1', duration: 10 },
     },
-    otherArgs: [],
+    otherArgs: [{}],
   },
   {
     label: 'video note',
@@ -184,7 +187,7 @@ const MEDIA_CASES: {
       message_id: 107,
       video_note: { file_id: 'note-1', file_unique_id: 'n1', length: 1, duration: 4 },
     },
-    otherArgs: [],
+    otherArgs: [{}],
   },
   {
     label: 'sticker',
@@ -203,7 +206,7 @@ const MEDIA_CASES: {
         is_video: false,
       },
     },
-    otherArgs: [],
+    otherArgs: [{}],
   },
 ];
 
@@ -310,7 +313,7 @@ describe('telegram-visitor', () => {
 
         await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
 
-        expect(api.sendContact).toHaveBeenCalledWith(123456, '+79990001122', 'Иван');
+        expect(api.sendContact).toHaveBeenCalledWith(123456, '+79990001122', 'Иван', {});
       });
 
       it('should send a location', async () => {
@@ -323,7 +326,7 @@ describe('telegram-visitor', () => {
 
         await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
 
-        expect(api.sendLocation).toHaveBeenCalledWith(123456, 55.7558, 37.6173);
+        expect(api.sendLocation).toHaveBeenCalledWith(123456, 55.7558, 37.6173, {});
       });
 
       it('should report nothing delivered for an unsupported message type', async () => {
@@ -454,6 +457,178 @@ describe('telegram-visitor', () => {
         for (const method of SENDERS) {
           expect(api[method]).not.toHaveBeenCalled();
         }
+      });
+    });
+
+    describe('as an answer to a visitor message', () => {
+      // Сообщение посетителя, на которое сотрудник ответил ответом: в личке у него есть номер
+      const ANSWERED_RECORD: MessageMap = {
+        ...RECORD,
+        id: 'msg-9',
+        dmMessageId: 777,
+        topicMessageId: 150,
+        direction: 'USER_TO_SUPPORT',
+        text: 'Не работает вход',
+      };
+
+      // Ответ в личке на сообщение 777. Параметр allow_sending_without_reply просит
+      // отправить его и без привязки, если посетитель удалил своё сообщение
+      const ANSWER_TO_DM_MESSAGE = {
+        reply_parameters: { message_id: 777, allow_sending_without_reply: true },
+      };
+
+      it('should send the text as an answer to the same message in the DM', async () => {
+        api.sendMessage.mockResolvedValue({ message_id: 30 });
+        const reply: SupportReply = { text: 'Hello user', replyTo: ANSWERED_RECORD };
+
+        const result = await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
+
+        expect(result).toEqual({ delivered: true, messageId: 30 });
+        expect(api.sendMessage).toHaveBeenCalledWith(
+          123456,
+          'Hello user',
+          expect.objectContaining({
+            reply_parameters: expect.objectContaining({ message_id: 777 }),
+          })
+        );
+      });
+
+      it('should answer the same message when the reply goes by the topic message', async () => {
+        api.sendMessage.mockResolvedValue({ message_id: 31 });
+        const topicMessage: Partial<Message> = { message_id: 200, text: 'Hello user' };
+        const reply: SupportReply = {
+          text: 'Hello user',
+          topicMessage: topicMessage as Message,
+          replyTo: ANSWERED_RECORD,
+        };
+
+        await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
+
+        expect(api.sendMessage).toHaveBeenCalledWith(123456, 'Hello user', {
+          reply_markup: expect.any(Object),
+          ...ANSWER_TO_DM_MESSAGE,
+        });
+      });
+
+      it('should send a captioned attachment as an answer to the same message', async () => {
+        api.sendPhoto.mockResolvedValue({ message_id: 32 });
+        const reply: SupportReply = {
+          text: 'Look',
+          mediaFileId: 'photo-large',
+          mediaType: 'IMAGE',
+          replyTo: ANSWERED_RECORD,
+        };
+
+        await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
+
+        expect(api.sendPhoto).toHaveBeenCalledWith(123456, 'photo-large', {
+          caption: 'Look',
+          reply_markup: expect.any(Object),
+          ...ANSWER_TO_DM_MESSAGE,
+        });
+      });
+
+      it('should send an attachment without caption and button as an answer to the same message', async () => {
+        api.sendVoice.mockResolvedValue({ message_id: 33 });
+        const topicMessage: Partial<Message> = {
+          message_id: 201,
+          voice: { file_id: 'voice-1', file_unique_id: 'v1', duration: 10 },
+        };
+        const reply: SupportReply = {
+          text: '',
+          topicMessage: topicMessage as Message,
+          replyTo: ANSWERED_RECORD,
+        };
+
+        await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
+
+        expect(api.sendVoice).toHaveBeenCalledWith(123456, 'voice-1', ANSWER_TO_DM_MESSAGE);
+      });
+
+      it('should send a contact as an answer to the same message', async () => {
+        api.sendContact.mockResolvedValue({ message_id: 34 });
+        const topicMessage: Partial<Message> = {
+          message_id: 202,
+          contact: { phone_number: '+79990001122', first_name: 'Иван', user_id: 42 },
+        };
+        const reply: SupportReply = {
+          text: '',
+          topicMessage: topicMessage as Message,
+          replyTo: ANSWERED_RECORD,
+        };
+
+        await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
+
+        expect(api.sendContact).toHaveBeenCalledWith(
+          123456,
+          '+79990001122',
+          'Иван',
+          ANSWER_TO_DM_MESSAGE
+        );
+      });
+
+      it('should send a location as an answer to the same message', async () => {
+        api.sendLocation.mockResolvedValue({ message_id: 35 });
+        const topicMessage: Partial<Message> = {
+          message_id: 203,
+          location: { latitude: 55.7558, longitude: 37.6173 },
+        };
+        const reply: SupportReply = {
+          text: '',
+          topicMessage: topicMessage as Message,
+          replyTo: ANSWERED_RECORD,
+        };
+
+        await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
+
+        expect(api.sendLocation).toHaveBeenCalledWith(
+          123456,
+          55.7558,
+          37.6173,
+          ANSWER_TO_DM_MESSAGE
+        );
+      });
+
+      it('should ask to send the answer even when the visitor deleted their message', async () => {
+        api.sendMessage.mockResolvedValue({ message_id: 36 });
+        const reply: SupportReply = { text: 'Hello user', replyTo: ANSWERED_RECORD };
+
+        await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
+
+        expect(api.sendMessage).toHaveBeenCalledWith(
+          123456,
+          'Hello user',
+          expect.objectContaining({
+            reply_parameters: expect.objectContaining({ allow_sending_without_reply: true }),
+          })
+        );
+      });
+
+      it('should send a plain message when the answered message came from the widget', async () => {
+        api.sendMessage.mockResolvedValue({ message_id: 37 });
+        const reply: SupportReply = {
+          text: 'Hello user',
+          replyTo: { ...ANSWERED_RECORD, dmMessageId: null },
+        };
+
+        const result = await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
+
+        expect(result).toEqual({ delivered: true, messageId: 37 });
+        expect(api.sendMessage).toHaveBeenCalledWith(123456, 'Hello user', {
+          reply_markup: expect.any(Object),
+        });
+      });
+
+      it('should send a plain message when the answered message has no record', async () => {
+        api.sendMessage.mockResolvedValue({ message_id: 38 });
+        const reply: SupportReply = { text: 'Hello user' };
+
+        const result = await telegramVisitor.deliverReply(VISITOR, reply, RECORD);
+
+        expect(result).toEqual({ delivered: true, messageId: 38 });
+        expect(api.sendMessage).toHaveBeenCalledWith(123456, 'Hello user', {
+          reply_markup: expect.any(Object),
+        });
       });
     });
   });
