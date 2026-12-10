@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { GrammyError } from 'grammy';
 import type { Message } from 'grammy/types';
 import type { MessageMap, MediaType, User } from '../../generated/prisma/client.js';
 import { formatMessage, messages } from '../../config/messages.js';
@@ -523,17 +524,53 @@ describe('telegram-visitor', () => {
       expect(api.editMessageCaption).not.toHaveBeenCalled();
     });
 
-    it('should report the failure instead of throwing when Telegram rejects the edit', async () => {
+    it('should let the Telegram error through to the caller when the edit is rejected', async () => {
       const rejected = new Error('Bad Request: message to edit not found');
       api.editMessageText.mockRejectedValue(rejected);
       const reply: SupportReply = { text: 'Новый текст' };
 
+      await expect(telegramVisitor.editReply?.(VISITOR, reply, RECORD)).rejects.toBe(rejected);
+    });
+
+    it('should let a rejected caption edit through to the caller too', async () => {
+      const rejected = new Error('Bad Request: message to edit not found');
+      api.editMessageCaption.mockRejectedValue(rejected);
+      const reply: SupportReply = { text: 'Новая подпись', mediaFileId: 'photo-1' };
+
+      await expect(telegramVisitor.editReply?.(VISITOR, reply, RECORD)).rejects.toBe(rejected);
+    });
+
+    it('should not count "message is not modified" as a failure', async () => {
+      const notModified = new GrammyError(
+        "Call to 'editMessageText' failed!",
+        {
+          ok: false,
+          error_code: 400,
+          description:
+            'Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message',
+        },
+        'editMessageText',
+        {}
+      );
+      api.editMessageText.mockRejectedValue(notModified);
+      const reply: SupportReply = { text: 'Новый текст' };
+
       await expect(telegramVisitor.editReply?.(VISITOR, reply, RECORD)).resolves.toBeUndefined();
 
-      expect(error).toHaveBeenCalledWith(
-        { error: rejected, topicMessageId: 100 },
-        'Failed to edit mirrored message in DM'
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('should still throw a Telegram 400 that is not "message is not modified"', async () => {
+      const other = new GrammyError(
+        "Call to 'editMessageText' failed!",
+        { ok: false, error_code: 400, description: 'Bad Request: message to edit not found' },
+        'editMessageText',
+        {}
       );
+      api.editMessageText.mockRejectedValue(other);
+      const reply: SupportReply = { text: 'Новый текст' };
+
+      await expect(telegramVisitor.editReply?.(VISITOR, reply, RECORD)).rejects.toBe(other);
     });
 
     it('should refuse a visitor without a Telegram account', async () => {

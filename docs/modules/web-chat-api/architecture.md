@@ -114,9 +114,12 @@ Support Group Topic
     │
 Message Router
     │
-    ├─── tgUserId exists? ──► mirrorSupportMessage() → Telegram DM
+    ▼ deliverSupportReply() (services/reply.service.ts)
+    │   одна запись в messages_map, затем каналы посетителя по порядку
     │
-    └─── webSessionId exists? ──► WebSocket push → Web Widget
+    ├─── личка (telegram-visitor) ──► Telegram DM
+    │
+    └─── виджет (web-visitor) ──► WebSocket push → Web Widget
                                   (или сохранить для polling)
 ```
 

@@ -212,6 +212,28 @@ describe('reply.service', () => {
       expect(result).toEqual(record);
     });
 
+    it('should keep the record when the DM sent and the widget refused to send', async () => {
+      webDeliver.mockResolvedValue({ delivered: false });
+
+      const result = await deliverSupportReply(linkedVisitor, textReply);
+
+      expect(telegramDeliver).toHaveBeenCalledWith(linkedVisitor, textReply, record);
+      expect(updateDmMessageId).toHaveBeenCalledWith('map-1', 555);
+      expect(webDeliver).toHaveBeenCalledWith(linkedVisitor, textReply, recordWithDm);
+      expect(deleteById).not.toHaveBeenCalled();
+      expect(result).toEqual(recordWithDm);
+    });
+
+    it('should keep the record when the DM sent and the widget has nothing to show', async () => {
+      const contact = { text: '' };
+      webDeliver.mockResolvedValue({ delivered: false });
+
+      const result = await deliverSupportReply(linkedVisitor, contact);
+
+      expect(deleteById).not.toHaveBeenCalled();
+      expect(result).toEqual(recordWithDm);
+    });
+
     it('should not create a record when the visitor has no channel', async () => {
       const visitor = { id: 'user-1', tgUserId: null, webSessionId: null } as User;
 
