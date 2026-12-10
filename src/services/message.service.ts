@@ -1,8 +1,5 @@
 import type { Api } from 'grammy';
 import type { Message } from 'grammy/types';
-import type { MessageMap } from '../generated/prisma/client.js';
-import { deliverTelegramReply, editTelegramReply } from '../channels/telegram-visitor.js';
-import type { SupportReply } from '../channels/types.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import { logger } from '../utils/logger.js';
 import { extractStoredContent } from '../utils/media.js';
@@ -148,52 +145,6 @@ export async function mirrorUserMessage(
   return sentMessage.message_id;
 }
 
-/**
- * Сообщение темы как ответ каналу посетителя: текст, который увидит посетитель,
- * без заглушек вроде «[Изображение]».
- */
-function buildSupportReply(message: Message): SupportReply {
-  return {
-    ...extractStoredContent(message),
-    text: message.text ?? message.caption ?? '',
-    topicMessage: message,
-  };
-}
-
-/**
- * Переслать ответ поддержки в личные сообщения и записать его в историю.
- * Возвращает созданную запись — она же используется как единственная
- * запись сообщения для пользователя со связанными каналами.
- *
- * Временная обёртка над каналом лички: отправляет он. Параметр api не нужен —
- * обработчики передают ctx.api, а каналу бота передавать нельзя, он берёт его сам.
- */
-export async function mirrorSupportMessage(
-  _api: Api,
-  message: Message,
-  userId: string,
-  userTgId: bigint
-): Promise<MessageMap | null> {
-  const visitor = { id: userId, tgUserId: userTgId };
-  const result = await deliverTelegramReply(visitor, buildSupportReply(message));
-  if (!result.delivered) {
-    return null;
-  }
-
-  const content = extractStoredContent(message);
-  return messageRepository.create({
-    userId,
-    dmMessageId: result.messageId,
-    topicMessageId: message.message_id,
-    direction: 'SUPPORT_TO_USER',
-    channel: 'TELEGRAM',
-    text: content.text,
-    mediaFileId: content.mediaFileId,
-    mediaType: content.mediaType,
-    mediaDuration: content.mediaDuration,
-  });
-}
-
 export async function editMirroredUserMessage(
   api: Api,
   editedMessage: Message,
@@ -227,24 +178,4 @@ export async function editMirroredUserMessage(
     logger.error({ error, messageId: editedMessage.message_id }, 'Failed to edit mirrored message in topic');
     return false;
   }
-}
-
-/**
- * Временная обёртка над каналом лички: находит запись истории и просит канал
- * исправить сообщение. Параметр api не нужен — как в mirrorSupportMessage.
- */
-export async function editMirroredSupportMessage(
-  _api: Api,
-  editedMessage: Message,
-  userId: string,
-  userTgId: bigint
-): Promise<boolean> {
-  const mapping = await messageRepository.findByTopicMessageId(userId, editedMessage.message_id);
-  if (!mapping?.dmMessageId) {
-    logger.debug({ messageId: editedMessage.message_id, userId }, 'No mapping found for edited support message');
-    return false;
-  }
-
-  const visitor = { id: userId, tgUserId: userTgId };
-  return editTelegramReply(visitor, buildSupportReply(editedMessage), mapping);
 }

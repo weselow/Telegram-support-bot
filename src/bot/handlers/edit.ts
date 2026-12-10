@@ -1,7 +1,10 @@
 import type { Context } from 'grammy';
 import { findUserByTgId, findUserByTopicId } from '../../services/ticket.service.js';
-import { editMirroredUserMessage, editMirroredSupportMessage } from '../../services/message.service.js';
+import { editMirroredUserMessage } from '../../services/message.service.js';
+import { editSupportReply, supportReplyFromTopic } from '../../services/reply.service.js';
+import { messageRepository } from '../../db/repositories/message.repository.js';
 import { env } from '../../config/env.js';
+import { captureError } from '../../config/sentry.js';
 import { logger } from '../../utils/logger.js';
 
 export async function privateEditHandler(ctx: Context): Promise<void> {
@@ -49,14 +52,24 @@ export async function supportEditHandler(ctx: Context): Promise<void> {
 
   // Find user by topic ID
   const user = await findUserByTopicId(topicId);
-  if (!user?.tgUserId) {
-    // User not found or is web-only user (no Telegram ID)
+  if (!user) {
     return;
   }
 
+  const topicMessageId = ctx.editedMessage.message_id;
   try {
-    await editMirroredSupportMessage(ctx.api, ctx.editedMessage, user.id, user.tgUserId);
+    const record = await messageRepository.findByTopicMessageId(user.id, topicMessageId);
+    if (!record) {
+      logger.debug(
+        { topicMessageId, userId: user.id },
+        'No record found for edited support message'
+      );
+      return;
+    }
+
+    await editSupportReply(user, supportReplyFromTopic(ctx.editedMessage), record);
   } catch (error) {
-    logger.error({ error, topicId, userId: user.id }, 'Failed to mirror edited support message');
+    logger.error({ error, topicId, userId: user.id }, 'Failed to edit support reply');
+    captureError(error, { topicId, userId: user.id, action: 'editSupportReply' });
   }
 }

@@ -63,6 +63,21 @@ export const messageRepository = {
     });
   },
 
+  /** Дописать номер сообщения в личке в запись, созданную до отправки */
+  async updateDmMessageId(id: string, dmMessageId: number): Promise<MessageMap> {
+    return prisma.messageMap.update({
+      where: { id },
+      data: { dmMessageId },
+    });
+  },
+
+  /** Удалить запись ответа, который не получил ни один канал */
+  async deleteById(id: string): Promise<void> {
+    await prisma.messageMap.delete({
+      where: { id },
+    });
+  },
+
   async findByTopicMessageId(userId: string, topicMessageId: number): Promise<MessageMap | null> {
     return prisma.messageMap.findUnique({
       where: {
