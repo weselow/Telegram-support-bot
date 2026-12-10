@@ -25,21 +25,24 @@
 ┌────────────────────────────┐
 │ http/ws/handler.ts         │
 │ handleWebSocketMessage()   │
+│ → handleMessage()          │
 └──────────────┬─────────────┘
-               │ 1. Проверить формат, длину (до 4000) и частоту
+               │ 1. Проверить текст, длину (до 4000) и частоту
                ▼
 ┌────────────────────────────┐
 │ services/web-chat.service  │
 │ sendMessage()              │
 └──────────────┬─────────────┘
                │ 2. Найти пользователя по webSessionId
-               │ 3. Найти или создать тему (ensureTopic)
+               │ 3. Найти или создать тему (ensureTopic →
+               │    openSupportTicket в topic.service)
                ▼
 ┌────────────────────────────┐
-│ bot.api.sendMessage()      │
-│ (grammy)                   │
+│ services/visitor-message   │
+│ acceptVisitorMessage()     │
 └──────────────┬─────────────┘
-               │ 4. Текст с префиксом [WEB] в тему группы
+               │ 4. Переоткрыть закрытое обращение
+               │ 5. Показать в теме (showToSupport)
                ▼
 ┌────────────────────────────┐
 │  Тема поддержки (Telegram) │
@@ -50,18 +53,29 @@
 │ messageRepository          │
 │ .createWebMessage()        │
 └────────────────────────────┘
-               │ 5. Запись в messages_map:
+               │ 6. Запись в messages_map:
                │    userId, topicMessageId,
                │    direction: USER_TO_SUPPORT,
                │    channel: WEB, text
+               │ 7. Снять автозакрытие, сменить статус
 ```
+
+В тему сообщение отправляет `showToSupport()` из `services/message.service.ts` —
+единственное место, откуда сообщение посетителя вообще уходит в тему; для лички и виджета
+одно и то же.
 
 После записи в базу обработчик подтверждает отправку самому виджету:
 `sendToSession(sessionId, 'message', ...)` из `http/ws/connection-manager.ts`.
 
 Тот же `sendMessage()` вызывается из HTTP-маршрута `POST /api/chat/message`
 (`http/routes/chat.ts`) — это запасной путь, когда WebSocket недоступен.
-Файлы идут через `POST /api/chat/upload` → `sendFile()` в том же сервисе.
+Файлы идут через `POST /api/chat/upload` → `sendFile()` в том же сервисе; оба входят в ядро
+через `acceptWebMessage` (`web-chat.service.ts`).
+
+Сервер принимает в сообщении необязательный `replyTo` — номер записи истории, на которую
+отвечает посетитель. `sendMessage` проверяет, что запись принадлежит этому посетителю
+(`findReplyTarget`), и текст уходит в тему ответом на соответствующее сообщение
+(`reply_to_message_id`). Виджет (версия 0.1.14) `replyTo` пока не передаёт.
 
 ### Формат сообщения в теме
 
@@ -69,21 +83,22 @@
 [WEB] Привет, нужна помощь с заказом
 ```
 
-Префикс `[WEB]` указывает что сообщение пришло из веб-чата.
+Приставка `[WEB]` означает, что сообщение пришло из веб-чата.
 
 ### Создание темы под нагрузкой
 
 Сообщение и файл могут прийти почти одновременно, поэтому создание темы идёт под
-блокировкой в Redis (`lock:topic:{userId}`, срок жизни 15 секунд). Захвативший
-блокировку перечитывает обращение из базы и создаёт тему; остальные ждут
-освобождения и получают уже готовый идентификатор темы. Если Redis недоступен,
-блокировка не берётся, но перечитывание из базы остаётся — в журнал пишется
-предупреждение.
+блокировкой в Redis (`lock:topic:{visitorKey}`, срок жизни 15 секунд) —
+`openSupportTicket` в `services/topic.service.ts`. Захвативший блокировку перечитывает
+обращение из базы и создаёт тему, карточку и таймеры SLA; остальные ждут освобождения и
+получают уже готовый идентификатор темы. Если Redis недоступен, блокировка не берётся (в
+журнал пишется ошибка), но перечитывание из базы остаётся.
 
 ### Смена статуса обращения
 
-Сообщение или файл из виджета проходит ту же цепочку статусов, что и сообщение
-из Telegram (`bot/handlers/message.ts`):
+Сообщение или файл из виджета проходит ту же цепочку статусов, что и сообщение из Telegram:
+обе точки зовут одну функцию — `acceptVisitorMessage`
+(`services/visitor-message.service.ts`).
 
 | Статус до сообщения | Что происходит |
 |---------------------|----------------|
@@ -92,12 +107,13 @@
 | `NEW`, `IN_PROGRESS` | Статус не меняется |
 
 Переоткрытие выполняется **до** отправки сообщения в тему, смена на `IN_PROGRESS` —
-**после** успешной отправки. Web-клиент узнаёт о новом статусе через WebSocket-событие
-`status`.
+**после** успешной отправки и записи в историю. Web-клиент узнаёт о новом статусе через
+WebSocket-событие `status`: его отправляет модуль виджета (`notifyStatusChanged` в
+`channels/web-visitor.ts`), ядро зовёт модули через `notifyVisitorChannels`.
 
 Сам порядок переоткрытия описан один раз — функция `reopenTicket` в
-`services/status.service.ts`. Её же зовут личные сообщения и онбординг, поэтому
-каналы не могут разойтись в этом месте.
+`services/status.service.ts`. Её зовёт `acceptVisitorMessage`, через который проходят и
+личка, и первый вопрос нового посетителя, и виджет, поэтому каналы не могут разойтись в этом месте.
 
 Закрытие обращения из виджета (`POST /api/chat/close`, WebSocket `close`) идёт через тот
 же сервис статусов (`CLIENT_RESOLVED`), поэтому попадает в журнал событий обращения и
@@ -121,15 +137,16 @@
 │ privateMessageHandler()    │
 └──────────────┬─────────────┘
                │ 1. Проверить частоту (checkRateLimit)
-               │ 2. Отдать сообщение онбордингу, если он идёт
+               │ 2. Идёт знакомство нового посетителя — отдать ему
                │ 3. findUserByTgId(tgUserId);
-               │    нет пользователя или темы → онбординг
+               │    нет пользователя или темы → начать знакомство
                ▼
 ┌────────────────────────────┐
-│ services/message.service   │
-│ mirrorUserMessage()        │
+│ services/visitor-message   │
+│ acceptVisitorMessage()     │
 └──────────────┬─────────────┘
-               │ 4. Копия сообщения в тему группы
+               │ 4. Переоткрыть закрытое обращение;
+               │    показать в теме (showToSupport)
                ▼
 ┌────────────────────────────┐
 │  Тема поддержки (Telegram) │
@@ -147,6 +164,12 @@
                │    для вложений
 ```
 
+Сообщение в нейтральном виде для ядра собирает `visitorMessageFromTelegram`, а принимает
+его `acceptVisitorMessage` — обе в `services/visitor-message.service.ts`. Показывает
+сообщение в тему `showToSupport` (`services/message.service.ts`) — та же функция, что
+для виджета. Первый вопрос нового посетителя проходит тот же путь: его зовёт
+`bot/handlers/onboarding.ts`.
+
 `messageRepository.create()` сохраняет и связку идентификаторов, и содержимое:
 текст сообщения либо подпись вложения. Если ни того ни другого нет, пишется
 короткая заглушка по типу вложения (`[Изображение]`, `[Голосовое сообщение]`,
@@ -158,8 +181,9 @@
 вложение: `IMAGE` отдаётся полем `imageUrl` и рисуется тегом `img`, `VOICE` —
 полем `voiceUrl` и проигрывателем, всё остальное — полем `fileUrl` и ссылкой на
 файл. Записи без типа сделаны до его появления в схеме и тоже отдаются ссылкой:
-ссылка работает для любого файла. Разбор вложения и построение ссылок собраны в
-`src/utils/media.ts` — им пользуются и зеркалирование, и веб-чат.
+ссылка работает для любого файла. Разбор вложения (`extractStoredContent`) и построение
+ссылок (`buildMediaUrls`) собраны в `src/utils/media.ts` — ими пользуются приём сообщения
+посетителя, ответ сотрудника и виджет.
 Длительность в `mediaDuration` заполняется только для голосовых.
 
 ### Формат сообщения в теме
@@ -169,8 +193,10 @@
 ```
 
 Без префикса. Если у пользователя связаны оба канала (`user.webSessionId` заполнен),
-`privateMessageHandler` передаёт `mirrorUserMessage` признак `channelPrefix: 'TG'`,
-и текстовое сообщение уходит в тему как `[TG] Привет, нужна помощь с заказом`.
+текстовое сообщение уходит в тему как `[TG] Привет, нужна помощь с заказом`. Правило
+держит `markText` (`CHANNEL_MARKS` в `services/message.service.ts`): `[WEB]` ставится
+всегда, `[TG]` — только когда у посетителя есть и виджет. Подпись к вложению из лички
+приставку не получает.
 В историю при этом попадает исходный текст, без приставки: в своём чате
 пользователь должен видеть то, что написал.
 
@@ -181,7 +207,7 @@
 ### Сценарий: Сотрудник отвечает в теме
 
 Промежуточного маршрутизатора нет: `supportMessageHandler` строит нейтральный ответ
-(`supportReplyFromTopic`) и зовёт `deliverSupportReply` из `services/reply.service.ts`.
+(`buildSupportReply`) и зовёт `deliverSupportReply` из `services/reply.service.ts`.
 Какие у посетителя каналы, обработчик не проверяет: сервис берёт модули каналов
 из словаря `channels/index.ts` (`getVisitorChannels`) и зовёт у каждого `deliverReply`.
 
@@ -198,7 +224,9 @@
 └──────────────┬─────────────┘
                │ 1. Пропустить внутренние (// и #internal)
                │ 2. findUserByTopicId(topicId)
-               │ 3. deliverSupportReply(user, supportReplyFromTopic(message))
+               │ 3. buildSupportReply(userId, message):
+               │    текст и вложение, а когда сотрудник ответил
+               │    на конкретное сообщение — и запись его истории
                ▼
 ┌────────────────────────────┐
 │ services/reply.service.ts  │
@@ -207,6 +235,8 @@
 │    messages_map (одну)     │
 │ 2. зовёт каналы по порядку │
 │ 3. дописывает номер лички  │
+│ 4. возвращает исход по     │
+│    каждому каналу          │
 └──────────────┬─────────────┘
        ┌───────┴────────────────┐
        │ сначала                │ потом
@@ -217,26 +247,64 @@
 │ deliverReply()    │   │ deliverReply()         │
 │ → Telegram DM     │   │ → http/ws/ sendToUser()│
 └───────────────────┘   └────────────────────────┘
+               │
+               ▼
+┌────────────────────────────┐
+│ handleDeliveryResult()     │
+│ (в том же обработчике)     │
+└────────────────────────────┘
 ```
 
-После доставки обработчик снимает SLA-таймеры (`cancelAllSlaTimers`) и меняет
-статус: `autoChangeStatus(api, user, 'SUPPORT_REPLY')`.
+Дальше обработчик смотрит на исход (`handleDeliveryResult`):
+
+- ответ дошёл хотя бы в один канал — снимаются SLA-таймеры (`cancelAllSlaTimers`) и
+  меняется статус: `autoChangeStatus(ctx.api, user, 'SUPPORT_REPLY')`. Если при этом
+  какой-то канал отказал — сотруднику уходит в тему заметка, куда дошло и куда нет;
+- не дошёл никуда, и хоть один канал отказал — сотруднику уходит предупреждение
+  («пользователь заблокировал бота» или «не удалось доставить»), таймеры и статус не
+  трогаются;
+- не дошёл никуда, и отказов не было (каналам нечего было показать — например, вид
+  сообщения, который личка не пересылает) — запись удаляется, но таймеры снимаются и
+  статус меняется, сотруднику ничего не пишется.
+
+### Ответ на конкретное сообщение
+
+Если сотрудник ответил в теме на конкретное сообщение, а не на первое сообщение темы,
+`buildSupportReply` находит запись истории отвеченного сообщения (`findByTopicMessageId`)
+и кладёт её в ответ полем `replyTo`. Каждый канал берёт из записи своё:
+
+- личка отправляет ответом на то же сообщение посетителя (`reply_parameters`; флаг
+  `allow_sending_without_reply` велит отправить и в том случае, когда посетитель удалил
+  своё сообщение). Номер сообщения берётся из `dmMessageId` записи. Сообщения из виджета
+  в личке не было — ответ на него уйдёт обычным сообщением;
+- виджет получает в событии `message` поле `replyTo` — номер записи истории отвеченного
+  сообщения. Показывать его виджет пока не умеет.
+
+Записи нет (сообщение удалено) или сотрудник написал в тему, ни на что не отвечая, —
+привязки нет, ответ уходит обычным сообщением.
 
 ### Важно: доставка в оба канала
 
 Если у пользователя связаны Web и Telegram, ответ поддержки уходит в оба канала —
-последовательно, в одном блоке `try` обработчика. Порядок и правила держит сервис:
+последовательно, сначала личка, потом виджет. Каждый канал получает ответ независимо:
+отказ одного не мешает остальным. Порядок и правила держит сервис:
 
 ```typescript
 // src/services/reply.service.ts, deliverSupportReply
 let record = await messageRepository.createWebMessage(buildRecordData(visitor.id, reply));
+const outcomes: ChannelDeliveryResult[] = [];
+
 for (const channel of channels) {
-  const result = await visitorChannels[channel].deliverReply(visitor, reply, record);
-  if (!result.delivered) continue;
-  delivered = true;
-  if (result.messageId !== undefined) {
-    record = await messageRepository.updateDmMessageId(record.id, result.messageId);
+  const outcome = await deliverToChannel(channel, visitor, reply, record);
+  outcomes.push(outcome);
+  if (outcome.status === 'delivered' && outcome.messageId !== undefined) {
+    record = await messageRepository.updateDmMessageId(record.id, outcome.messageId);
   }
+}
+
+if (!outcomes.some((outcome) => outcome.status === 'delivered')) {
+  await discardRecord(record);
+  return { record: null, outcomes };
 }
 ```
 
@@ -245,16 +313,17 @@ for (const channel of channels) {
 - запись истории **создаётся до отправки**, и только потом каналы получают её.
   Виджет берёт из записи номер и время (`record.id`, `record.createdAt`).
   `sendToUser` возвращает `false`, если живого соединения нет, — сообщение при этом
-  уже сохранено и будет получено при переподключении (см. раздел 6);
+  уже сохранено и появится в истории при следующей загрузке страницы (см. раздел 6);
 - вложения превращаются в ссылки на собственный прокси `/api/media/{file_id}` —
-  токен бота наружу не отдаётся;
+  ключ бота наружу не отдаётся;
 - один ответ поддержки даёт **ровно одну** запись в `messages_map`: на пару
   (`user_id`, `topic_message_id`) стоит уникальный указатель. Номер сообщения в личке,
   который вернул канал, сервис дописывает в ту же запись;
 - ни один канал не отправил — запись удаляется, история недоставленного не хранит.
   Если личка отправила, а виджет отказался или упал, запись остаётся;
-- отказ канала — исключение: следующие каналы ответ не получают (личка упала —
-  виджет не получит), исключение уходит обработчику.
+- отказ канала — не исключение, а исход `failed`: сервис ловит ошибку каждого канала
+  отдельно, пишет её в журнал и в Sentry, остальные каналы ответ получают. Исключением
+  заканчивается только отказ базы — создать запись или дописать номер лички.
 
 ---
 
@@ -279,7 +348,7 @@ for (const channel of channels) {
 │ webLinkTokenRepository     │
 │ .create(userId)            │
 └──────────────┬─────────────┘
-               │ 1. Токен вида link_<32 hex>, срок жизни 1 час
+               │ 1. Одноразовый код вида link_<32 hex>, срок жизни 1 час
                │ 2. Запись в web_link_tokens
                │ 3. Ответ: {token, telegramUrl, expiresAt}
                ▼
@@ -300,21 +369,24 @@ for (const channel of channels) {
                │ 3. linkTelegramAccount: tgUserId в ту же запись users
                ▼
 ┌────────────────────────────┐
-│ connection-manager         │
-│ sendToUser(..., 'channel_  │
-│ linked', ...)              │
-└────────────────────────────┘
+│ channels/notify            │
+│ notifyVisitorChannels()    │
+│ → web-visitor: sendToUser( │
+│   ..., 'channel_linked')    │
+└──────────────┬─────────────┘
                │ 4. Виджет узнаёт о связывании
                │ 5. В Telegram уходят приветствие и запрос телефона
 ```
 
 История в тему **не копируется**: Telegram-идентификатор дописывается в ту же запись
 `users`, у которой уже есть `topicId`, поэтому переписка изначально лежит в одной теме.
-Событие `channel_linked` несёт единственное поле — `telegram`.
+О событии виджету сообщает модуль виджета (`notifyChannelLinked` в
+`channels/web-visitor.ts`), ядро зовёт его через `notifyVisitorChannels`. Событие
+`channel_linked` несёт единственное поле — `telegram`: @username, а если его нет, имя.
 
 Имя темы после связывания не меняется. Тема, созданная из виджета, называется
-`Web: <первые 8 символов сессии>` (`web-chat.service.ts`), тема, созданная из Telegram, —
-`<Имя> (<tgUserId>)` (`topic.service.ts`, `formatTopicName`).
+`Web: <первые 8 символов сессии>` (`ensureTopic` в `web-chat.service.ts`), тема, созданная
+из Telegram, — `<Имя> (<tgUserId>)` (`openTelegramTicket` в `bot/handlers/onboarding.ts`).
 
 ### После связывания
 
@@ -364,7 +436,7 @@ for (const channel of channels) {
 ├─────────────────────────────────────────────────────┤
 │  [WEB] Здравствуйте                                 │
 │  [TG] Продолжаю с телефона                          │
-│  Поддержка: Добрый день!                            │
+│  Сообщение сотрудника: Добрый день!                 │
 │  [WEB] Как оформить возврат?                        │
 └─────────────────────────────────────────────────────┘
 ```
@@ -395,19 +467,24 @@ for (const channel of channels) {
                └── соединения нет ──► вернёт false, сообщение
                                        остаётся только в базе
 
-┌─────────────────────────────────────────────────────┐
-│  При переподключении:                                │
-│                                                      │
-│  1. Виджет открывает /ws/chat                        │
-│  2. GET /api/chat/history?after=<lastMessageId>      │
-│  3. Возвращаются сообщения, пришедшие после разрыва  │
-│  4. Виджет показывает пропущенное                    │
-└─────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│  Сообщение уже в messages_map. Виджет прочитает его из истории:  │
+│                                                                 │
+│  1. При загрузке страницы виджет запрашивает историю:           │
+│     GET /api/chat/history?limit=50 — последние сообщения        │
+│  2. Затем открывает /ws/chat                                    │
+│  3. Сохранённые ответы поддержки показаны                        │
+└─────────────────────────────────────────────────────────────────┘
 ```
+
+Сервер умеет отдать только то, что пришло после заданного сообщения
+(`GET /api/chat/history?after=<lastMessageId>`), но виджет (версия 0.1.14) этим параметром
+не пользуется: при переподключении на той же странице историю он не перечитывает —
+только `limit` при загрузке и `before` при подгрузке старых сообщений.
 
 Соединения, молчавшие дольше 5 минут, закрываются по расписанию
 (`cleanupInactiveConnections` в `connection-manager.ts`), поэтому длинный простой
-всегда заканчивается переподключением и дозагрузкой истории.
+заканчивается переподключением виджета; пропущенное он увидит после перезагрузки страницы.
 
 ---
 
@@ -446,39 +523,72 @@ Chat Widget                   Тема поддержки
 
 ```typescript
 socket.on('close', (code: number, reason: Buffer) => {
-  removeConnection(sessionId);
+  queue.clear();
+  removeConnection(sessionId, socket);
   logger.info({ sessionId, code, reason: reason.toString() }, 'WebSocket client disconnected');
 });
 
 socket.on('error', (error: Error) => {
+  queue.clear();
   logger.error({ error, sessionId }, 'WebSocket error');
-  removeConnection(sessionId);
+  removeConnection(sessionId, socket);
 });
 ```
 
-Сообщения при этом остаются в `messages_map` и подтягиваются при переподключении
-через `GET /api/chat/history`.
+Сообщения при этом остаются в `messages_map` и прочитаются виджетом из истории
+(`GET /api/chat/history`) при следующей загрузке страницы.
 
 ### Сбой доставки ответа поддержки
 
-Весь блок доставки в `supportMessageHandler` обёрнут в один `try/catch`. В `catch`
-ошибка уходит в Sentry через `captureError`, а сотруднику отвечают прямо в теме:
+Отказ канала посетителя до `catch` обработчика не доходит: `deliverSupportReply` ловит
+ошибку каждого канала отдельно, пишет её в Sentry и в журнал и возвращает исход `failed`:
+
+```typescript
+// src/services/reply.service.ts, deliverToChannel
+try {
+  const result = await visitorChannels[channel].deliverReply(visitor, reply, record);
+  if (result.delivered) {
+    return { channel, status: 'delivered', messageId: result.messageId };
+  }
+  return { channel, status: 'notSent' };
+} catch (error) {
+  const context = { action: 'deliverReply', userId: visitor.id, channel, topicId: visitor.topicId };
+  captureError(error, context);
+  logger.error({ error, ...context }, 'Failed to deliver support reply to visitor channel');
+  return { channel, status: 'failed', error };
+}
+```
+
+Что сотрудник видит в теме, решает `handleDeliveryResult` в `bot/handlers/support.ts`:
+
+- не дошёл ни в один канал, и каналы отказывали — предупреждение: внутреннее
+  «Пользователь заблокировал бота, сообщение не доставлено», если среди отказов есть
+  блокировка, иначе «Не удалось доставить сообщение пользователю. Попробуйте ещё раз.»;
+- дошёл не везде — внутренняя заметка вида
+  `// ⚠️ в Telegram доставлено; в чат на сайте не доставлено: ошибка отправки`.
+
+Тексты и названия каналов — `support` и `channelNames` в `config/messages.json`.
+
+`catch` самого `supportMessageHandler` остаётся для остальных ошибок: отказ базы (найти
+запись отвеченного сообщения, создать запись истории, дописать номер лички), сбой снятия
+таймеров SLA или смены статуса. Ошибка уходит в Sentry через `captureError`, а сотруднику
+отвечают прямо в теме:
 
 ```typescript
 // src/bot/handlers/support.ts
 catch (error) {
   captureError(error, { topicId, userId: user.id, action: 'deliverSupportReply' });
-
-  if (isBotBlockedError(error)) {
-    // GrammyError, код 403, описание содержит 'blocked by the user'
-    logger.warn({ topicId, userId: user.id }, 'Bot blocked by user');
-    await ctx.reply(messages.support.botBlocked, { message_thread_id: topicId });
-  } else {
-    logger.error({ error, topicId, userId: user.id }, 'Failed to deliver support reply');
-    await ctx.reply(messages.support.deliveryFailed, { message_thread_id: topicId });
-  }
+  logger.error({ error, topicId, userId: user.id }, 'Failed to deliver support reply');
+  await replyInTopic(ctx, topicId, user.id, {
+    text: messages.support.deliveryFailed,
+    action: 'notifyDeliveryFailed',
+  });
 }
 ```
+
+Этот текст сотрудник получает и тогда, когда сбой случился уже после доставки: посетитель
+ответ получил, а сотруднику предлагают повторить (известный недостаток — задача
+`Telegram-support-bot-1og`).
 
 Отдельной пометки «бот заблокирован» в базе нет — сотрудник узнаёт об этом только
 из сообщения в теме.
