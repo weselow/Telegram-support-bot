@@ -459,6 +459,13 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
           error: { code: 'SESSION_NOT_FOUND', message: 'Session not found' },
         });
       }
+      if ((error as Error).message === 'Project bot is not running') {
+        // Состояние проекта, а не сбой: сервис уже написал warn с проектом
+        return reply.status(503).send({
+          success: false,
+          error: { code: 'BOT_UNAVAILABLE', message: 'Telegram is temporarily unavailable' },
+        });
+      }
       logger.error({ error, sessionId }, 'Failed to generate Telegram link');
       return reply.status(500).send({
         success: false,

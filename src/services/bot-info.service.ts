@@ -75,7 +75,8 @@ export async function getBotInfo(projectId: number): Promise<BotInfo> {
   const fallback = infoCache.get(projectId)?.value ?? FALLBACK_BOT_INFO;
   const bot = getProjectBot(projectId);
   if (!bot) {
-    logger.warn({ projectId }, 'Project bot is not running, bot info fallback used');
+    // Открытый адрес, его может дёргать кто угодно: warn на каждый запрос засорил бы журнал
+    logger.debug({ projectId }, 'Project bot is not running, bot info fallback used');
     return fallback;
   }
 
@@ -154,7 +155,7 @@ export async function getBotAvatar(projectId: number): Promise<BotAvatar> {
 
   const bot = getProjectBot(projectId);
   if (!bot) {
-    logger.warn({ projectId }, 'Project bot is not running, avatar placeholder used');
+    logger.debug({ projectId }, 'Project bot is not running, avatar placeholder used');
     return PLACEHOLDER_AVATAR;
   }
 

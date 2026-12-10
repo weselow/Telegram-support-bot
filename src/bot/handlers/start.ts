@@ -10,10 +10,6 @@ import { logger } from '../../utils/logger.js';
 const SHORT_ID_PATTERN = /^[0-9a-f]{8}$/i;
 const LINK_TOKEN_PATTERN = /^link_[0-9a-f]{32}$/i;
 
-/** Ссылка устарела, уже открыта или открыта в боте другого проекта */
-const INVALID_LINK_TEXT =
-  'Ссылка недействительна или устарела. Попробуйте получить новую ссылку в веб-чате.';
-
 export async function startHandler(ctx: BotContext): Promise<void> {
   const tgUserId = ctx.from?.id;
 
@@ -58,7 +54,8 @@ async function redirectOnboardingState(
 
   const lookup = await getRedirectData(payload, ctx.project.projectId);
   if (lookup.status === 'otherProject') {
-    await ctx.reply(INVALID_LINK_TEXT);
+    // Посетитель пришёл с кнопки на сайте, а не из виджета — совет про веб-чат его запутает
+    await ctx.reply(messages.startLink.siteInvalid);
     return null;
   }
   if (lookup.status === 'notFound') {
@@ -97,7 +94,7 @@ async function handleLinkToken(ctx: BotContext, token: string): Promise<void> {
 
   if (!user) {
     logger.warn({ tgUserId, token }, 'Invalid or expired link token');
-    await ctx.reply(INVALID_LINK_TEXT);
+    await ctx.reply(messages.startLink.webChatInvalid);
     return;
   }
 

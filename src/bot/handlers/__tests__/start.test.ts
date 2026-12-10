@@ -198,9 +198,8 @@ describe('startHandler', () => {
       await startHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledTimes(1);
-      expect(mockCtx.reply).toHaveBeenCalledWith(
-        expect.stringContaining('Ссылка недействительна')
-      );
+      expect(mockCtx.reply).toHaveBeenCalledWith(messages.startLink.siteInvalid);
+      expect(messages.startLink.siteInvalid).not.toContain('веб-чат');
       expect(setOnboardingState).not.toHaveBeenCalled();
     });
 
@@ -404,9 +403,7 @@ describe('startHandler', () => {
       await startHandler(linkCtx as unknown as BotContext);
 
       expect(linkCtx.reply).toHaveBeenCalledTimes(1);
-      expect(linkCtx.reply).toHaveBeenCalledWith(
-        expect.stringContaining('Ссылка недействительна')
-      );
+      expect(linkCtx.reply).toHaveBeenCalledWith(messages.startLink.webChatInvalid);
       expect(sendToUser).not.toHaveBeenCalled();
     });
 

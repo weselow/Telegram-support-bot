@@ -35,6 +35,12 @@ const messagesSchema = z.object({
   unsupportedMessageType: z.string(),
   reopened: z.string(),
 
+  // Ответ на /start по ссылке, которую этот бот не принял: устарела, открыта или чужого проекта
+  startLink: z.object({
+    webChatInvalid: z.string(),
+    siteInvalid: z.string(),
+  }),
+
   phone: z.object({
     requestWithPhone: z.string(),
     requestWithoutPhone: z.string(),

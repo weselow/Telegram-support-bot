@@ -39,6 +39,7 @@ describe('bot-info.service', () => {
   let bot: FakeBot;
   let getProjectBot: Mock;
   let warn: Mock;
+  let debug: Mock;
   let error: Mock;
 
   const mockBotUser = {
@@ -68,6 +69,7 @@ describe('bot-info.service', () => {
     getProjectBot.mockReturnValue(bot);
     const { logger } = await import('../../utils/logger.js');
     warn = logger.warn as Mock;
+    debug = logger.debug as Mock;
     error = logger.error as Mock;
   });
 
@@ -325,10 +327,11 @@ describe('bot-info.service', () => {
         username: '',
         avatarUrl: '/api/chat/bot-avatar',
       });
-      expect(warn).toHaveBeenCalledWith(
+      expect(debug).toHaveBeenCalledWith(
         { projectId: 3 },
         'Project bot is not running, bot info fallback used'
       );
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it('should return the placeholder avatar when the project bot is not running', async () => {
@@ -338,6 +341,11 @@ describe('bot-info.service', () => {
 
       expect(result.contentType).toBe('image/svg+xml');
       expect(mockFetch).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(
+        { projectId: 3 },
+        'Project bot is not running, avatar placeholder used'
+      );
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it('should not log the file address with the token when the download fails', async () => {
