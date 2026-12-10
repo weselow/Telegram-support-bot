@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } 
 import Fastify, { type FastifyInstance } from 'fastify';
 import WebSocket from 'ws';
 import { getTestDatabaseUrl } from '../../../db/__tests__/test-database-url.js';
+import { DEFAULT_PROJECT_ID } from '../../../constants/project.js';
 
 // Create shared test prisma instance
 const { testPrisma: prisma } = await vi.hoisted(async () => {
@@ -81,6 +82,7 @@ describe('WebSocket CORS Integration', () => {
     // Create test user in real database
     const user = await prisma.user.create({
       data: {
+        projectId: DEFAULT_PROJECT_ID,
         webSessionId: testSessionId,
         status: 'NEW',
         topicId: 199,
@@ -243,6 +245,7 @@ describe('WebSocket CORS in Development', () => {
     // Create test user
     const user = await prismaDev.user.create({
       data: {
+        projectId: DEFAULT_PROJECT_ID,
         webSessionId: testSessionId,
         status: 'NEW',
         topicId: 198,

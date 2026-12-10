@@ -49,6 +49,8 @@ export type MessageMapMinAggregateOutputType = {
   mediaFileId: string | null
   mediaType: $Enums.MediaType | null
   mediaDuration: number | null
+  deliveryStatus: $Enums.DeliveryStatus | null
+  deliveryError: string | null
   createdAt: Date | null
 }
 
@@ -63,6 +65,8 @@ export type MessageMapMaxAggregateOutputType = {
   mediaFileId: string | null
   mediaType: $Enums.MediaType | null
   mediaDuration: number | null
+  deliveryStatus: $Enums.DeliveryStatus | null
+  deliveryError: string | null
   createdAt: Date | null
 }
 
@@ -77,6 +81,8 @@ export type MessageMapCountAggregateOutputType = {
   mediaFileId: number
   mediaType: number
   mediaDuration: number
+  deliveryStatus: number
+  deliveryError: number
   createdAt: number
   _all: number
 }
@@ -105,6 +111,8 @@ export type MessageMapMinAggregateInputType = {
   mediaFileId?: true
   mediaType?: true
   mediaDuration?: true
+  deliveryStatus?: true
+  deliveryError?: true
   createdAt?: true
 }
 
@@ -119,6 +127,8 @@ export type MessageMapMaxAggregateInputType = {
   mediaFileId?: true
   mediaType?: true
   mediaDuration?: true
+  deliveryStatus?: true
+  deliveryError?: true
   createdAt?: true
 }
 
@@ -133,6 +143,8 @@ export type MessageMapCountAggregateInputType = {
   mediaFileId?: true
   mediaType?: true
   mediaDuration?: true
+  deliveryStatus?: true
+  deliveryError?: true
   createdAt?: true
   _all?: true
 }
@@ -234,6 +246,8 @@ export type MessageMapGroupByOutputType = {
   mediaFileId: string | null
   mediaType: $Enums.MediaType | null
   mediaDuration: number | null
+  deliveryStatus: $Enums.DeliveryStatus | null
+  deliveryError: string | null
   createdAt: Date
   _count: MessageMapCountAggregateOutputType | null
   _avg: MessageMapAvgAggregateOutputType | null
@@ -271,6 +285,8 @@ export type MessageMapWhereInput = {
   mediaFileId?: Prisma.StringNullableFilter<"MessageMap"> | string | null
   mediaType?: Prisma.EnumMediaTypeNullableFilter<"MessageMap"> | $Enums.MediaType | null
   mediaDuration?: Prisma.IntNullableFilter<"MessageMap"> | number | null
+  deliveryStatus?: Prisma.EnumDeliveryStatusNullableFilter<"MessageMap"> | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.StringNullableFilter<"MessageMap"> | string | null
   createdAt?: Prisma.DateTimeFilter<"MessageMap"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
 }
@@ -286,6 +302,8 @@ export type MessageMapOrderByWithRelationInput = {
   mediaFileId?: Prisma.SortOrderInput | Prisma.SortOrder
   mediaType?: Prisma.SortOrderInput | Prisma.SortOrder
   mediaDuration?: Prisma.SortOrderInput | Prisma.SortOrder
+  deliveryStatus?: Prisma.SortOrderInput | Prisma.SortOrder
+  deliveryError?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   user?: Prisma.UserOrderByWithRelationInput
 }
@@ -306,6 +324,8 @@ export type MessageMapWhereUniqueInput = Prisma.AtLeast<{
   mediaFileId?: Prisma.StringNullableFilter<"MessageMap"> | string | null
   mediaType?: Prisma.EnumMediaTypeNullableFilter<"MessageMap"> | $Enums.MediaType | null
   mediaDuration?: Prisma.IntNullableFilter<"MessageMap"> | number | null
+  deliveryStatus?: Prisma.EnumDeliveryStatusNullableFilter<"MessageMap"> | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.StringNullableFilter<"MessageMap"> | string | null
   createdAt?: Prisma.DateTimeFilter<"MessageMap"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
 }, "id" | "userId_dmMessageId" | "userId_topicMessageId">
@@ -321,6 +341,8 @@ export type MessageMapOrderByWithAggregationInput = {
   mediaFileId?: Prisma.SortOrderInput | Prisma.SortOrder
   mediaType?: Prisma.SortOrderInput | Prisma.SortOrder
   mediaDuration?: Prisma.SortOrderInput | Prisma.SortOrder
+  deliveryStatus?: Prisma.SortOrderInput | Prisma.SortOrder
+  deliveryError?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.MessageMapCountOrderByAggregateInput
   _avg?: Prisma.MessageMapAvgOrderByAggregateInput
@@ -343,6 +365,8 @@ export type MessageMapScalarWhereWithAggregatesInput = {
   mediaFileId?: Prisma.StringNullableWithAggregatesFilter<"MessageMap"> | string | null
   mediaType?: Prisma.EnumMediaTypeNullableWithAggregatesFilter<"MessageMap"> | $Enums.MediaType | null
   mediaDuration?: Prisma.IntNullableWithAggregatesFilter<"MessageMap"> | number | null
+  deliveryStatus?: Prisma.EnumDeliveryStatusNullableWithAggregatesFilter<"MessageMap"> | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.StringNullableWithAggregatesFilter<"MessageMap"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"MessageMap"> | Date | string
 }
 
@@ -356,6 +380,8 @@ export type MessageMapCreateInput = {
   mediaFileId?: string | null
   mediaType?: $Enums.MediaType | null
   mediaDuration?: number | null
+  deliveryStatus?: $Enums.DeliveryStatus | null
+  deliveryError?: string | null
   createdAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutMessagesInput
 }
@@ -371,6 +397,8 @@ export type MessageMapUncheckedCreateInput = {
   mediaFileId?: string | null
   mediaType?: $Enums.MediaType | null
   mediaDuration?: number | null
+  deliveryStatus?: $Enums.DeliveryStatus | null
+  deliveryError?: string | null
   createdAt?: Date | string
 }
 
@@ -384,6 +412,8 @@ export type MessageMapUpdateInput = {
   mediaFileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mediaType?: Prisma.NullableEnumMediaTypeFieldUpdateOperationsInput | $Enums.MediaType | null
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutMessagesNestedInput
 }
@@ -399,6 +429,8 @@ export type MessageMapUncheckedUpdateInput = {
   mediaFileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mediaType?: Prisma.NullableEnumMediaTypeFieldUpdateOperationsInput | $Enums.MediaType | null
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -413,6 +445,8 @@ export type MessageMapCreateManyInput = {
   mediaFileId?: string | null
   mediaType?: $Enums.MediaType | null
   mediaDuration?: number | null
+  deliveryStatus?: $Enums.DeliveryStatus | null
+  deliveryError?: string | null
   createdAt?: Date | string
 }
 
@@ -426,6 +460,8 @@ export type MessageMapUpdateManyMutationInput = {
   mediaFileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mediaType?: Prisma.NullableEnumMediaTypeFieldUpdateOperationsInput | $Enums.MediaType | null
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -440,6 +476,8 @@ export type MessageMapUncheckedUpdateManyInput = {
   mediaFileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mediaType?: Prisma.NullableEnumMediaTypeFieldUpdateOperationsInput | $Enums.MediaType | null
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -474,6 +512,8 @@ export type MessageMapCountOrderByAggregateInput = {
   mediaFileId?: Prisma.SortOrder
   mediaType?: Prisma.SortOrder
   mediaDuration?: Prisma.SortOrder
+  deliveryStatus?: Prisma.SortOrder
+  deliveryError?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -494,6 +534,8 @@ export type MessageMapMaxOrderByAggregateInput = {
   mediaFileId?: Prisma.SortOrder
   mediaType?: Prisma.SortOrder
   mediaDuration?: Prisma.SortOrder
+  deliveryStatus?: Prisma.SortOrder
+  deliveryError?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -508,6 +550,8 @@ export type MessageMapMinOrderByAggregateInput = {
   mediaFileId?: Prisma.SortOrder
   mediaType?: Prisma.SortOrder
   mediaDuration?: Prisma.SortOrder
+  deliveryStatus?: Prisma.SortOrder
+  deliveryError?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -571,6 +615,10 @@ export type NullableEnumMediaTypeFieldUpdateOperationsInput = {
   set?: $Enums.MediaType | null
 }
 
+export type NullableEnumDeliveryStatusFieldUpdateOperationsInput = {
+  set?: $Enums.DeliveryStatus | null
+}
+
 export type MessageMapCreateWithoutUserInput = {
   id?: string
   dmMessageId?: number | null
@@ -581,6 +629,8 @@ export type MessageMapCreateWithoutUserInput = {
   mediaFileId?: string | null
   mediaType?: $Enums.MediaType | null
   mediaDuration?: number | null
+  deliveryStatus?: $Enums.DeliveryStatus | null
+  deliveryError?: string | null
   createdAt?: Date | string
 }
 
@@ -594,6 +644,8 @@ export type MessageMapUncheckedCreateWithoutUserInput = {
   mediaFileId?: string | null
   mediaType?: $Enums.MediaType | null
   mediaDuration?: number | null
+  deliveryStatus?: $Enums.DeliveryStatus | null
+  deliveryError?: string | null
   createdAt?: Date | string
 }
 
@@ -637,6 +689,8 @@ export type MessageMapScalarWhereInput = {
   mediaFileId?: Prisma.StringNullableFilter<"MessageMap"> | string | null
   mediaType?: Prisma.EnumMediaTypeNullableFilter<"MessageMap"> | $Enums.MediaType | null
   mediaDuration?: Prisma.IntNullableFilter<"MessageMap"> | number | null
+  deliveryStatus?: Prisma.EnumDeliveryStatusNullableFilter<"MessageMap"> | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.StringNullableFilter<"MessageMap"> | string | null
   createdAt?: Prisma.DateTimeFilter<"MessageMap"> | Date | string
 }
 
@@ -650,6 +704,8 @@ export type MessageMapCreateManyUserInput = {
   mediaFileId?: string | null
   mediaType?: $Enums.MediaType | null
   mediaDuration?: number | null
+  deliveryStatus?: $Enums.DeliveryStatus | null
+  deliveryError?: string | null
   createdAt?: Date | string
 }
 
@@ -663,6 +719,8 @@ export type MessageMapUpdateWithoutUserInput = {
   mediaFileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mediaType?: Prisma.NullableEnumMediaTypeFieldUpdateOperationsInput | $Enums.MediaType | null
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -676,6 +734,8 @@ export type MessageMapUncheckedUpdateWithoutUserInput = {
   mediaFileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mediaType?: Prisma.NullableEnumMediaTypeFieldUpdateOperationsInput | $Enums.MediaType | null
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -689,6 +749,8 @@ export type MessageMapUncheckedUpdateManyWithoutUserInput = {
   mediaFileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mediaType?: Prisma.NullableEnumMediaTypeFieldUpdateOperationsInput | $Enums.MediaType | null
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
+  deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -705,6 +767,8 @@ export type MessageMapSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   mediaFileId?: boolean
   mediaType?: boolean
   mediaDuration?: boolean
+  deliveryStatus?: boolean
+  deliveryError?: boolean
   createdAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["messageMap"]>
@@ -720,6 +784,8 @@ export type MessageMapSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   mediaFileId?: boolean
   mediaType?: boolean
   mediaDuration?: boolean
+  deliveryStatus?: boolean
+  deliveryError?: boolean
   createdAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["messageMap"]>
@@ -735,6 +801,8 @@ export type MessageMapSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   mediaFileId?: boolean
   mediaType?: boolean
   mediaDuration?: boolean
+  deliveryStatus?: boolean
+  deliveryError?: boolean
   createdAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["messageMap"]>
@@ -750,10 +818,12 @@ export type MessageMapSelectScalar = {
   mediaFileId?: boolean
   mediaType?: boolean
   mediaDuration?: boolean
+  deliveryStatus?: boolean
+  deliveryError?: boolean
   createdAt?: boolean
 }
 
-export type MessageMapOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "dmMessageId" | "topicMessageId" | "direction" | "channel" | "text" | "mediaFileId" | "mediaType" | "mediaDuration" | "createdAt", ExtArgs["result"]["messageMap"]>
+export type MessageMapOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "dmMessageId" | "topicMessageId" | "direction" | "channel" | "text" | "mediaFileId" | "mediaType" | "mediaDuration" | "deliveryStatus" | "deliveryError" | "createdAt", ExtArgs["result"]["messageMap"]>
 export type MessageMapInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
 }
@@ -780,6 +850,8 @@ export type $MessageMapPayload<ExtArgs extends runtime.Types.Extensions.Internal
     mediaFileId: string | null
     mediaType: $Enums.MediaType | null
     mediaDuration: number | null
+    deliveryStatus: $Enums.DeliveryStatus | null
+    deliveryError: string | null
     createdAt: Date
   }, ExtArgs["result"]["messageMap"]>
   composites: {}
@@ -1215,6 +1287,8 @@ export interface MessageMapFieldRefs {
   readonly mediaFileId: Prisma.FieldRef<"MessageMap", 'String'>
   readonly mediaType: Prisma.FieldRef<"MessageMap", 'MediaType'>
   readonly mediaDuration: Prisma.FieldRef<"MessageMap", 'Int'>
+  readonly deliveryStatus: Prisma.FieldRef<"MessageMap", 'DeliveryStatus'>
+  readonly deliveryError: Prisma.FieldRef<"MessageMap", 'String'>
   readonly createdAt: Prisma.FieldRef<"MessageMap", 'DateTime'>
 }
     

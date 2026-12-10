@@ -1,5 +1,6 @@
 import type { User, TicketStatus } from '../../generated/prisma/client.js';
 import { prisma } from '../client.js';
+import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 
 export interface CreateUserData {
   tgUserId: bigint;
@@ -20,13 +21,14 @@ export interface CreateWebUserData {
 export const userRepository = {
   async findByTgUserId(tgUserId: bigint): Promise<User | null> {
     return prisma.user.findUnique({
-      where: { tgUserId },
+      where: { projectId_tgUserId: { projectId: DEFAULT_PROJECT_ID, tgUserId } },
     });
   },
 
   async create(data: CreateUserData): Promise<User> {
     return prisma.user.create({
       data: {
+        projectId: DEFAULT_PROJECT_ID,
         tgUserId: data.tgUserId,
         tgUsername: data.tgUsername,
         tgFirstName: data.tgFirstName,
@@ -59,7 +61,7 @@ export const userRepository = {
 
   async findByTopicId(topicId: number): Promise<User | null> {
     return prisma.user.findUnique({
-      where: { topicId },
+      where: { projectId_topicId: { projectId: DEFAULT_PROJECT_ID, topicId } },
     });
   },
 
@@ -87,6 +89,7 @@ export const userRepository = {
   async createWebUser(data: CreateWebUserData): Promise<User> {
     return prisma.user.create({
       data: {
+        projectId: DEFAULT_PROJECT_ID,
         webSessionId: data.webSessionId,
         sourceUrl: data.sourceUrl ?? null,
         sourceCity: data.sourceCity ?? null,

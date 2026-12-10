@@ -29,8 +29,8 @@ export * from "./enums.js"
  * @example
  * ```
  * const prisma = new PrismaClient()
- * // Fetch zero or more Users
- * const users = await prisma.user.findMany()
+ * // Fetch zero or more Accounts
+ * const accounts = await prisma.account.findMany()
  * ```
  * 
  * Read more in our [docs](https://pris.ly/d/client).
@@ -39,6 +39,36 @@ export const PrismaClient = $Class.getPrismaClientClass()
 export type PrismaClient<LogOpts extends Prisma.LogLevel = never, OmitOpts extends Prisma.PrismaClientOptions["omit"] = Prisma.PrismaClientOptions["omit"], ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = $Class.PrismaClient<LogOpts, OmitOpts, ExtArgs>
 export { Prisma }
 
+/**
+ * Model Account
+ * 
+ */
+export type Account = Prisma.AccountModel
+/**
+ * Model Project
+ * 
+ */
+export type Project = Prisma.ProjectModel
+/**
+ * Model ProjectDomain
+ * 
+ */
+export type ProjectDomain = Prisma.ProjectDomainModel
+/**
+ * Model TelegramConnection
+ * 
+ */
+export type TelegramConnection = Prisma.TelegramConnectionModel
+/**
+ * Model ProjectEvent
+ * 
+ */
+export type ProjectEvent = Prisma.ProjectEventModel
+/**
+ * Model ServiceSettings
+ * 
+ */
+export type ServiceSettings = Prisma.ServiceSettingsModel
 /**
  * Model User
  * 

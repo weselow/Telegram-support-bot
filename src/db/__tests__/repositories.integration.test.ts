@@ -6,6 +6,8 @@ import {
   cleanDatabase,
 } from './test-client.js';
 import { messageRepository } from '../repositories/message.repository.js';
+import { userRepository } from '../repositories/user.repository.js';
+import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 
 describe('Repositories Integration Tests', () => {
   beforeAll(async () => {
@@ -25,6 +27,7 @@ describe('Repositories Integration Tests', () => {
     it('should create and find user by tgUserId', async () => {
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(123456789),
           tgUsername: 'testuser',
           tgFirstName: 'Test',
@@ -32,9 +35,7 @@ describe('Repositories Integration Tests', () => {
         },
       });
 
-      const found = await testPrisma.user.findUnique({
-        where: { tgUserId: BigInt(123456789) },
-      });
+      const found = await userRepository.findByTgUserId(BigInt(123456789));
 
       expect(found).not.toBeNull();
       expect(found?.id).toBe(user.id);
@@ -44,6 +45,7 @@ describe('Repositories Integration Tests', () => {
     it('should find user by topicId', async () => {
       await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(111222333),
           tgUsername: null,
           tgFirstName: 'Jane',
@@ -51,9 +53,7 @@ describe('Repositories Integration Tests', () => {
         },
       });
 
-      const found = await testPrisma.user.findUnique({
-        where: { topicId: 200 },
-      });
+      const found = await userRepository.findByTopicId(200);
 
       expect(found).not.toBeNull();
       expect(found?.tgFirstName).toBe('Jane');
@@ -62,6 +62,7 @@ describe('Repositories Integration Tests', () => {
     it('should update user status', async () => {
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(444555666),
           tgFirstName: 'Bob',
           topicId: 300,
@@ -81,6 +82,7 @@ describe('Repositories Integration Tests', () => {
     it('should update user phone', async () => {
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(777888999),
           tgFirstName: 'Alice',
           topicId: 400,
@@ -102,15 +104,14 @@ describe('Repositories Integration Tests', () => {
 
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: largeTgId,
           tgFirstName: 'BigUser',
           topicId: 500,
         },
       });
 
-      const found = await testPrisma.user.findUnique({
-        where: { tgUserId: largeTgId },
-      });
+      const found = await userRepository.findByTgUserId(largeTgId);
 
       expect(found?.tgUserId).toBe(largeTgId);
     });
@@ -118,6 +119,7 @@ describe('Repositories Integration Tests', () => {
     it('should store sourceUrl and sourceCity', async () => {
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(101010),
           tgFirstName: 'Visitor',
           topicId: 600,
@@ -131,6 +133,63 @@ describe('Repositories Integration Tests', () => {
     });
   });
 
+  describe('User Repository: project scope', () => {
+    async function createOtherProject(): Promise<number> {
+      const project = await testPrisma.project.create({
+        data: { accountId: 1, name: 'Другой проект', publicKey: 'other-project-key' },
+      });
+      return project.id;
+    }
+
+    it('should create Telegram and web users in the default project', async () => {
+      const tgUser = await userRepository.create({
+        tgUserId: BigInt(202020),
+        tgUsername: null,
+        tgFirstName: 'Telegram',
+        topicId: 900,
+      });
+      const webUser = await userRepository.createWebUser({ webSessionId: 'web-session-1' });
+
+      expect(tgUser.projectId).toBe(DEFAULT_PROJECT_ID);
+      expect(webUser.projectId).toBe(DEFAULT_PROJECT_ID);
+    });
+
+    it('should allow the same tgUserId and topicId in different projects', async () => {
+      const otherProjectId = await createOtherProject();
+      await testPrisma.user.create({
+        data: { projectId: DEFAULT_PROJECT_ID, tgUserId: BigInt(303030), topicId: 950 },
+      });
+
+      const other = await testPrisma.user.create({
+        data: { projectId: otherProjectId, tgUserId: BigInt(303030), topicId: 950 },
+      });
+
+      expect(other.projectId).toBe(otherProjectId);
+    });
+
+    it('should reject the same tgUserId twice in one project', async () => {
+      await testPrisma.user.create({
+        data: { projectId: DEFAULT_PROJECT_ID, tgUserId: BigInt(404040) },
+      });
+
+      await expect(
+        testPrisma.user.create({
+          data: { projectId: DEFAULT_PROJECT_ID, tgUserId: BigInt(404040) },
+        })
+      ).rejects.toThrow();
+    });
+
+    it('should find by tgUserId and topicId only in the default project', async () => {
+      const otherProjectId = await createOtherProject();
+      await testPrisma.user.create({
+        data: { projectId: otherProjectId, tgUserId: BigInt(505050), topicId: 960 },
+      });
+
+      expect(await userRepository.findByTgUserId(BigInt(505050))).toBeNull();
+      expect(await userRepository.findByTopicId(960)).toBeNull();
+    });
+  });
+
   describe('MessageMap Repository', () => {
     let testUserId: string;
 
@@ -138,6 +197,7 @@ describe('Repositories Integration Tests', () => {
       await cleanDatabase();
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(999888777),
           tgFirstName: 'MsgUser',
           topicId: 700,
@@ -280,6 +340,7 @@ describe('Repositories Integration Tests', () => {
       await cleanDatabase();
       const user = await testPrisma.user.create({
         data: {
+          projectId: DEFAULT_PROJECT_ID,
           tgUserId: BigInt(666555444),
           tgFirstName: 'EventUser',
           topicId: 800,
