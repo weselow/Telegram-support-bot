@@ -147,7 +147,10 @@ describe('sla.worker', () => {
       await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
 
       expect(dmText()).toContain('<b>SLA BREACH</b>');
-      expect(dmText()).toContain('<a href="https://t.me/c/1234567890/100">Открыть тикет</a>');
+      // Номер группы берётся из окружения: vitest.setup.ts намеренно оставляет
+      // значение из .env разработчика, поэтому заглушку здесь не предполагаем
+      const chatId = String(process.env.SUPPORT_GROUP_ID).replace(/^-100/, '');
+      expect(dmText()).toContain(`<a href="https://t.me/c/${chatId}/100">Открыть тикет</a>`);
     });
 
     it('should escape the visitor name in the dm', async () => {
