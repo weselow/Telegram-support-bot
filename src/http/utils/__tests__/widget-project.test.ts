@@ -31,6 +31,7 @@ vi.mock('../../../db/repositories/user.repository.js', () => ({
 import {
   clearWidgetProjectCache,
   isSessionOfOtherProject,
+  openPublicWidgetRequest,
   openWidgetRequest,
   resolveWidgetProject,
 } from '../widget-project.js';
@@ -132,12 +133,36 @@ describe('widget-project', () => {
       expect(projectRepository.findByPublicKey).toHaveBeenCalledTimes(2);
     });
 
-    it('should not cache an unknown key', async () => {
+    it('should cache an unknown key for 10 seconds', async () => {
+      vi.useFakeTimers();
       const unknown = 'pk_' + 'c'.repeat(32);
       await resolveWidgetProject(requestWith({ key: unknown }));
+      vi.advanceTimersByTime(9_000);
+      const cached = await resolveWidgetProject(requestWith({ key: unknown }));
+
+      expect(cached).toBeNull();
+      expect(projectRepository.findByPublicKey).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(1_000);
       await resolveWidgetProject(requestWith({ key: unknown }));
 
       expect(projectRepository.findByPublicKey).toHaveBeenCalledTimes(2);
+    });
+
+    it('should keep unknown keys within the same 1000 entries', async () => {
+      const keyOf = (n: number) => 'pk_' + n.toString(16).padStart(32, '0');
+      await resolveWidgetProject(requestWith({ key: KEY_A }));
+      for (let n = 0; n < 1000; n++) {
+        await resolveWidgetProject(requestWith({ key: keyOf(n) }));
+      }
+      vi.mocked(projectRepository.findByPublicKey).mockClear();
+
+      await resolveWidgetProject(requestWith({ key: keyOf(999) }));
+      expect(projectRepository.findByPublicKey).not.toHaveBeenCalled();
+
+      const project = await resolveWidgetProject(requestWith({ key: KEY_A }));
+      expect(project?.id).toBe(2);
+      expect(projectRepository.findByPublicKey).toHaveBeenCalledWith(KEY_A);
     });
 
     it('should evict the oldest entry beyond 1000 projects', async () => {
@@ -179,12 +204,16 @@ describe('widget-project', () => {
 
     beforeEach(async () => {
       fastify = Fastify();
-      fastify.get('/probe', async (request, reply) => {
-        const project = await openWidgetRequest(request, reply, 'GET, OPTIONS');
-        if (!project) {
-          return reply;
-        }
-        return { projectId: project.id };
+      fastify.route({
+        method: ['GET', 'OPTIONS'],
+        url: '/probe',
+        handler: async (request, reply) => {
+          const project = await openWidgetRequest(request, reply, 'GET, OPTIONS');
+          if (!project) {
+            return reply;
+          }
+          return { projectId: project.id };
+        },
       });
       await fastify.ready();
     });
@@ -220,6 +249,7 @@ describe('widget-project', () => {
       expect(response.headers['access-control-allow-origin']).toBe('https://www.shop-a.test');
       expect(response.headers['access-control-allow-credentials']).toBe('true');
       expect(response.headers['access-control-allow-methods']).toBe('GET, OPTIONS');
+      expect(response.headers.vary).toBe('Origin');
     });
 
     it('should accept the service domain for any project', async () => {
@@ -265,6 +295,46 @@ describe('widget-project', () => {
       });
     });
 
+    it('should answer a preflight with an unknown key 204 with CORS headers', async () => {
+      const response = await fastify.inject({
+        method: 'OPTIONS',
+        url: '/probe?key=pk_' + 'c'.repeat(32),
+        headers: { origin: 'https://shop-a.test' },
+      });
+
+      expect(response.statusCode).toBe(204);
+      expect(response.headers['access-control-allow-origin']).toBe('https://shop-a.test');
+      expect(response.headers['access-control-allow-credentials']).toBe('true');
+      expect(response.headers['access-control-allow-methods']).toBe('GET, OPTIONS');
+      expect(response.headers['access-control-allow-headers']).toBe('Content-Type');
+      expect(response.headers.vary).toBe('Origin');
+    });
+
+    it('should answer a request with an unknown key 404 the widget can read', async () => {
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/probe?key=pk_' + 'c'.repeat(32),
+        headers: { origin: 'https://shop-a.test' },
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json().error.code).toBe('WIDGET_KEY_UNKNOWN');
+      expect(response.headers['access-control-allow-origin']).toBe('https://shop-a.test');
+      expect(response.headers['access-control-allow-credentials']).toBe('true');
+      expect(response.headers.vary).toBe('Origin');
+    });
+
+    it('should not echo an origin that is not http(s) for an unknown key', async () => {
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/probe?key=pk_bad',
+        headers: { origin: 'chrome-extension://abc' },
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
     it('should answer 500 and report when the database fails', async () => {
       vi.mocked(projectRepository.findByPublicKey).mockRejectedValue(new Error('db down'));
 
@@ -279,6 +349,62 @@ describe('widget-project', () => {
       expect(captureError).toHaveBeenCalledWith(expect.any(Error), {
         action: 'resolveWidgetProject',
       });
+    });
+  });
+
+  describe('openPublicWidgetRequest', () => {
+    let fastify: FastifyInstance;
+
+    beforeEach(async () => {
+      fastify = Fastify();
+      fastify.get('/picture', async (request, reply) => {
+        const project = await openPublicWidgetRequest(request, reply);
+        if (!project) {
+          return reply;
+        }
+        return { projectId: project.id };
+      });
+      await fastify.ready();
+    });
+
+    afterEach(async () => {
+      await fastify.close();
+    });
+
+    it('should serve a request without an origin with no CORS headers', async () => {
+      const response = await fastify.inject({ method: 'GET', url: `/picture?key=${KEY_B}` });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ projectId: 3 });
+      expect(response.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    it('should serve any http(s) site with its own origin and without credentials', async () => {
+      const response = await fastify.inject({
+        method: 'GET',
+        url: `/picture?key=${KEY_A}`,
+        headers: { origin: 'https://other-site.example' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['access-control-allow-origin']).toBe('https://other-site.example');
+      expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+      expect(response.headers.vary).toBe('Origin');
+    });
+
+    it('should answer 404 WIDGET_KEY_UNKNOWN for an unknown key', async () => {
+      const response = await fastify.inject({ method: 'GET', url: '/picture?key=pk_bad' });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json().error.code).toBe('WIDGET_KEY_UNKNOWN');
+    });
+
+    it('should answer 500 when the database fails', async () => {
+      vi.mocked(projectRepository.findByPublicKey).mockRejectedValue(new Error('db down'));
+
+      const response = await fastify.inject({ method: 'GET', url: `/picture?key=${KEY_A}` });
+
+      expect(response.statusCode).toBe(500);
     });
   });
 });

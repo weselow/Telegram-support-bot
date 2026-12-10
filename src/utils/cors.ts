@@ -24,7 +24,7 @@ export interface ProjectOriginPolicy {
  * it is echoed back in Access-Control-Allow-Origin, and addresses like
  * file:// or chrome-extension:// are not sites the widget is embedded on.
  */
-function isHttpOrigin(origin: string | undefined): boolean {
+export function isHttpOrigin(origin: string | undefined): boolean {
   if (!origin) {
     return false;
   }

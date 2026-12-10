@@ -308,6 +308,26 @@ describe('WebSocket CORS Integration', () => {
       expect(result.code).toBe(4005);
     });
 
+    it('should read the session cookie of the key project only', async () => {
+      const { sessionCookieNameFor } = await import('../../utils/session.js');
+      const ownCookie = new WebSocket(`${serverAddress}/ws/chat?key=${KEY_B}`, {
+        headers: {
+          origin: 'https://shop-b.test',
+          cookie: `webchat_session=${sessionOfA}; ${sessionCookieNameFor(projectIds[1] ?? 0)}=${sessionOfB}`,
+        },
+      });
+      await waitForOpen(ownCookie);
+      expect(ownCookie.readyState).toBe(WebSocket.OPEN);
+      await closeClient(ownCookie);
+
+      const foreignCookie = new WebSocket(`${serverAddress}/ws/chat?key=${KEY_B}`, {
+        headers: { origin: 'https://shop-b.test', cookie: `webchat_session=${sessionOfB}` },
+      });
+      const result = await waitForClose(foreignCookie);
+
+      expect(result.code).toBe(4001);
+    });
+
     it('should close with 4004 for an unknown key', async () => {
       const result = await waitForClose(connect('pk_' + 'c'.repeat(32), sessionOfA, 'https://shop-a.test'));
 

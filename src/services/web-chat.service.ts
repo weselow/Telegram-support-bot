@@ -12,6 +12,7 @@ import type { SupportDesk } from './support-desk.js';
 import { logger } from '../utils/logger.js';
 import { buildMediaUrls } from '../utils/media.js';
 import type { FileCategory } from '../utils/file-validation.js';
+import { PROJECT_BOT_NOT_RUNNING, SESSION_OF_OTHER_PROJECT } from '../constants/errors.js';
 
 export interface InitSessionResult {
   sessionId: string;
@@ -259,7 +260,7 @@ export async function initSession(
   const isNewSession = user === null;
 
   if (user && user.projectId !== projectId) {
-    throw new Error('Session belongs to another project');
+    throw new Error(SESSION_OF_OTHER_PROJECT);
   }
 
   if (!user) {
@@ -380,7 +381,7 @@ export async function linkTelegram(sessionId: string): Promise<LinkTelegramResul
       { projectId: user.projectId, userId: user.id },
       'Project bot is not running, Telegram link not created'
     );
-    throw new Error('Project bot is not running');
+    throw new Error(PROJECT_BOT_NOT_RUNNING);
   }
 
   const linkToken = await webLinkTokenRepository.create(user.id);

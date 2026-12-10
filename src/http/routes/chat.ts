@@ -17,17 +17,19 @@ import { logger } from '../../utils/logger.js';
 import { env } from '../../config/env.js';
 import { validateFile, sanitizeFilename } from '../../utils/file-validation.js';
 import {
-  SESSION_COOKIE_NAME,
   SESSION_COOKIE_MAX_AGE,
   parseSessionIdFromCookie,
+  sessionCookieNameFor,
 } from '../utils/session.js';
 import { resolvePageUrl } from '../utils/page-url.js';
 import {
   isSessionOfOtherProject,
+  openPublicWidgetRequest,
   openWidgetRequest,
   type WidgetProject,
 } from '../utils/widget-project.js';
 import { captureError } from '../../config/sentry.js';
+import { PROJECT_BOT_NOT_RUNNING, SESSION_OF_OTHER_PROJECT } from '../../constants/errors.js';
 
 const MESSAGE_MAX_LENGTH = 4000;
 const FILE_MAX_SIZE = 20 * 1024 * 1024; // 20 MB
@@ -54,11 +56,12 @@ interface HistoryQuery {
   after?: string | undefined;
 }
 
-function getSessionId(request: FastifyRequest): string | null {
-  return parseSessionIdFromCookie(request.headers.cookie);
+/** Сессия из cookie проекта ключа: у каждого проекта своя cookie */
+function getSessionId(request: FastifyRequest, project: WidgetProject): string | null {
+  return parseSessionIdFromCookie(request.headers.cookie, sessionCookieNameFor(project.id));
 }
 
-function setSessionCookie(reply: FastifyReply, sessionId: string): void {
+function setSessionCookie(reply: FastifyReply, project: WidgetProject, sessionId: string): void {
   const isProduction = env.NODE_ENV === 'production';
   // Production: SameSite=None allows cross-site cookies, Secure is required for it,
   // Partitioned enables CHIPS (isolated third-party cookies per top-level site)
@@ -68,7 +71,7 @@ function setSessionCookie(reply: FastifyReply, sessionId: string): void {
     : '; SameSite=Lax';
   reply.header(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${sessionId}; Path=/; Max-Age=${String(SESSION_COOKIE_MAX_AGE)}; HttpOnly${sameSiteAttrs}`
+    `${sessionCookieNameFor(project.id)}=${sessionId}; Path=/; Max-Age=${String(SESSION_COOKIE_MAX_AGE)}; HttpOnly${sameSiteAttrs}`
   );
 }
 
@@ -80,7 +83,7 @@ function openChatRequest(request: FastifyRequest, reply: FastifyReply): Promise<
 function sendSessionProjectMismatch(reply: FastifyReply) {
   return reply.status(403).send({
     success: false,
-    error: { code: 'SESSION_PROJECT_MISMATCH', message: 'Session belongs to another project' },
+    error: { code: 'SESSION_PROJECT_MISMATCH', message: SESSION_OF_OTHER_PROJECT },
   });
 }
 
@@ -94,7 +97,7 @@ async function requireProjectSession(
   reply: FastifyReply,
   project: WidgetProject
 ): Promise<string | null> {
-  const sessionId = getSessionId(request);
+  const sessionId = getSessionId(request, project);
   if (!sessionId) {
     await reply.status(401).send({
       success: false,
@@ -145,8 +148,11 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
       return reply;
     }
 
+    // Ключ уже проверен openChatRequest: с ним адрес аватара ведёт на бота этого проекта
+    const { key } = request.query as { key?: string };
+
     try {
-      const botInfo = await getBotInfo(project.id);
+      const botInfo = await getBotInfo(project.id, key);
       return await reply.send({
         success: true,
         data: botInfo,
@@ -160,9 +166,10 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
     }
   });
 
-  // GET /api/chat/bot-avatar - Get bot avatar image
+  // GET /api/chat/bot-avatar - Get bot avatar image. Картинка публичная: Origin не
+  // проверяется, тег img страницы самого сервиса шлёт запрос без него
   fastify.get('/api/chat/bot-avatar', async (request: FastifyRequest, reply) => {
-    const project = await openChatRequest(request, reply);
+    const project = await openPublicWidgetRequest(request, reply);
     if (!project) {
       return reply;
     }
@@ -205,7 +212,7 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
     }
 
     // Get or create session ID
-    let sessionId = getSessionId(request);
+    let sessionId = getSessionId(request, project);
     let isNewCookie = false;
 
     if (!sessionId) {
@@ -230,7 +237,7 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
       });
 
       if (isNewCookie) {
-        setSessionCookie(reply, sessionId);
+        setSessionCookie(reply, project, sessionId);
       }
 
       return await reply.send({
@@ -238,7 +245,7 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
         data: result,
       });
     } catch (error) {
-      if ((error as Error).message === 'Session belongs to another project') {
+      if ((error as Error).message === SESSION_OF_OTHER_PROJECT) {
         logger.info({ sessionId, projectId: project.id }, 'Web chat session of another project refused');
         return sendSessionProjectMismatch(reply);
       }
@@ -486,7 +493,7 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
           error: { code: 'SESSION_NOT_FOUND', message: 'Session not found' },
         });
       }
-      if ((error as Error).message === 'Project bot is not running') {
+      if ((error as Error).message === PROJECT_BOT_NOT_RUNNING) {
         // Состояние проекта, а не сбой: сервис уже написал warn с проектом
         return reply.status(503).send({
           success: false,

@@ -33,6 +33,18 @@ const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 /** Адрес аватара для виджета — наш прокси, а не адрес файла Telegram */
 const AVATAR_PROXY_URL = '/api/chat/bot-avatar';
 
+/**
+ * Адрес аватара бота проекта для виджета. С ключом проекта прокси отдаст
+ * аватар бота этого проекта, а не проекта №1; адрес у каждого проекта свой,
+ * и кэш браузера не подставит картинку одного проекта другому. Без ключа
+ * (старая строка вставки, проект №1) — прежний адрес.
+ *
+ * @param publicKey - ключ проекта из запроса виджета, уже проверенный
+ */
+export function botAvatarUrl(publicKey?: string): string {
+  return publicKey ? `${AVATAR_PROXY_URL}?key=${encodeURIComponent(publicKey)}` : AVATAR_PROXY_URL;
+}
+
 const FALLBACK_BOT_INFO: BotInfo = {
   name: 'Поддержка',
   username: '',
@@ -63,10 +75,20 @@ function freshValue<T>(cache: Map<number, CacheEntry<T>>, projectId: number): T 
 }
 
 /**
+ * Сведения о боте проекта с адресом аватара по ключу проекта (botAvatarUrl).
+ *
+ * @param publicKey - ключ проекта из запроса виджета; нет — запрос без ключа
+ */
+export async function getBotInfo(projectId: number, publicKey?: string): Promise<BotInfo> {
+  const info = await getBotInfoOf(projectId);
+  return { ...info, avatarUrl: botAvatarUrl(publicKey) };
+}
+
+/**
  * Сведения о боте проекта с кэшем. Бот не запущен или Telegram не ответил —
  * прежние сведения из кэша, если были, иначе запасные.
  */
-export async function getBotInfo(projectId: number): Promise<BotInfo> {
+async function getBotInfoOf(projectId: number): Promise<BotInfo> {
   const cached = freshValue(infoCache, projectId);
   if (cached) {
     return cached;

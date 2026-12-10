@@ -5,7 +5,11 @@ import { userRepository } from '../../db/repositories/user.repository.js';
 import type { Project } from '../../generated/prisma/client.js';
 import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 import { captureError } from '../../config/sentry.js';
-import { isOriginAllowedForProject, type ProjectOriginPolicy } from '../../utils/cors.js';
+import {
+  isHttpOrigin,
+  isOriginAllowedForProject,
+  type ProjectOriginPolicy,
+} from '../../utils/cors.js';
 import { logger } from '../../utils/logger.js';
 
 /** Публичный ключ проекта: 'pk_' и 32 шестнадцатеричных знака (правило базы projects_public_key_format) */
@@ -14,10 +18,14 @@ const PUBLIC_KEY_PATTERN = /^pk_[0-9a-f]{32}$/;
 /**
  * Кэш «ключ → проект с доменами». Срок записи 30 секунд: смена доменов или
  * признака «любые сайты» в админке доходит до проверки Origin не позже чем
- * через 30 секунд, сброса кэша при правке нет. Неизвестные ключи не
- * кэшируются — роботы, перебирающие ключи, не вытеснят настоящие проекты.
+ * через 30 секунд, сброса кэша при правке нет. Неизвестные ключи верного вида
+ * тоже кэшируются, но на 10 секунд: роботы, перебирающие ключи, не идут
+ * каждым запросом в базу, а новый проект начинает работать не позже чем
+ * через 10 секунд после того, как его ключ спросили до создания.
  */
 const CACHE_TTL_MS = 30 * 1000;
+/** Срок записи «ключ неизвестен» */
+const UNKNOWN_KEY_TTL_MS = 10 * 1000;
 /** Предел записей; при переполнении вытесняется самая старая */
 const CACHE_MAX_ENTRIES = 1000;
 /** Запись кэша для запросов без ключа — проекта №1 */
@@ -29,28 +37,28 @@ export interface WidgetProject extends ProjectOriginPolicy {
 }
 
 interface CacheEntry {
-  project: WidgetProject;
-  cachedAt: number;
+  /** null — ключ неизвестен */
+  project: WidgetProject | null;
+  expiresAt: number;
 }
 
 const cache = new Map<string, CacheEntry>();
 
-function cachedProject(cacheKey: string): WidgetProject | null {
+/** Запись кэша; undefined — записи нет или она устарела */
+function cachedEntry(cacheKey: string): CacheEntry | undefined {
   const entry = cache.get(cacheKey);
-  if (!entry) {
-    return null;
-  }
-  if (Date.now() - entry.cachedAt >= CACHE_TTL_MS) {
+  if (entry && Date.now() >= entry.expiresAt) {
     cache.delete(cacheKey);
-    return null;
+    return undefined;
   }
-  return entry.project;
+  return entry;
 }
 
-function remember(cacheKey: string, project: WidgetProject): void {
+function remember(cacheKey: string, project: WidgetProject | null): void {
+  const ttl = project ? CACHE_TTL_MS : UNKNOWN_KEY_TTL_MS;
   // Map хранит порядок вставки: первая запись — самая старая
   cache.delete(cacheKey);
-  cache.set(cacheKey, { project, cachedAt: Date.now() });
+  cache.set(cacheKey, { project, expiresAt: Date.now() + ttl });
   if (cache.size > CACHE_MAX_ENTRIES) {
     const oldest = cache.keys().next().value;
     if (oldest !== undefined) {
@@ -72,15 +80,12 @@ async function loadProject(
   cacheKey: string,
   find: () => Promise<Project | null>
 ): Promise<WidgetProject | null> {
-  const cached = cachedProject(cacheKey);
+  const cached = cachedEntry(cacheKey);
   if (cached) {
-    return cached;
+    return cached.project;
   }
   const project = await find();
-  if (!project) {
-    return null;
-  }
-  const loaded = await withDomains(project);
+  const loaded = project ? await withDomains(project) : null;
   remember(cacheKey, loaded);
   return loaded;
 }
@@ -129,17 +134,24 @@ export function clearWidgetProjectCache(): void {
   cache.clear();
 }
 
+/** Заголовки CORS ответа виджету; Access-Control-Allow-Origin — сам Origin, не * */
+function setWidgetCorsHeaders(reply: FastifyReply, origin: string, methods: string): void {
+  reply.header('Access-Control-Allow-Origin', origin);
+  reply.header('Access-Control-Allow-Credentials', 'true');
+  reply.header('Access-Control-Allow-Methods', methods);
+  reply.header('Access-Control-Allow-Headers', 'Content-Type');
+  reply.header('Access-Control-Max-Age', '86400');
+  reply.header('Vary', 'Origin');
+}
+
 /**
- * Проект запроса виджета и заголовки CORS для него. null — запросу отказано,
- * ответ уже отправлен: 404 WIDGET_KEY_UNKNOWN, 403 CORS_ERROR или 500.
- * Access-Control-Allow-Origin — всегда сам Origin запроса, не *.
- *
- * @param methods - значение Access-Control-Allow-Methods маршрута
+ * Проект запроса виджета; null — отказ уже отправлен: 500 при сбое базы,
+ * 404 WIDGET_KEY_UNKNOWN при неизвестном ключе (через onUnknownKey).
  */
-export async function openWidgetRequest(
+async function findWidgetProject(
   request: FastifyRequest,
   reply: FastifyReply,
-  methods: string
+  onUnknownKey: () => unknown
 ): Promise<WidgetProject | null> {
   let project: WidgetProject | null;
   try {
@@ -155,15 +167,59 @@ export async function openWidgetRequest(
   }
 
   if (!project) {
-    await reply.status(404).send({
-      success: false,
-      error: { code: 'WIDGET_KEY_UNKNOWN', message: 'Unknown widget key' },
-    });
+    await onUnknownKey();
+  }
+  return project;
+}
+
+function sendKeyUnknown(reply: FastifyReply) {
+  return reply.status(404).send({
+    success: false,
+    error: { code: 'WIDGET_KEY_UNKNOWN', message: 'Unknown widget key' },
+  });
+}
+
+/**
+ * Отказ по неизвестному ключу, который виджет сможет прочесть. Виджет шлёт
+ * Content-Type: application/json, поэтому перед каждым запросом идёт
+ * предварительный (OPTIONS): он обязан ответить 2xx, иначе браузер оборвёт
+ * запрос сетевой ошибкой. Поэтому OPTIONS — 204, сам запрос — 404, оба с
+ * заголовками CORS для http(s) Origin. Раскрывается только «ключ неизвестен»:
+ * тот же 404 видит любой клиент вне браузера.
+ */
+function refuseUnknownKey(request: FastifyRequest, reply: FastifyReply, methods: string) {
+  const origin = request.headers.origin;
+  if (origin !== undefined && isHttpOrigin(origin)) {
+    setWidgetCorsHeaders(reply, origin, methods);
+  }
+  if (request.method === 'OPTIONS') {
+    return reply.status(204).send();
+  }
+  return sendKeyUnknown(reply);
+}
+
+/**
+ * Проект запроса виджета и заголовки CORS для него. null — запросу отказано,
+ * ответ уже отправлен: 404 WIDGET_KEY_UNKNOWN (предварительный запрос — 204),
+ * 403 CORS_ERROR или 500. Access-Control-Allow-Origin — всегда сам Origin
+ * запроса, не *.
+ *
+ * @param methods - значение Access-Control-Allow-Methods маршрута
+ */
+export async function openWidgetRequest(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  methods: string
+): Promise<WidgetProject | null> {
+  const project = await findWidgetProject(request, reply, () =>
+    refuseUnknownKey(request, reply, methods)
+  );
+  if (!project) {
     return null;
   }
 
   const origin = request.headers.origin;
-  if (!isOriginAllowedForProject(origin, project)) {
+  if (origin === undefined || !isOriginAllowedForProject(origin, project)) {
     await reply.status(403).send({
       success: false,
       error: { code: 'CORS_ERROR', message: 'Origin not allowed' },
@@ -171,10 +227,31 @@ export async function openWidgetRequest(
     return null;
   }
 
-  reply.header('Access-Control-Allow-Origin', origin);
-  reply.header('Access-Control-Allow-Credentials', 'true');
-  reply.header('Access-Control-Allow-Methods', methods);
-  reply.header('Access-Control-Allow-Headers', 'Content-Type');
-  reply.header('Access-Control-Max-Age', '86400');
+  setWidgetCorsHeaders(reply, origin, methods);
+  return project;
+}
+
+/**
+ * Проект публичного запроса виджета (картинка аватара) без проверки Origin:
+ * тег img страницы самого сервиса шлёт запрос без Origin, а отдаётся то, что
+ * и так открыто. Origin http(s) есть — Access-Control-Allow-Origin = Origin
+ * (без Allow-Credentials: crossOrigin='anonymous' их не шлёт) и Vary: Origin,
+ * чтобы общий кэш не отдал ответ одного сайта другому. null — отказ уже
+ * отправлен: 404 WIDGET_KEY_UNKNOWN или 500.
+ */
+export async function openPublicWidgetRequest(
+  request: FastifyRequest,
+  reply: FastifyReply
+): Promise<WidgetProject | null> {
+  const project = await findWidgetProject(request, reply, () => sendKeyUnknown(reply));
+  if (!project) {
+    return null;
+  }
+
+  const origin = request.headers.origin;
+  if (origin !== undefined && isHttpOrigin(origin)) {
+    reply.header('Access-Control-Allow-Origin', origin);
+    reply.header('Vary', 'Origin');
+  }
   return project;
 }

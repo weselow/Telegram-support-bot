@@ -18,6 +18,7 @@ vi.mock('../../../services/geoip.service.js', () => ({
 
 import { chatRoutes } from '../chat.js';
 import { clearWidgetProjectCache } from '../../utils/widget-project.js';
+import { sessionCookieNameFor } from '../../utils/session.js';
 
 const KEY_A = 'pk_' + 'a'.repeat(32);
 const KEY_B = 'pk_' + 'b'.repeat(32);
@@ -26,6 +27,7 @@ const SESSION = '550e8400-e29b-41d4-a716-4466554400c1';
 describe('chat init with a project key (real database)', () => {
   let fastify: FastifyInstance;
   let projectA: number;
+  let projectB: number;
 
   beforeAll(async () => {
     await connectTestDatabase();
@@ -48,7 +50,7 @@ describe('chat init with a project key (real database)', () => {
         domains: { create: { domain: 'shop-a.test' } },
       },
     });
-    await testPrisma.project.create({
+    const b = await testPrisma.project.create({
       data: {
         accountId: account.id,
         name: 'B',
@@ -57,6 +59,7 @@ describe('chat init with a project key (real database)', () => {
       },
     });
     projectA = a.id;
+    projectB = b.id;
 
     fastify = Fastify();
     await chatRoutes(fastify);
@@ -98,9 +101,10 @@ describe('chat init with a project key (real database)', () => {
   });
 
   it('should refuse to continue a session of project A with the key of project B', async () => {
-    await init(KEY_A, 'https://shop-a.test', `webchat_session=${SESSION}`);
+    await init(KEY_A, 'https://shop-a.test', `${sessionCookieNameFor(projectA)}=${SESSION}`);
 
-    const response = await init(KEY_B, 'https://shop-b.test', `webchat_session=${SESSION}`);
+    // Сессию A подставили под именем cookie проекта B
+    const response = await init(KEY_B, 'https://shop-b.test', `${sessionCookieNameFor(projectB)}=${SESSION}`);
 
     expect(response.statusCode).toBe(403);
     expect(response.json().error.code).toBe('SESSION_PROJECT_MISMATCH');
@@ -126,6 +130,28 @@ describe('chat init with a project key (real database)', () => {
       where: { id: DEFAULT_PROJECT_ID },
       data: { allowAnyOrigin: false },
     });
+  });
+
+  it('should give two projects on one site two independent sessions', async () => {
+    await testPrisma.projectDomain.createMany({
+      data: [
+        { projectId: projectA, domain: 'example.ru' },
+        { projectId: projectB, domain: 'example.ru' },
+      ],
+    });
+    const first = await init(KEY_A, 'https://shop.example.ru');
+    const cookieA = String(first.headers['set-cookie']).split(';')[0] ?? '';
+
+    const second = await init(KEY_B, 'https://blog.example.ru', cookieA);
+    const cookieB = String(second.headers['set-cookie']).split(';')[0] ?? '';
+    const again = await init(KEY_A, 'https://shop.example.ru', `${cookieA}; ${cookieB}`);
+
+    expect(second.statusCode).toBe(200);
+    expect(cookieA.startsWith(`${sessionCookieNameFor(projectA)}=`)).toBe(true);
+    expect(cookieB.startsWith(`${sessionCookieNameFor(projectB)}=`)).toBe(true);
+    expect(again.json().data.sessionId).toBe(first.json().data.sessionId);
+    const visitors = await testPrisma.user.findMany({ orderBy: { projectId: 'asc' } });
+    expect(visitors.map((visitor) => visitor.projectId)).toEqual([projectA, projectB]);
   });
 
   it('should answer 404 for a key no project has', async () => {

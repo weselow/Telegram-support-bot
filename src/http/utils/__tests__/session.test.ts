@@ -5,6 +5,7 @@ import {
   UUID_REGEX,
   isValidSessionId,
   parseSessionIdFromCookie,
+  sessionCookieNameFor,
 } from '../session.js';
 
 describe('Session utilities', () => {
@@ -64,42 +65,79 @@ describe('Session utilities', () => {
 
   describe('parseSessionIdFromCookie', () => {
     it('should return null for undefined cookie', () => {
-      expect(parseSessionIdFromCookie(undefined)).toBeNull();
+      expect(parseSessionIdFromCookie(undefined, SESSION_COOKIE_NAME)).toBeNull();
     });
 
     it('should return null for empty cookie', () => {
-      expect(parseSessionIdFromCookie('')).toBeNull();
+      expect(parseSessionIdFromCookie('', SESSION_COOKIE_NAME)).toBeNull();
     });
 
     it('should extract session ID from simple cookie', () => {
       const cookie = 'webchat_session=550e8400-e29b-41d4-a716-446655440000';
-      expect(parseSessionIdFromCookie(cookie)).toBe('550e8400-e29b-41d4-a716-446655440000');
+      expect(parseSessionIdFromCookie(cookie, SESSION_COOKIE_NAME)).toBe('550e8400-e29b-41d4-a716-446655440000');
     });
 
     it('should extract session ID from cookie with multiple values', () => {
       const cookie =
         'other=value; webchat_session=550e8400-e29b-41d4-a716-446655440000; another=test';
-      expect(parseSessionIdFromCookie(cookie)).toBe('550e8400-e29b-41d4-a716-446655440000');
+      expect(parseSessionIdFromCookie(cookie, SESSION_COOKIE_NAME)).toBe('550e8400-e29b-41d4-a716-446655440000');
     });
 
     it('should return null when session cookie not present', () => {
       const cookie = 'other=value; another=test';
-      expect(parseSessionIdFromCookie(cookie)).toBeNull();
+      expect(parseSessionIdFromCookie(cookie, SESSION_COOKIE_NAME)).toBeNull();
     });
 
     it('should return null for invalid UUID in cookie', () => {
       const cookie = 'webchat_session=not-a-valid-uuid';
-      expect(parseSessionIdFromCookie(cookie)).toBeNull();
+      expect(parseSessionIdFromCookie(cookie, SESSION_COOKIE_NAME)).toBeNull();
     });
 
     it('should return null for empty session value', () => {
       const cookie = 'webchat_session=';
-      expect(parseSessionIdFromCookie(cookie)).toBeNull();
+      expect(parseSessionIdFromCookie(cookie, SESSION_COOKIE_NAME)).toBeNull();
     });
 
     it('should handle uppercase UUID in cookie', () => {
       const cookie = 'webchat_session=550E8400-E29B-41D4-A716-446655440000';
-      expect(parseSessionIdFromCookie(cookie)).toBe('550E8400-E29B-41D4-A716-446655440000');
+      expect(parseSessionIdFromCookie(cookie, SESSION_COOKIE_NAME)).toBe('550E8400-E29B-41D4-A716-446655440000');
+    });
+    it('should not take the cookie of another project for a name that is its prefix', () => {
+      const cookie = 'webchat_session_p2=550e8400-e29b-41d4-a716-446655440000';
+      expect(parseSessionIdFromCookie(cookie, SESSION_COOKIE_NAME)).toBeNull();
+    });
+
+    it('should not take the cookie of project 1 for a longer name', () => {
+      const cookie = 'webchat_session=550e8400-e29b-41d4-a716-446655440000';
+      expect(parseSessionIdFromCookie(cookie, 'webchat_session_p2')).toBeNull();
+    });
+
+    it('should not match a name that ends with the cookie name', () => {
+      const cookie = 'old_webchat_session=550e8400-e29b-41d4-a716-446655440000';
+      expect(parseSessionIdFromCookie(cookie, SESSION_COOKIE_NAME)).toBeNull();
+    });
+
+    it('should pick the cookie of its project when both are present', () => {
+      const cookie =
+        'webchat_session=550e8400-e29b-41d4-a716-446655440000; ' +
+        'webchat_session_p2=650e8400-e29b-41d4-a716-446655440000';
+      expect(parseSessionIdFromCookie(cookie, SESSION_COOKIE_NAME)).toBe(
+        '550e8400-e29b-41d4-a716-446655440000'
+      );
+      expect(parseSessionIdFromCookie(cookie, 'webchat_session_p2')).toBe(
+        '650e8400-e29b-41d4-a716-446655440000'
+      );
+    });
+  });
+
+  describe('sessionCookieNameFor', () => {
+    it('should keep the old name for project 1', () => {
+      expect(sessionCookieNameFor(1)).toBe('webchat_session');
+    });
+
+    it('should add the project number for other projects', () => {
+      expect(sessionCookieNameFor(2)).toBe('webchat_session_p2');
+      expect(sessionCookieNameFor(15)).toBe('webchat_session_p15');
     });
   });
 });

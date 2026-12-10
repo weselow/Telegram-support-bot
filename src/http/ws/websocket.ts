@@ -15,8 +15,13 @@ import { messages } from '../../config/messages.js';
 import { logger } from '../../utils/logger.js';
 import { isOriginAllowedForProject, isOriginCheckEnabled } from '../../utils/cors.js';
 import { captureError } from '../../config/sentry.js';
+import { SESSION_OF_OTHER_PROJECT } from '../../constants/errors.js';
 import { resolveWidgetProject, type WidgetProject } from '../utils/widget-project.js';
-import { parseSessionIdFromCookie, isValidSessionId } from '../utils/session.js';
+import {
+  isValidSessionId,
+  parseSessionIdFromCookie,
+  sessionCookieNameFor,
+} from '../utils/session.js';
 
 const PING_INTERVAL = 30000; // 30 seconds
 const CLEANUP_INTERVAL = 60000; // 1 minute
@@ -35,6 +40,11 @@ const CLOSE_INTERNAL_ERROR = 1011;
 interface SessionInfo {
   sessionId: string;
   userId: string;
+}
+
+/** Сессия соединения; известна после проверки проекта — cookie у каждого проекта своя */
+interface SocketSession {
+  sessionId: string | null;
 }
 
 interface FrameQueue {
@@ -144,13 +154,16 @@ async function admitProject(socket: WebSocket, request: FastifyRequest): Promise
   return project;
 }
 
-function resolveSessionId(request: FastifyRequest): string | null {
-  const cookieSessionId = parseSessionIdFromCookie(request.headers.cookie);
+function resolveSessionId(request: FastifyRequest, project: WidgetProject): string | null {
+  const cookieSessionId = parseSessionIdFromCookie(
+    request.headers.cookie,
+    sessionCookieNameFor(project.id)
+  );
   const querySessionId = (request.query as { session?: string }).session;
   return cookieSessionId ?? (isValidSessionId(querySessionId) ? querySessionId : null);
 }
 
-function subscribe(socket: WebSocket, queue: FrameQueue, sessionId: string | null): void {
+function subscribe(socket: WebSocket, queue: FrameQueue, session: SocketSession): void {
   socket.on('message', (data: Buffer | ArrayBuffer | Buffer[]) => {
     queue.push(decodeFrame(data));
   });
@@ -158,12 +171,14 @@ function subscribe(socket: WebSocket, queue: FrameQueue, sessionId: string | nul
   // Свой сокет передаётся явно: к моменту закрытия за тем же идентификатором
   // сессии может уже стоять другое, живое соединение — трогать его нельзя
   socket.on('close', (code: number, reason: Buffer) => {
+    const { sessionId } = session;
     queue.clear();
     if (sessionId) removeConnection(sessionId, socket);
     logger.info({ sessionId, code, reason: reason.toString() }, 'WebSocket client disconnected');
   });
 
   socket.on('error', (error: Error) => {
+    const { sessionId } = session;
     queue.clear();
     logger.error({ error, sessionId }, 'WebSocket error');
     if (sessionId) removeConnection(sessionId, socket);
@@ -215,17 +230,19 @@ export async function registerWebSocket(fastify: FastifyInstance): Promise<void>
   });
 
   fastify.get('/ws/chat', { websocket: true }, async (socket, request) => {
-    const sessionId = resolveSessionId(request);
-
     // Подписки — до первого обращения к базе (проект ключа тоже ищется в ней),
     // иначе ранние кадры теряются. До проверок кадры только копятся.
     const queue = createFrameQueue(socket);
-    subscribe(socket, queue, sessionId);
+    const session: SocketSession = { sessionId: null };
+    subscribe(socket, queue, session);
 
     const project = await admitProject(socket, request);
     if (!project) {
       return;
     }
+
+    const sessionId = resolveSessionId(request, project);
+    session.sessionId = sessionId;
 
     if (!sessionId) {
       socket.close(CLOSE_SESSION_NOT_FOUND, 'Session not found');
@@ -246,7 +263,7 @@ export async function registerWebSocket(fastify: FastifyInstance): Promise<void>
         { sessionId, projectId: project.id, sessionProjectId: user.projectId },
         'WebSocket session of another project refused'
       );
-      socket.close(CLOSE_SESSION_PROJECT_MISMATCH, 'Session belongs to another project');
+      socket.close(CLOSE_SESSION_PROJECT_MISMATCH, SESSION_OF_OTHER_PROJECT);
       return;
     }
 
