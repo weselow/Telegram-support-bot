@@ -22,7 +22,7 @@ function toCreateInput(data: CreateProjectData): Prisma.ProjectUncheckedCreateIn
     name: data.name,
     publicKey: generatePublicKey(),
     timezone: data.timezone ?? null,
-    ...(data.domains ? { domains: { create: data.domains.map((domain) => ({ domain })) } } : {}),
+    ...(data.domains ? { domains: { create: data.domains.map((domain, position) => ({ domain, position })) } } : {}),
     ...(data.wizardSteps === undefined ? {} : { wizardSteps: data.wizardSteps }),
   };
 }
@@ -42,11 +42,11 @@ export function generatePublicKey(): string {
   return `pk_${randomBytes(PUBLIC_KEY_BYTES).toString('hex')}`;
 }
 
-/** Что нужно кабинету к проекту: первый домен (по времени добавления) и связка с Telegram */
+/** Что нужно кабинету к проекту: первый домен (введённый первым) и связка с Telegram */
 const LINKS_INCLUDE = {
   domains: {
     select: { domain: true },
-    orderBy: [{ createdAt: 'asc' }, { domain: 'asc' }],
+    orderBy: [{ position: 'asc' }, { domain: 'asc' }],
     take: 1,
   },
   telegramConnection: { select: { status: true, groupId: true, botUsername: true } },
@@ -123,23 +123,28 @@ export const projectRepository = {
 
   /**
    * Название, домены и отметки мастера одной транзакцией: домены становятся
-   * ровно присланными — лишние удаляются, новые добавляются.
+   * ровно присланными и в присланном порядке — лишние удаляются, новые
+   * добавляются, у оставшихся переписывается место.
    */
   async updateSite(id: number, data: UpdateSiteData): Promise<Project> {
-    const [, , project] = await prisma.$transaction([
+    const project = prisma.project.update({
+      where: { id },
+      data: { name: data.name, wizardSteps: data.wizardSteps },
+    });
+    const results = await prisma.$transaction([
       prisma.projectDomain.deleteMany({
         where: { projectId: id, domain: { notIn: [...data.domains] } },
       }),
-      prisma.projectDomain.createMany({
-        data: data.domains.map((domain) => ({ projectId: id, domain })),
-        skipDuplicates: true,
-      }),
-      prisma.project.update({
-        where: { id },
-        data: { name: data.name, wizardSteps: data.wizardSteps },
-      }),
+      ...data.domains.map((domain, position) =>
+        prisma.projectDomain.upsert({
+          where: { projectId_domain: { projectId: id, domain } },
+          create: { projectId: id, domain, position },
+          update: { position },
+        })
+      ),
+      project,
     ]);
-    return project;
+    return results[results.length - 1] as Project;
   },
 
   /** true — принимать обращения с любых сайтов, без проверки домена */

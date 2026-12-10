@@ -118,7 +118,7 @@ describe('admin projects (integration)', () => {
       data: {
         projectId: id,
         name: 'Мебель Дом',
-        domains: ['www.mebel-dom.example', 'мебель-дом.рф'],
+        domains: ['мебель-дом.рф', 'www.mebel-dom.example'],
         steps: { site: true, bot: false, group: false, snippet: false, 'first-message': false },
         current: 'bot',
       },
@@ -141,6 +141,38 @@ describe('admin projects (integration)', () => {
     expect(wizard.json()).toMatchObject({
       data: { name: 'Новое имя', domains: ['kept.example', 'мебель-дом.рф'], current: 'bot' },
     });
+  });
+
+  it('should keep the domains in the entered order, not alphabetical', async () => {
+    const owner = await newAccount('APPROVED');
+    const created = await create(owner.cookie, 'Сайт', ['b.example', 'c.example', 'a.example']);
+    const { id } = created.json<{ data: { id: number } }>().data;
+
+    const first = await wizardOf(owner.cookie, id);
+    await saveSite(owner.cookie, id, {
+      name: 'Сайт',
+      domains: ['c.example', 'new.example', 'b.example'],
+    });
+    const second = await wizardOf(owner.cookie, id);
+
+    expect(first.json()).toMatchObject({
+      data: { domains: ['b.example', 'c.example', 'a.example'] },
+    });
+    expect(second.json()).toMatchObject({
+      data: { domains: ['c.example', 'new.example', 'b.example'] },
+    });
+  });
+
+  it('should show the first entered domain in the project list', async () => {
+    const owner = await newAccount('APPROVED');
+    const created = await create(owner.cookie, 'Сайт', ['zeta.example', 'alpha.example']);
+    const { id } = created.json<{ data: { id: number } }>().data;
+    const before = await app.inject({ url: '/api/admin/projects', headers: { cookie: owner.cookie } });
+    await saveSite(owner.cookie, id, { name: 'Сайт', domains: ['alpha.example', 'zeta.example'] });
+    const after = await app.inject({ url: '/api/admin/projects', headers: { cookie: owner.cookie } });
+
+    expect(before.json()).toMatchObject({ data: { projects: [{ id, domain: 'zeta.example' }] } });
+    expect(after.json()).toMatchObject({ data: { projects: [{ id, domain: 'alpha.example' }] } });
   });
 
   it('should hide the wizard of a foreign project behind 404 and change nothing', async () => {
@@ -233,10 +265,10 @@ describe('admin projects (integration)', () => {
     const first = await newProject(owner.id, 'Первый');
     const second = await newProject(owner.id, 'Второй');
     await testPrisma.projectDomain.create({
-      data: { projectId: first, domain: 'b.example', createdAt: new Date('2026-12-02') },
+      data: { projectId: first, domain: 'b.example', position: 0 },
     });
     await testPrisma.projectDomain.create({
-      data: { projectId: first, domain: 'a.example', createdAt: new Date('2026-12-03') },
+      data: { projectId: first, domain: 'a.example', position: 1 },
     });
     await testPrisma.telegramConnection.create({
       data: {

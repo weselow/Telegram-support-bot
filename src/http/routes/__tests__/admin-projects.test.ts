@@ -582,7 +582,7 @@ describe('admin-projects', () => {
         project({ id: 10, wizardSteps: { site: '2026-12-02T00:00:00.000Z' } })
       );
       vi.mocked(projectDomainRepository.findByProjectId).mockResolvedValue([
-        { id: 'd1', projectId: 10, domain: CYRILLIC, createdAt: new Date('2026-12-02T00:00:00Z') },
+        { id: 'd1', projectId: 10, domain: CYRILLIC, position: 0, createdAt: new Date('2026-12-02T00:00:00Z') },
       ]);
 
       const response = await app.inject({

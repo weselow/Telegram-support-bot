@@ -28,16 +28,19 @@ export type AggregateProjectDomain = {
 
 export type ProjectDomainAvgAggregateOutputType = {
   projectId: number | null
+  position: number | null
 }
 
 export type ProjectDomainSumAggregateOutputType = {
   projectId: number | null
+  position: number | null
 }
 
 export type ProjectDomainMinAggregateOutputType = {
   id: string | null
   projectId: number | null
   domain: string | null
+  position: number | null
   createdAt: Date | null
 }
 
@@ -45,6 +48,7 @@ export type ProjectDomainMaxAggregateOutputType = {
   id: string | null
   projectId: number | null
   domain: string | null
+  position: number | null
   createdAt: Date | null
 }
 
@@ -52,6 +56,7 @@ export type ProjectDomainCountAggregateOutputType = {
   id: number
   projectId: number
   domain: number
+  position: number
   createdAt: number
   _all: number
 }
@@ -59,16 +64,19 @@ export type ProjectDomainCountAggregateOutputType = {
 
 export type ProjectDomainAvgAggregateInputType = {
   projectId?: true
+  position?: true
 }
 
 export type ProjectDomainSumAggregateInputType = {
   projectId?: true
+  position?: true
 }
 
 export type ProjectDomainMinAggregateInputType = {
   id?: true
   projectId?: true
   domain?: true
+  position?: true
   createdAt?: true
 }
 
@@ -76,6 +84,7 @@ export type ProjectDomainMaxAggregateInputType = {
   id?: true
   projectId?: true
   domain?: true
+  position?: true
   createdAt?: true
 }
 
@@ -83,6 +92,7 @@ export type ProjectDomainCountAggregateInputType = {
   id?: true
   projectId?: true
   domain?: true
+  position?: true
   createdAt?: true
   _all?: true
 }
@@ -177,6 +187,7 @@ export type ProjectDomainGroupByOutputType = {
   id: string
   projectId: number
   domain: string
+  position: number
   createdAt: Date
   _count: ProjectDomainCountAggregateOutputType | null
   _avg: ProjectDomainAvgAggregateOutputType | null
@@ -207,6 +218,7 @@ export type ProjectDomainWhereInput = {
   id?: Prisma.StringFilter<"ProjectDomain"> | string
   projectId?: Prisma.IntFilter<"ProjectDomain"> | number
   domain?: Prisma.StringFilter<"ProjectDomain"> | string
+  position?: Prisma.IntFilter<"ProjectDomain"> | number
   createdAt?: Prisma.DateTimeFilter<"ProjectDomain"> | Date | string
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
 }
@@ -215,6 +227,7 @@ export type ProjectDomainOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
   domain?: Prisma.SortOrder
+  position?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   project?: Prisma.ProjectOrderByWithRelationInput
 }
@@ -227,6 +240,7 @@ export type ProjectDomainWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.ProjectDomainWhereInput | Prisma.ProjectDomainWhereInput[]
   projectId?: Prisma.IntFilter<"ProjectDomain"> | number
   domain?: Prisma.StringFilter<"ProjectDomain"> | string
+  position?: Prisma.IntFilter<"ProjectDomain"> | number
   createdAt?: Prisma.DateTimeFilter<"ProjectDomain"> | Date | string
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
 }, "id" | "projectId_domain">
@@ -235,6 +249,7 @@ export type ProjectDomainOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
   domain?: Prisma.SortOrder
+  position?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.ProjectDomainCountOrderByAggregateInput
   _avg?: Prisma.ProjectDomainAvgOrderByAggregateInput
@@ -250,12 +265,14 @@ export type ProjectDomainScalarWhereWithAggregatesInput = {
   id?: Prisma.StringWithAggregatesFilter<"ProjectDomain"> | string
   projectId?: Prisma.IntWithAggregatesFilter<"ProjectDomain"> | number
   domain?: Prisma.StringWithAggregatesFilter<"ProjectDomain"> | string
+  position?: Prisma.IntWithAggregatesFilter<"ProjectDomain"> | number
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ProjectDomain"> | Date | string
 }
 
 export type ProjectDomainCreateInput = {
   id?: string
   domain: string
+  position?: number
   createdAt?: Date | string
   project: Prisma.ProjectCreateNestedOneWithoutDomainsInput
 }
@@ -264,12 +281,14 @@ export type ProjectDomainUncheckedCreateInput = {
   id?: string
   projectId: number
   domain: string
+  position?: number
   createdAt?: Date | string
 }
 
 export type ProjectDomainUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   domain?: Prisma.StringFieldUpdateOperationsInput | string
+  position?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   project?: Prisma.ProjectUpdateOneRequiredWithoutDomainsNestedInput
 }
@@ -278,6 +297,7 @@ export type ProjectDomainUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.IntFieldUpdateOperationsInput | number
   domain?: Prisma.StringFieldUpdateOperationsInput | string
+  position?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -285,12 +305,14 @@ export type ProjectDomainCreateManyInput = {
   id?: string
   projectId: number
   domain: string
+  position?: number
   createdAt?: Date | string
 }
 
 export type ProjectDomainUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   domain?: Prisma.StringFieldUpdateOperationsInput | string
+  position?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -298,6 +320,7 @@ export type ProjectDomainUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   projectId?: Prisma.IntFieldUpdateOperationsInput | number
   domain?: Prisma.StringFieldUpdateOperationsInput | string
+  position?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -320,17 +343,20 @@ export type ProjectDomainCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
   domain?: Prisma.SortOrder
+  position?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
 export type ProjectDomainAvgOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
+  position?: Prisma.SortOrder
 }
 
 export type ProjectDomainMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
   domain?: Prisma.SortOrder
+  position?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -338,11 +364,13 @@ export type ProjectDomainMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
   domain?: Prisma.SortOrder
+  position?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
 export type ProjectDomainSumOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
+  position?: Prisma.SortOrder
 }
 
 export type ProjectDomainCreateNestedManyWithoutProjectInput = {
@@ -390,12 +418,14 @@ export type ProjectDomainUncheckedUpdateManyWithoutProjectNestedInput = {
 export type ProjectDomainCreateWithoutProjectInput = {
   id?: string
   domain: string
+  position?: number
   createdAt?: Date | string
 }
 
 export type ProjectDomainUncheckedCreateWithoutProjectInput = {
   id?: string
   domain: string
+  position?: number
   createdAt?: Date | string
 }
 
@@ -432,30 +462,35 @@ export type ProjectDomainScalarWhereInput = {
   id?: Prisma.StringFilter<"ProjectDomain"> | string
   projectId?: Prisma.IntFilter<"ProjectDomain"> | number
   domain?: Prisma.StringFilter<"ProjectDomain"> | string
+  position?: Prisma.IntFilter<"ProjectDomain"> | number
   createdAt?: Prisma.DateTimeFilter<"ProjectDomain"> | Date | string
 }
 
 export type ProjectDomainCreateManyProjectInput = {
   id?: string
   domain: string
+  position?: number
   createdAt?: Date | string
 }
 
 export type ProjectDomainUpdateWithoutProjectInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   domain?: Prisma.StringFieldUpdateOperationsInput | string
+  position?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
 export type ProjectDomainUncheckedUpdateWithoutProjectInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   domain?: Prisma.StringFieldUpdateOperationsInput | string
+  position?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
 export type ProjectDomainUncheckedUpdateManyWithoutProjectInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   domain?: Prisma.StringFieldUpdateOperationsInput | string
+  position?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -465,6 +500,7 @@ export type ProjectDomainSelect<ExtArgs extends runtime.Types.Extensions.Interna
   id?: boolean
   projectId?: boolean
   domain?: boolean
+  position?: boolean
   createdAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["projectDomain"]>
@@ -473,6 +509,7 @@ export type ProjectDomainSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   id?: boolean
   projectId?: boolean
   domain?: boolean
+  position?: boolean
   createdAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["projectDomain"]>
@@ -481,6 +518,7 @@ export type ProjectDomainSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   id?: boolean
   projectId?: boolean
   domain?: boolean
+  position?: boolean
   createdAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["projectDomain"]>
@@ -489,10 +527,11 @@ export type ProjectDomainSelectScalar = {
   id?: boolean
   projectId?: boolean
   domain?: boolean
+  position?: boolean
   createdAt?: boolean
 }
 
-export type ProjectDomainOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "domain" | "createdAt", ExtArgs["result"]["projectDomain"]>
+export type ProjectDomainOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "domain" | "position" | "createdAt", ExtArgs["result"]["projectDomain"]>
 export type ProjectDomainInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }
@@ -512,6 +551,10 @@ export type $ProjectDomainPayload<ExtArgs extends runtime.Types.Extensions.Inter
     id: string
     projectId: number
     domain: string
+    /**
+     * Место в списке доменов проекта: 0 — основной, введённый первым
+     */
+    position: number
     createdAt: Date
   }, ExtArgs["result"]["projectDomain"]>
   composites: {}
@@ -940,6 +983,7 @@ export interface ProjectDomainFieldRefs {
   readonly id: Prisma.FieldRef<"ProjectDomain", 'String'>
   readonly projectId: Prisma.FieldRef<"ProjectDomain", 'Int'>
   readonly domain: Prisma.FieldRef<"ProjectDomain", 'String'>
+  readonly position: Prisma.FieldRef<"ProjectDomain", 'Int'>
   readonly createdAt: Prisma.FieldRef<"ProjectDomain", 'DateTime'>
 }
     

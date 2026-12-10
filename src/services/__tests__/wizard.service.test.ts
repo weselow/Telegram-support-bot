@@ -48,7 +48,7 @@ function project(overrides: Partial<Project>): Project {
 }
 
 function domainRow(domain: string) {
-  return { id: domain, projectId: 10, domain, createdAt: new Date('2026-12-02T00:00:00Z') };
+  return { id: domain, projectId: 10, domain, position: 0, createdAt: new Date('2026-12-02T00:00:00Z') };
 }
 
 describe('wizard.service', () => {
