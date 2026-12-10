@@ -27,7 +27,9 @@ import { getVisitorText } from '../../services/visitor-texts.service.js';
 import { logger } from '../../utils/logger.js';
 import { captureError } from '../../config/sentry.js';
 
-export function buildPhoneRequestKeyboard(hasPhone: boolean): InlineKeyboardMarkup | ReplyKeyboardMarkup {
+export function buildPhoneRequestKeyboard(
+  hasPhone: boolean
+): InlineKeyboardMarkup | ReplyKeyboardMarkup {
   if (hasPhone) {
     // User already has phone - ask to confirm or change
     return new InlineKeyboard()
@@ -35,8 +37,7 @@ export function buildPhoneRequestKeyboard(hasPhone: boolean): InlineKeyboardMark
       .text(messages.buttons.onboardingPhoneChange, 'onboard_phone_change');
   }
   // New user - offer to send contact or skip
-  return new InlineKeyboard()
-    .text(messages.buttons.onboardingSkipPhone, 'onboard_phone_skip');
+  return new InlineKeyboard().text(messages.buttons.onboardingSkipPhone, 'onboard_phone_skip');
 }
 
 export function buildContactKeyboard(): ReplyKeyboardMarkup {
@@ -49,8 +50,7 @@ export function buildContactKeyboard(): ReplyKeyboardMarkup {
 }
 
 export function buildChangePhoneKeyboard(): InlineKeyboardMarkup | ReplyKeyboardMarkup {
-  return new InlineKeyboard()
-    .text(messages.buttons.onboardingKeepOld, 'onboard_phone_keep');
+  return new InlineKeyboard().text(messages.buttons.onboardingKeepOld, 'onboard_phone_keep');
 }
 
 /**
@@ -109,7 +109,7 @@ async function mirrorQuestionToTopic(
   ctx: BotContext,
   desk: SupportDesk,
   message: Message,
-  user: User,
+  user: User
 ): Promise<void> {
   if (!user.topicId) {
     logger.warn({ userId: user.id }, 'Onboarding question not mirrored: user has no topic');
@@ -121,7 +121,7 @@ async function mirrorQuestionToTopic(
       desk,
       user,
       user.topicId,
-      visitorMessageFromTelegram(message),
+      visitorMessageFromTelegram(message)
     );
 
     if (record === null) {
@@ -144,7 +144,7 @@ async function openTelegramTicket(
   desk: SupportDesk,
   from: TelegramUser,
   message: Message,
-  state: OnboardingState,
+  state: OnboardingState
 ): Promise<User> {
   const tgUserId = BigInt(from.id);
   logger.info({ tgUserId: from.id }, 'New user from onboarding, creating topic');
@@ -177,8 +177,8 @@ async function openTelegramTicket(
 async function refuseWithoutSupportGroup(ctx: BotContext, tgUserId: bigint): Promise<void> {
   logger.warn(
     { projectId: ctx.project.projectId, tgUserId: String(tgUserId) },
-      'Project has no support group, ticket not opened'
-    );
+    'Project has no support group, ticket not opened'
+  );
   await ctx.reply(await getVisitorText(ctx.project.projectId, 'ticketCreateError'));
   await clearOnboardingState(ctx.project.projectId, tgUserId);
 }
@@ -186,7 +186,7 @@ async function refuseWithoutSupportGroup(ctx: BotContext, tgUserId: bigint): Pro
 async function handleAwaitingQuestion(
   ctx: BotContext,
   tgUserId: bigint,
-  state: OnboardingState,
+  state: OnboardingState
 ): Promise<void> {
   // ctx.from and ctx.message are guaranteed by handleOnboarding check
   const from = ctx.from;
