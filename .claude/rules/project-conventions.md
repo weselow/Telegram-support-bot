@@ -32,7 +32,7 @@
 
 - **Стиль:** слоями, без классов на бэкенде. `bot / http → services → db/repositories → prisma`
 - **Точка входа:** `src/index.ts` — последовательный запуск (БД → рабочие процессы → HTTP → бот) и корректное завершение по SIGINT/SIGTERM
-- **Поток Telegram:** `bot/bot.ts` регистрирует обработчики через `bot.on(...).filter(...)` (фильтр по типу чата и `SUPPORT_GROUP_ID`) → `bot/handlers/*.ts` → сервисы
+- **Поток Telegram:** `bot/bot.ts` регистрирует обработчики через `bot.on(...).filter(...)` (фильтр по типу чата и группе проекта `ctx.project.groupId`; проект кладёт в контекст реестр ботов `bot/bot-registry.ts`) → `bot/handlers/*.ts` → сервисы
 - **Поток HTTP:** `http/server.ts` регистрирует модули маршрутов (`fastify.register`) → `http/routes/*.ts` → сервисы. Маршрут = экспортируемая функция-модуль Fastify
 - **Поток WebSocket:** `http/ws/websocket.ts` (регистрация) → `handler.ts` (разбор + маршрутизация по типу сообщения через `switch`) → сервисы; `connection-manager.ts` держит активные соединения
 - **Поток сообщения посетителя:** входящие из любого места (`bot/handlers/message.ts`, `onboarding.ts` — личка; `services/web-chat.service.ts` — виджет) → `acceptVisitorMessage` (`services/visitor-message.service.ts`): переоткрытие, показ сотрудникам, запись истории, смена статуса. Показ сотрудникам — единственная функция `showToSupport` (`services/message.service.ts`)
