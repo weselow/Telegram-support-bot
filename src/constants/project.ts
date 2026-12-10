@@ -5,3 +5,10 @@
  * ключу виджета.
  */
 export const DEFAULT_PROJECT_ID = 1;
+
+/**
+ * Название магазина проекта №1 — подставляется в приветствие посетителя на место
+ * {site}. Временно, до 9u9.5.8: пока приветствие берётся из config/messages.json,
+ * а не из текстов проекта.
+ */
+export const DEFAULT_PROJECT_SITE_NAME = 'Dellshop.ru';
