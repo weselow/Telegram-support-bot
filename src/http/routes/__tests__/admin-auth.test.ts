@@ -33,6 +33,8 @@ vi.mock('../../../db/repositories/account.repository.js', () => ({
 }));
 vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
 vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
+// Удаление проекта (маршруты проектов) останавливает бота проекта в реестре
+vi.mock('../../../bot/bot-registry.js', () => ({ stopProjectBot: vi.fn() }));
 
 import { adminRoutes } from '../admin/index.js';
 import { decideLogin, openLoginLink } from '../../../services/admin-login.service.js';

@@ -13,3 +13,6 @@
 .project-card:has(h2 a:focus-visible) { outline: 2px solid var(--color-azure-focus); outline-offset: 2px; }
 /* Кнопка «Продолжить» поверх растянутой ссылки */
 .project-card .btn { position: relative; z-index: 1; justify-self: start; }
+/* «Удалить…» — внизу карточки, тихая; подтверждение — над сеткой */
+.project-card .delete-project-button { justify-self: end; color: var(--color-coral-text); }
+.delete-project { flex: 1; min-width: 0; max-width: 560px; }

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fail, fakeServer, ok } from '../test/render-app'
 import { ApiError } from './client'
-import { createProject, getProject, listProjects } from './projects'
+import { createProject, deleteProject, getProject, listProjects } from './projects'
 
-const PROJECT = { id: 7, name: 'Сайт', domain: null, connection: null, openTickets: 0 }
+const PROJECT = { id: 7, name: 'Сайт', domain: null, connection: null, openTickets: 0, deletable: true }
 
 describe('projects', () => {
   afterEach(() => {
@@ -44,5 +44,15 @@ describe('projects', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ status: 409, code: 'PROJECT_LIMIT_REACHED' })
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ name: 'Сайт' }))
+  })
+
+  it('should send the confirm name to delete a project and pass refusals on', async () => {
+    const fetchMock = fakeServer({
+      'DELETE /api/admin/projects/7': [ok({ id: 7 }), fail(400, 'CONFIRM_NAME_MISMATCH')],
+    })
+
+    await expect(deleteProject(7, 'Сайт')).resolves.toBeUndefined()
+    await expect(deleteProject(7, 'Не тот')).rejects.toMatchObject({ status: 400, code: 'CONFIRM_NAME_MISMATCH' })
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ confirmName: 'Сайт' }))
   })
 })

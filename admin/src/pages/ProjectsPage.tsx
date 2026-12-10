@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { describeError } from '../api/client'
 import { listProjects, type ProjectList, type ProjectSummary } from '../api/projects'
+import { DeleteProjectPanel } from './DeleteProjectPanel'
 import '../styles/projects.css'
 
 type LoadState =
@@ -57,7 +58,13 @@ function cardState(project: ProjectSummary) {
   return { dot: 'ok', title: 'Всё подключено', note: openTicketsText(project.openTickets), unfinished: false }
 }
 
-function ProjectCard({ project }: { project: ProjectSummary }) {
+interface ProjectCardProps {
+  project: ProjectSummary
+  /** button — кнопка «Удалить…»: на неё вернётся фокус, когда окно закроют */
+  onDelete: (button: HTMLButtonElement) => void
+}
+
+function ProjectCard({ project, onDelete }: ProjectCardProps) {
   const state = cardState(project)
   const broken = state.dot === 'bad'
   return (
@@ -77,6 +84,18 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
         <Link className="btn primary small" to={`/projects/${String(project.id)}/setup`}>
           Продолжить
         </Link>
+      )}
+      {project.deletable && (
+        <button
+          className="btn quiet small delete-project-button"
+          type="button"
+          aria-label={`Удалить проект «${project.name}»`}
+          onClick={(event) => {
+            onDelete(event.currentTarget)
+          }}
+        >
+          Удалить…
+        </button>
       )}
     </article>
   )
@@ -119,7 +138,16 @@ function EmptyProjects() {
   )
 }
 
-function ProjectsView({ list }: { list: ProjectList }) {
+interface ProjectsViewProps {
+  list: ProjectList
+  deleting: ProjectSummary | null
+  deletedName: string | null
+  onDelete: (project: ProjectSummary, button: HTMLButtonElement) => void
+  onCancel: () => void
+  onDeleted: (project: ProjectSummary) => void
+}
+
+function ProjectsView({ list, deleting, deletedName, onDelete, onCancel, onDeleted }: ProjectsViewProps) {
   const limitReached = list.limit.used >= list.limit.max
   const empty = list.projects.length === 0
   return (
@@ -139,12 +167,34 @@ function ProjectsView({ list }: { list: ProjectList }) {
           </Link>
         )}
       </div>
+      {deletedName !== null && (
+        <div className="notice ok" role="status">
+          <span className="dot ok" aria-hidden="true" />
+          <p>Проект «{deletedName}» удалён.</p>
+        </div>
+      )}
+      {deleting && (
+        <DeleteProjectPanel
+          key={deleting.id}
+          project={deleting}
+          onDeleted={() => {
+            onDeleted(deleting)
+          }}
+          onCancel={onCancel}
+        />
+      )}
       {limitReached && <LimitNotice limit={list.limit} />}
       {empty && !limitReached && <EmptyProjects />}
       {!empty && (
         <div className="projects">
           {list.projects.map((project) => (
-            <ProjectCard key={project.id} project={project} />
+            <ProjectCard
+              key={project.id}
+              project={project}
+              onDelete={(button) => {
+                onDelete(project, button)
+              }}
+            />
           ))}
         </div>
       )}
@@ -156,6 +206,9 @@ function ProjectsView({ list }: { list: ProjectList }) {
 export function ProjectsPage() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [deleting, setDeleting] = useState<ProjectSummary | null>(null)
+  const [deletedName, setDeletedName] = useState<string | null>(null)
+  const deleteButton = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -175,7 +228,29 @@ export function ProjectsPage() {
   }, [attempt])
 
   if (state.status === 'ready') {
-    return <ProjectsView list={state.list} />
+    return (
+      <ProjectsView
+        list={state.list}
+        deleting={deleting}
+        deletedName={deletedName}
+        onDelete={(project, button) => {
+          deleteButton.current = button
+          setDeletedName(null)
+          setDeleting(project)
+        }}
+        onCancel={() => {
+          setDeleting(null)
+          deleteButton.current?.focus()
+          deleteButton.current = null
+        }}
+        onDeleted={(project) => {
+          deleteButton.current = null
+          setDeleting(null)
+          setDeletedName(project.name)
+          setAttempt((value) => value + 1)
+        }}
+      />
+    )
   }
   return (
     <>

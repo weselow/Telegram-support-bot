@@ -100,6 +100,18 @@ export const projectRepository = {
     });
   },
 
+  /**
+   * Удалить проект; каскад базы уносит обращения, переписку, журнал, домены и
+   * связку с ботом. Возвращает число удалённых обращений; null — проекта уже нет.
+   */
+  async deleteWithTickets(id: number): Promise<number | null> {
+    const [users, deleted] = await prisma.$transaction([
+      prisma.user.count({ where: { projectId: id } }),
+      prisma.project.deleteMany({ where: { id } }),
+    ]);
+    return deleted.count === 0 ? null : users;
+  },
+
   /** true — принимать обращения с любых сайтов, без проверки домена */
   async updateAllowAnyOrigin(id: number, allowAnyOrigin: boolean): Promise<Project> {
     return prisma.project.update({ where: { id }, data: { allowAnyOrigin } });
