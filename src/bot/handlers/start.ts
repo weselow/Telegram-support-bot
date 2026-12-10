@@ -3,7 +3,7 @@ import { messages } from '../../config/messages.js';
 import { getRedirectData } from '../../http/routes/ask-support.js';
 import { setOnboardingState, type OnboardingState } from '../../services/onboarding.service.js';
 import { processLinkToken } from '../../services/web-chat.service.js';
-import { sendToUser } from '../../http/ws/connection-manager.js';
+import { notifyVisitorChannels } from '../../channels/notify.js';
 import { logger } from '../../utils/logger.js';
 
 const SHORT_ID_PATTERN = /^[0-9a-f]{8}$/i;
@@ -86,12 +86,10 @@ async function handleLinkToken(ctx: Context, token: string): Promise<void> {
     return;
   }
 
-  // Notify web client about successful linking
-  if (user.webSessionId) {
-    sendToUser(user.id, 'channel_linked', {
-      telegram: tgUsername ? `@${tgUsername}` : tgFirstName,
-    });
-  }
+  const accountName = tgUsername ? `@${tgUsername}` : tgFirstName;
+  await notifyVisitorChannels(user, 'notifyChannelLinked', (channel) =>
+    channel.notifyChannelLinked?.(user, accountName)
+  );
 
   logger.info({ tgUserId, userId: user.id }, 'Telegram account linked to web session');
 
