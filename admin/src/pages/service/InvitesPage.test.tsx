@@ -96,7 +96,7 @@ function limitField(person: string): HTMLElement {
 
 function setLimit(person: string, value: string) {
   fireEvent.change(limitField(person), { target: { value } })
-  fireEvent.click(within(rowOf(person)).getByRole('button', { name: 'Сохранить' }))
+  fireEvent.click(within(rowOf(person)).getByRole('button', { name: `Сохранить предел проектов ${person}` }))
 }
 
 describe('InvitesPage', () => {
@@ -314,11 +314,11 @@ describe('InvitesPage', () => {
     openInvites({ [LIST]: ok(FULL) })
     await screen.findByText('@anna_manager')
 
-    expect(within(rowOf('@anna_manager')).queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
+    expect(within(rowOf('@anna_manager')).queryByRole('button', { name: 'Сохранить предел проектов @anna_manager' })).not.toBeInTheDocument()
     fireEvent.change(limitField('@anna_manager'), { target: { value: '8' } })
-    expect(within(rowOf('@anna_manager')).getByRole('button', { name: 'Сохранить' })).toBeInTheDocument()
+    expect(within(rowOf('@anna_manager')).getByRole('button', { name: 'Сохранить предел проектов @anna_manager' })).toBeInTheDocument()
     fireEvent.change(limitField('@anna_manager'), { target: { value: '7' } })
-    expect(within(rowOf('@anna_manager')).queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
+    expect(within(rowOf('@anna_manager')).queryByRole('button', { name: 'Сохранить предел проектов @anna_manager' })).not.toBeInTheDocument()
   })
 
   it('should save an own project limit and reload the list', async () => {
@@ -367,7 +367,7 @@ describe('InvitesPage', () => {
     )
   })
 
-  it.each(['150', '-1', '2.5'])('should not send the limit %s', async (value) => {
+  it.each(['150', '-1', '2.5', '0x10', '1e1', '5.0', '1 0'])('should not send the limit %s', async (value) => {
     const fetchMock = openInvites({ [LIST]: ok(FULL) })
     await screen.findByText('@anna_manager')
 
@@ -375,6 +375,82 @@ describe('InvitesPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Предел проектов — целое число от 0 до 100')
     expect(fetchMock).not.toHaveBeenCalledWith('/api/admin/service/accounts/3', expect.anything())
+  })
+
+  it('should not offer saving the same number written another way', async () => {
+    openInvites({ [LIST]: ok(FULL) })
+    await screen.findByText('@anna_manager')
+
+    fireEvent.change(limitField('@anna_manager'), { target: { value: '07' } })
+
+    expect(
+      within(rowOf('@anna_manager')).queryByRole('button', { name: 'Сохранить предел проектов @anna_manager' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('should keep the focus in the field after saving with Enter', async () => {
+    const saved: ServiceAccounts = {
+      ...FULL,
+      accounts: FULL.accounts.map((account) =>
+        account.id === 3 ? { ...account, projectLimit: 12, customProjectLimit: 12 } : account,
+      ),
+    }
+    const fetchMock = openInvites({
+      [LIST]: [ok(FULL), ok(saved)],
+      'PATCH /api/admin/service/accounts/3': ok({ accountId: 3, projectLimit: 12, customProjectLimit: 12 }),
+    })
+    await screen.findByText('@anna_manager')
+    const field = limitField('@anna_manager')
+    field.focus()
+
+    fireEvent.change(field, { target: { value: '12' } })
+    fireEvent.submit(field)
+
+    await screen.findByRole('status')
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([url]) => url === '/api/admin/service/accounts')).toHaveLength(2)
+    })
+    await waitFor(() => {
+      expect(limitField('@anna_manager')).not.toHaveAttribute('readonly')
+    })
+    expect(limitField('@anna_manager')).toBe(field)
+    expect(field).toHaveFocus()
+    expect(field).toHaveValue('12')
+  })
+
+  it('should tell an own limit of 0 from the common limit', async () => {
+    const zero: ServiceAccounts = {
+      ...FULL,
+      accounts: FULL.accounts.map((account) =>
+        account.id === 6 ? { ...account, projectLimit: 0, customProjectLimit: 0 } : account,
+      ),
+    }
+    const fetchMock = openInvites({
+      [LIST]: ok(zero),
+      'PATCH /api/admin/service/accounts/3': ok({ accountId: 3, projectLimit: 0, customProjectLimit: 0 }),
+    })
+    await screen.findByText('@stroy_market')
+
+    expect(limitField('@stroy_market')).toHaveValue('0')
+    setLimit('@anna_manager', '0')
+
+    await screen.findByRole('status')
+    const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/admin/service/accounts/3') ?? []
+    expect(init?.body).toBe(JSON.stringify({ projectLimit: 0 }))
+  })
+
+  it('should mark the field with a wrong limit and say what is expected', async () => {
+    openInvites({ [LIST]: ok(FULL) })
+    await screen.findByText('@anna_manager')
+
+    expect(limitField('@anna_manager')).not.toHaveAttribute('aria-invalid', 'true')
+    setLimit('@anna_manager', '1e1')
+
+    await screen.findByRole('alert')
+    expect(limitField('@anna_manager')).toHaveAttribute('aria-invalid', 'true')
+    expect(limitField('@anna_manager')).toHaveAccessibleDescription('Целое число от 0 до 100')
+    fireEvent.change(limitField('@anna_manager'), { target: { value: '10' } })
+    expect(limitField('@anna_manager')).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   it('should explain a limit the server refused', async () => {

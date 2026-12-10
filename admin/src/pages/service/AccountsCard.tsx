@@ -71,7 +71,6 @@ function AccountRow(props: RowProps) {
         <span className="limit-cell">
           {account.projectCount} из
           <ProjectLimitField
-            key={account.customProjectLimit ?? 'default'}
             who={personLabel(account)}
             customLimit={account.customProjectLimit}
             defaultLimit={defaultProjectLimit}
