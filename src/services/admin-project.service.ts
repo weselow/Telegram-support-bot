@@ -29,6 +29,8 @@ export interface ProjectView {
   connection: ProjectConnectionView | null;
   /** Обращения проекта не в закрытом статусе */
   openTickets: number;
+  /** false — проект удалить нельзя (DEFAULT_PROJECT_ID), кабинет не показывает кнопку */
+  deletable: boolean;
 }
 
 export interface ProjectListResult {
@@ -68,6 +70,7 @@ function toView(project: ProjectWithLinks, openTickets: number): ProjectView {
         }
       : null,
     openTickets,
+    deletable: project.id !== DEFAULT_PROJECT_ID,
   };
 }
 
@@ -101,7 +104,14 @@ export async function createAccountProject(
     return null;
   }
   logger.info({ accountId, projectId: project.id }, 'Project created');
-  return { id: project.id, name: project.name, domain: null, connection: null, openTickets: 0 };
+  return {
+    id: project.id,
+    name: project.name,
+    domain: null,
+    connection: null,
+    openTickets: 0,
+    deletable: project.id !== DEFAULT_PROJECT_ID,
+  };
 }
 
 /** Исход удаления проекта */

@@ -169,6 +169,7 @@ describe('admin-projects', () => {
               domain: 'mebel-dom.example',
               connection: { status: 'ACTIVE', hasGroup: true, botUsername: 'mebel_bot' },
               openTickets: 3,
+              deletable: true,
             },
             {
               id: 11,
@@ -176,11 +177,32 @@ describe('admin-projects', () => {
               domain: null,
               connection: { status: 'GROUP_LOST', hasGroup: false, botUsername: 'kuhni_bot' },
               openTickets: 0,
+              deletable: true,
             },
-            { id: 12, name: 'Матрасы', domain: null, connection: null, openTickets: 0 },
+            {
+              id: 12,
+              name: 'Матрасы',
+              domain: null,
+              connection: null,
+              openTickets: 0,
+              deletable: true,
+            },
           ],
           limit: { used: 3, max: 5 },
         },
+      });
+    });
+
+    it('should mark the first project as not deletable', async () => {
+      vi.mocked(projectRepository.findWithLinksByAccountId).mockResolvedValue([
+        withLinks({ id: 1, name: 'Первый' }),
+        withLinks({ id: 10 }),
+      ]);
+
+      const response = await app.inject({ url: '/api/admin/projects', headers: cookieOf(4) });
+
+      expect(response.json()).toMatchObject({
+        data: { projects: [{ id: 1, deletable: false }, { id: 10, deletable: true }] },
       });
     });
 
@@ -271,7 +293,14 @@ describe('admin-projects', () => {
       expect(response.statusCode).toBe(201);
       expect(response.json()).toEqual({
         success: true,
-        data: { id: 20, name: 'Новый сайт', domain: null, connection: null, openTickets: 0 },
+        data: {
+          id: 20,
+          name: 'Новый сайт',
+          domain: null,
+          connection: null,
+          openTickets: 0,
+          deletable: true,
+        },
       });
       expect(projectRepository.createWithinLimit).toHaveBeenCalledWith(
         { accountId: 4, name: 'Новый сайт' },
@@ -365,6 +394,7 @@ describe('admin-projects', () => {
           domain: 'mebel-dom.example',
           connection: null,
           openTickets: 2,
+          deletable: true,
         },
       });
     });

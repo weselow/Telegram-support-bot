@@ -114,7 +114,9 @@ describe('admin projects (integration)', () => {
     expect(list.json()).toEqual({
       success: true,
       data: {
-        projects: [{ id, name: 'Мебель Дом', domain: null, connection: null, openTickets: 0 }],
+        projects: [
+          { id, name: 'Мебель Дом', domain: null, connection: null, openTickets: 0, deletable: true },
+        ],
         limit: { used: 1, max: 5 },
       },
     });
@@ -172,8 +174,16 @@ describe('admin projects (integration)', () => {
         domain: 'b.example',
         connection: { status: 'GROUP_LOST', hasGroup: true, botUsername: 'first_bot' },
         openTickets: 3,
+        deletable: true,
       },
-      { id: second, name: 'Второй', domain: null, connection: null, openTickets: 0 },
+      {
+        id: second,
+        name: 'Второй',
+        domain: null,
+        connection: null,
+        openTickets: 0,
+        deletable: true,
+      },
     ]);
   });
 

@@ -3,7 +3,7 @@ import { fail, fakeServer, ok } from '../test/render-app'
 import { ApiError } from './client'
 import { createProject, deleteProject, getProject, listProjects } from './projects'
 
-const PROJECT = { id: 7, name: 'Сайт', domain: null, connection: null, openTickets: 0 }
+const PROJECT = { id: 7, name: 'Сайт', domain: null, connection: null, openTickets: 0, deletable: true }
 
 describe('projects', () => {
   afterEach(() => {

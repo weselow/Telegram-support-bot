@@ -12,6 +12,7 @@ function project(overrides: Partial<ProjectSummary>): ProjectSummary {
     domain: 'mebel-dom.example',
     connection: { status: 'ACTIVE', hasGroup: true, botUsername: 'mebel_bot' },
     openTickets: 3,
+    deletable: true,
     ...overrides,
   }
 }
@@ -228,6 +229,37 @@ describe('ProjectsPage', () => {
 
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
+    })
+
+    it('should give the focus back to the delete button when the confirmation is closed', async () => {
+      openWithDelete(ok({ id: 8 }))
+      const dialog = await askToDelete()
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Не удалять' }))
+
+      expect(within(cardOf('Мебель Дом')).getByRole('button', { name: 'Удалить проект «Мебель Дом»' })).toHaveFocus()
+    })
+
+    it('should close the confirmation on Escape and give the focus back to the delete button', async () => {
+      openWithDelete(ok({ id: 8 }))
+      const dialog = await askToDelete()
+
+      fireEvent.keyDown(within(dialog).getByLabelText(/Название проекта/), { key: 'Escape' })
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(within(cardOf('Мебель Дом')).getByRole('button', { name: 'Удалить проект «Мебель Дом»' })).toHaveFocus()
+    })
+
+    it('should not offer to delete a project the server marks as not deletable', async () => {
+      openProjects({
+        projects: [project({ id: 1, name: 'Первый', deletable: false }), project({ id: 8 })],
+        limit: { used: 2, max: 5 },
+      })
+
+      await screen.findByRole('link', { name: 'Первый' })
+
+      expect(within(cardOf('Первый')).queryByRole('button', { name: /Удалить/ })).not.toBeInTheDocument()
+      expect(within(cardOf('Мебель Дом')).getByRole('button', { name: 'Удалить проект «Мебель Дом»' })).toBeInTheDocument()
     })
 
     it('should explain that the first project cannot be deleted', async () => {

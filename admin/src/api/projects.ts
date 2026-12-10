@@ -20,6 +20,8 @@ export interface ProjectSummary {
   connection: ProjectConnection | null
   /** Обращения не в закрытом статусе */
   openTickets: number
+  /** false — проект удалить нельзя (первый проект сервиса), кнопки удаления нет */
+  deletable: boolean
 }
 
 export interface ProjectList {
