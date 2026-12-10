@@ -85,6 +85,18 @@ describe('saas repositories', () => {
       expect(projects.map((project) => project.id)).toEqual([first.id, second.id]);
     });
 
+    it('should accept requests only from listed domains until any origin is allowed', async () => {
+      const projectId = await createProject();
+
+      expect((await projectRepository.findById(projectId))?.allowAnyOrigin).toBe(false);
+      expect((await projectRepository.updateAllowAnyOrigin(projectId, true)).allowAnyOrigin).toBe(
+        true
+      );
+      expect((await projectRepository.updateAllowAnyOrigin(projectId, false)).allowAnyOrigin).toBe(
+        false
+      );
+    });
+
     it('should set and clear the time zone', async () => {
       const projectId = await createProject();
 
@@ -200,6 +212,60 @@ describe('saas repositories', () => {
       expect(await telegramConnectionRepository.getBotToken(projectId)).toBe(
         '7000000003:AAHnewtokennewtokennewtoken'
       );
+    });
+
+    it('should not read a token moved into the connection of another project', async () => {
+      const firstProjectId = await createProject('Первый');
+      const secondProjectId = await createProject('Второй');
+      const first = await telegramConnectionRepository.create({
+        projectId: firstProjectId,
+        botId: 7000000004n,
+        botUsername: 'first_bot',
+        botToken: BOT_TOKEN,
+      });
+      await telegramConnectionRepository.create({
+        projectId: secondProjectId,
+        botId: 7000000005n,
+        botUsername: 'second_bot',
+        botToken: '7000000005:AAHsecondsecondsecondsecond',
+      });
+
+      await testPrisma.telegramConnection.update({
+        where: { projectId: secondProjectId },
+        data: { botTokenEncrypted: first.botTokenEncrypted },
+      });
+
+      await expect(telegramConnectionRepository.getBotToken(secondProjectId)).rejects.toThrow(
+        'wrong key or damaged value'
+      );
+    });
+
+    it('should keep the group link time and author when the same group is given again', async () => {
+      const projectId = await createProject();
+      const created = await telegramConnectionRepository.create({
+        projectId,
+        botId: 7000000006n,
+        botUsername: 'sixth_bot',
+        botToken: BOT_TOKEN,
+        groupId: -1009000000006n,
+        groupLinkedByTgUserId: 555n,
+      });
+
+      const same = await telegramConnectionRepository.update(projectId, {
+        groupId: -1009000000006n,
+        groupLinkedByTgUserId: 777n,
+      });
+      const moved = await telegramConnectionRepository.update(projectId, {
+        groupId: -1009000000007n,
+        groupLinkedByTgUserId: 888n,
+      });
+
+      expect(same.groupLinkedAt).toEqual(created.groupLinkedAt);
+      expect(same.groupLinkedByTgUserId).toBe(555n);
+      expect(moved.groupLinkedAt?.getTime()).toBeGreaterThanOrEqual(
+        created.groupLinkedAt?.getTime() ?? Infinity
+      );
+      expect(moved.groupLinkedByTgUserId).toBe(888n);
     });
   });
 });

@@ -36,6 +36,10 @@ async function main(): Promise<number> {
     });
 
     report.done.forEach(print);
+    if (report.warnings.length > 0) {
+      print('\nПредупреждения — перенос это не остановило:');
+      report.warnings.forEach(print);
+    }
     if (report.conflicts.length === 0) {
       print('Готово.');
       return 0;

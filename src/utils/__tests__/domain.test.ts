@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeDomain, toAsciiHost } from '../domain.js';
+import { normalizeDomain, toAsciiHost, toProjectDomain } from '../domain.js';
 
 describe('domain', () => {
   describe('normalizeDomain', () => {
@@ -27,6 +27,24 @@ describe('domain', () => {
       ['only spaces', '   '],
     ])('should return an empty string for %s', (_name, entry) => {
       expect(normalizeDomain(entry)).toBe('');
+    });
+  });
+
+  describe('toProjectDomain', () => {
+    it('should return the normalized domain', () => {
+      expect(toProjectDomain(' https://Сервер-для-1с.рф/ ')).toBe(
+        'xn----1-eddldb4czbcgk3p.xn--p1ai'
+      );
+    });
+
+    it.each([
+      ['empty', ''],
+      ['a scheme only', 'https://'],
+      ['a port only', ':8080'],
+      ['the * entry', '*'],
+      ['the * entry with a scheme', 'https://*'],
+    ])('should return null for %s', (_name, entry) => {
+      expect(toProjectDomain(entry)).toBeNull();
     });
   });
 

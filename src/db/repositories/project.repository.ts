@@ -43,6 +43,11 @@ export const projectRepository = {
     });
   },
 
+  /** true — принимать обращения с любых сайтов, без проверки домена */
+  async updateAllowAnyOrigin(id: number, allowAnyOrigin: boolean): Promise<Project> {
+    return prisma.project.update({ where: { id }, data: { allowAnyOrigin } });
+  },
+
   /** null — вернуть часовой пояс сервиса по умолчанию */
   async updateTimezone(id: number, timezone: string | null): Promise<Project> {
     return prisma.project.update({ where: { id }, data: { timezone } });

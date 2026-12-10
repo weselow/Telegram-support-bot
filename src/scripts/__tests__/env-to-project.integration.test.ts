@@ -19,8 +19,8 @@ const SOURCE: EnvProjectSource = {
 
 const PROJECT_ID = 1;
 
-function reportText(report: { done: string[]; conflicts: string[] }): string {
-  return [...report.done, ...report.conflicts].join('\n');
+function reportText(report: { done: string[]; conflicts: string[]; warnings: string[] }): string {
+  return [...report.done, ...report.conflicts, ...report.warnings].join('\n');
 }
 
 async function domainsOfProject(): Promise<string[]> {
@@ -38,7 +38,10 @@ describe('env-to-project', () => {
 
   afterAll(async () => {
     await cleanDatabase();
-    await testPrisma.project.update({ where: { id: PROJECT_ID }, data: { timezone: null } });
+    await testPrisma.project.update({
+      where: { id: PROJECT_ID },
+      data: { timezone: null, allowAnyOrigin: false },
+    });
     await testPrisma.account.update({ where: { id: 1 }, data: { tgUserId: null } });
     await disconnectTestDatabase();
   });
@@ -46,7 +49,10 @@ describe('env-to-project', () => {
   beforeEach(async () => {
     // Уборка оставляет проект и аккаунт №1 из миграции — их поля возвращаем сами
     await cleanDatabase();
-    await testPrisma.project.update({ where: { id: PROJECT_ID }, data: { timezone: null } });
+    await testPrisma.project.update({
+      where: { id: PROJECT_ID },
+      data: { timezone: null, allowAnyOrigin: false },
+    });
     await testPrisma.account.update({ where: { id: 1 }, data: { tgUserId: null } });
   });
 
@@ -73,6 +79,11 @@ describe('env-to-project', () => {
         'Europe/Saratov'
       );
       expect((await testPrisma.account.findUnique({ where: { id: 1 } }))?.tgUserId).toBeNull();
+      expect(
+        (await testPrisma.project.findUnique({ where: { id: PROJECT_ID } }))?.allowAnyOrigin
+      ).toBe(true);
+      expect(report.done.join('\n')).toContain('приём с любых сайтов: включён');
+      expect(report.warnings).toEqual([]);
     });
 
     it('should change nothing and duplicate nothing on a repeated run', async () => {
@@ -162,6 +173,7 @@ describe('env-to-project', () => {
         status: 'ACTIVE',
       });
       expect(after?.webhookSecret).toBe(before?.webhookSecret);
+      expect(after?.groupLinkedAt).toEqual(before?.groupLinkedAt);
       expect(await telegramConnectionRepository.getBotToken(PROJECT_ID)).toBe(changed.botToken);
       expect((await testPrisma.project.findUnique({ where: { id: PROJECT_ID } }))?.timezone).toBe(
         'Europe/Moscow'
@@ -197,6 +209,51 @@ describe('env-to-project', () => {
         'shop.example.net',
         'xn----1-eddldb4czbcgk3p.xn--p1ai',
       ]);
+    });
+
+    it('should skip entries without a domain with a warning and add the rest', async () => {
+      const report = await migrateEnvToProject({
+        source: { ...SOURCE, allowedOrigins: 'dellshop.ru, https://, :8080, newsite.ru' },
+        force: false,
+      });
+
+      expect(await domainsOfProject()).toEqual(['dellshop.ru', 'newsite.ru']);
+      expect(report.conflicts).toEqual([]);
+      expect(report.warnings).toHaveLength(2);
+      expect(report.warnings[0]).toContain('"https://"');
+      expect(report.warnings[1]).toContain('":8080"');
+      expect(await testPrisma.telegramConnection.count()).toBe(1);
+    });
+
+    it('should leave any origin off when ALLOWED_ORIGINS has no *', async () => {
+      const report = await migrateEnvToProject({
+        source: { ...SOURCE, allowedOrigins: 'example.org' },
+        force: false,
+      });
+
+      expect(
+        (await testPrisma.project.findUnique({ where: { id: PROJECT_ID } }))?.allowAnyOrigin
+      ).toBe(false);
+      expect(report.done.join('\n')).toContain('приём с любых сайтов: без изменений (выключен)');
+    });
+
+    it('should switch any origin off only with force', async () => {
+      await migrateEnvToProject({ source: SOURCE, force: false });
+      const withoutStar = { ...SOURCE, allowedOrigins: 'example.org' };
+
+      const kept = await migrateEnvToProject({ source: withoutStar, force: false });
+      const keptFlag = (await testPrisma.project.findUnique({ where: { id: PROJECT_ID } }))
+        ?.allowAnyOrigin;
+      const forced = await migrateEnvToProject({ source: withoutStar, force: true });
+
+      expect(kept.conflicts).toEqual([
+        'приём с любых сайтов: в базе включён, в ALLOWED_ORIGINS нет * — не выключено, нужен --force',
+      ]);
+      expect(keptFlag).toBe(true);
+      expect(forced.conflicts).toEqual([]);
+      expect(
+        (await testPrisma.project.findUnique({ where: { id: PROJECT_ID } }))?.allowAnyOrigin
+      ).toBe(false);
     });
 
     it('should refuse a bot token of the wrong shape before writing anything', async () => {

@@ -102,6 +102,7 @@ export const ProjectScalarFieldEnum = {
   name: 'name',
   publicKey: 'publicKey',
   timezone: 'timezone',
+  allowAnyOrigin: 'allowAnyOrigin',
   slaFirstReminderMinutes: 'slaFirstReminderMinutes',
   slaSecondReminderMinutes: 'slaSecondReminderMinutes',
   slaEscalationMinutes: 'slaEscalationMinutes',

@@ -1,6 +1,6 @@
 import type { ProjectDomain } from '../../generated/prisma/client.js';
 import { prisma } from '../client.js';
-import { normalizeDomain } from '../../utils/domain.js';
+import { toProjectDomain } from '../../utils/domain.js';
 
 /**
  * Домен в том виде, в каком он хранится и приходит в заголовке Origin: имя узла
@@ -8,11 +8,11 @@ import { normalizeDomain } from '../../utils/domain.js';
  * являются — запись такого значения была бы молчаливой ошибкой настройки.
  */
 function toStoredDomain(domain: string): string {
-  const normalized = normalizeDomain(domain);
-  if (!normalized || normalized === '*') {
+  const stored = toProjectDomain(domain);
+  if (stored === null) {
     throw new Error(`Not a domain: "${domain}"`);
   }
-  return normalized;
+  return stored;
 }
 
 export const projectDomainRepository = {

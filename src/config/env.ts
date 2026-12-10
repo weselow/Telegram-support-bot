@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { z } from 'zod';
+import { decodeEncryptionKey } from '../utils/encryption-key.js';
 
 config();
 
@@ -15,21 +16,6 @@ function isValidTimeZone(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** Длина ключа AES-256 в байтах */
-const ENCRYPTION_KEY_BYTES = 32;
-
-/**
- * Ключ шифрования — ровно 32 байта, записанные в base64.
- *
- * Buffer.from(..., 'base64') молча пропускает посторонние знаки, поэтому длины
- * после декодирования мало: обратная запись должна совпасть с исходной строкой,
- * иначе ключ с опечаткой расшифровывался бы не тем, что задумано.
- */
-function isValidEncryptionKey(value: string): boolean {
-  const key = Buffer.from(value, 'base64');
-  return key.length === ENCRYPTION_KEY_BYTES && key.toString('base64') === value;
 }
 
 const TELEGRAM_ID_PATTERN = /^\d+$/;
@@ -79,7 +65,10 @@ export const envSchema = z.object({
   // потеря всех сохранённых токенов, смена ключа требует перешифровки.
   TOKEN_ENCRYPTION_KEY: z
     .string()
-    .refine(isValidEncryptionKey, 'TOKEN_ENCRYPTION_KEY must be 32 bytes encoded in base64'),
+    .refine(
+      (value) => decodeEncryptionKey(value) !== null,
+      'TOKEN_ENCRYPTION_KEY must be 32 bytes encoded in base64'
+    ),
 
   // Служебный бот сервиса: вход владельцев в админку и их уведомления
   SERVICE_BOT_TOKEN: z.string().min(1, 'SERVICE_BOT_TOKEN is required'),
@@ -88,13 +77,10 @@ export const envSchema = z.object({
   // Telegram-номера владельцев сервиса через запятую: 123456789,987654321
   SERVICE_OWNER_TG_IDS: z
     .string()
-    .refine(
-      (value) => {
-        const ids = splitTelegramIds(value);
-        return ids.length > 0 && ids.every((id) => TELEGRAM_ID_PATTERN.test(id));
-      },
-      'SERVICE_OWNER_TG_IDS must be a comma separated list of Telegram user ids'
-    )
+    .refine((value) => {
+      const ids = splitTelegramIds(value);
+      return ids.length > 0 && ids.every((id) => TELEGRAM_ID_PATTERN.test(id));
+    }, 'SERVICE_OWNER_TG_IDS must be a comma separated list of Telegram user ids')
     .transform((value) => splitTelegramIds(value).map((id) => BigInt(id))),
 });
 

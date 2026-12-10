@@ -42,3 +42,16 @@ export function normalizeDomain(entry: string): string {
   const host = withoutScheme.split('/')[0] ?? '';
   return toAsciiHost(host.split(':')[0] ?? '');
 }
+
+/** Запись настроек, снимающая проверку домена; доменом не является */
+export const ANY_ORIGIN_ENTRY = '*';
+
+/**
+ * Domain of a project as it is stored: normalizeDomain, or null when the entry
+ * is not a domain at all — empty after normalization (' https:// ', ':8080')
+ * or the * entry. cors.ts skips such entries the same way.
+ */
+export function toProjectDomain(entry: string): string | null {
+  const domain = normalizeDomain(entry);
+  return domain && domain !== ANY_ORIGIN_ENTRY ? domain : null;
+}

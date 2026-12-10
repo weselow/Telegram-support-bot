@@ -18,6 +18,8 @@ export interface CreateTelegramConnectionData {
   botToken: string;
   groupId?: bigint | null | undefined;
   groupTitle?: string | null | undefined;
+  /** Кто привязал группу; без группы не записывается */
+  groupLinkedByTgUserId?: bigint | null | undefined;
 }
 
 export interface UpdateTelegramConnectionData {
@@ -26,8 +28,11 @@ export interface UpdateTelegramConnectionData {
   botName?: string | null | undefined;
   /** Открытый токен — шифруется здесь же */
   botToken?: string | undefined;
+  /** null — отвязать группу. Тот же номер, что в базе, сменой группы не считается */
   groupId?: bigint | null | undefined;
   groupTitle?: string | null | undefined;
+  /** Кто привязал группу — записывается только при смене группы */
+  groupLinkedByTgUserId?: bigint | null | undefined;
   status?: TelegramConnectionStatus | undefined;
 }
 
@@ -40,12 +45,44 @@ function definedOnly<T extends object>(
   ) as Partial<{ [K in keyof T]: Exclude<T[K], undefined> }>;
 }
 
-/** Время привязки группы: новая группа — сейчас, отвязка — пусто, без смены группы — не трогать */
-function groupLinkedAtFor(groupId: bigint | null | undefined, now: Date): Date | null | undefined {
-  if (groupId === undefined) {
-    return undefined;
+/**
+ * Место хранения шифра (дополнительные данные GCM): токен, переставленный в
+ * базе в связку другого проекта, не расшифруется. Номер проекта у связки не
+ * меняется — он и ключ поиска, и уникален.
+ */
+function botTokenContext(projectId: number): string {
+  return `telegram_connection:${String(projectId)}`;
+}
+
+interface GroupLink {
+  groupId?: bigint | null;
+  groupLinkedAt?: Date | null;
+  groupLinkedByTgUserId?: bigint | null;
+}
+
+/**
+ * Изменение привязки группы. Время и автор привязки меняются только при смене
+ * номера группы: тот же номер ещё раз (например, при перезаписи токена) — не
+ * перепривязка. Отвязка очищает и время, и автора.
+ *
+ * Сверка и запись — два запроса без блокировки: группу проекта привязывает
+ * один владелец через один бот, а худший исход гонки — неточное время привязки.
+ */
+async function groupLinkChange(
+  projectId: number,
+  groupId: bigint | null,
+  linkedBy: bigint | null
+): Promise<GroupLink> {
+  const current = await prisma.telegramConnection.findUnique({
+    where: { projectId },
+    select: { groupId: true },
+  });
+  if (current?.groupId === groupId) {
+    return {};
   }
-  return groupId === null ? null : now;
+  return groupId === null
+    ? { groupId, groupLinkedAt: null, groupLinkedByTgUserId: null }
+    : { groupId, groupLinkedAt: new Date(), groupLinkedByTgUserId: linkedBy };
 }
 
 /**
@@ -63,11 +100,12 @@ export const telegramConnectionRepository = {
         botId: data.botId,
         botUsername: data.botUsername,
         botName: data.botName ?? null,
-        botTokenEncrypted: encryptToken(data.botToken),
+        botTokenEncrypted: encryptToken(data.botToken, botTokenContext(data.projectId)),
         webhookSecret: randomBytes(WEBHOOK_SECRET_BYTES).toString('hex'),
         groupId,
         groupTitle: data.groupTitle ?? null,
         groupLinkedAt: groupId === null ? null : new Date(),
+        groupLinkedByTgUserId: groupId === null ? null : (data.groupLinkedByTgUserId ?? null),
       },
     });
   },
@@ -94,21 +132,27 @@ export const telegramConnectionRepository = {
       where: { projectId },
       select: { botTokenEncrypted: true },
     });
-    return connection ? decryptToken(connection.botTokenEncrypted) : null;
+    return connection
+      ? decryptToken(connection.botTokenEncrypted, botTokenContext(projectId))
+      : null;
   },
 
-  /** Смена группы ставит время привязки, смена состояния — время смены состояния */
+  /** Смена группы ставит время и автора привязки, смена состояния — время смены состояния */
   async update(projectId: number, data: UpdateTelegramConnectionData): Promise<TelegramConnection> {
-    const { botToken, ...fields } = data;
-    const now = new Date();
+    const { botToken, groupId, groupLinkedByTgUserId, ...fields } = data;
+    const groupLink =
+      groupId === undefined
+        ? {}
+        : await groupLinkChange(projectId, groupId, groupLinkedByTgUserId ?? null);
     return prisma.telegramConnection.update({
       where: { projectId },
       data: {
         ...definedOnly(fields),
+        ...groupLink,
         ...definedOnly({
-          botTokenEncrypted: botToken === undefined ? undefined : encryptToken(botToken),
-          groupLinkedAt: groupLinkedAtFor(data.groupId, now),
-          statusChangedAt: data.status === undefined ? undefined : now,
+          botTokenEncrypted:
+            botToken === undefined ? undefined : encryptToken(botToken, botTokenContext(projectId)),
+          statusChangedAt: data.status === undefined ? undefined : new Date(),
         }),
       },
     });

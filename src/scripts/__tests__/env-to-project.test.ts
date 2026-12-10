@@ -3,7 +3,11 @@ import { describe, it, expect, vi } from 'vitest';
 // Разбор аргументов в базу не ходит; заглушка не даёт случайно уйти в настоящую
 vi.mock('../../db/client.js', () => ({ prisma: {} }));
 
-import { parseBotIdFromToken, parseEnvToProjectArgs } from '../env-to-project.js';
+import {
+  parseBotIdFromToken,
+  parseEnvToProjectArgs,
+  parseWantedDomains,
+} from '../env-to-project.js';
 
 describe('env-to-project', () => {
   describe('parseEnvToProjectArgs', () => {
@@ -35,6 +39,34 @@ describe('env-to-project', () => {
 
     it('should refuse an unknown argument', () => {
       expect(() => parseEnvToProjectArgs(['--forse'])).toThrow('Unknown argument');
+    });
+  });
+
+  describe('parseWantedDomains', () => {
+    it('should normalize and deduplicate domains and turn * into any origin', () => {
+      expect(
+        parseWantedDomains(' Example.org, https://example.org/, *, сервер-для-1с.рф ')
+      ).toEqual({
+        domains: ['example.org', 'xn----1-eddldb4czbcgk3p.xn--p1ai'],
+        allowAnyOrigin: true,
+        skipped: [],
+      });
+    });
+
+    it('should keep entries without a domain as written instead of failing', () => {
+      expect(parseWantedDomains('dellshop.ru, https://, :8080, https://*, newsite.ru')).toEqual({
+        domains: ['dellshop.ru', 'newsite.ru'],
+        allowAnyOrigin: false,
+        skipped: ['https://', ':8080', 'https://*'],
+      });
+    });
+
+    it.each([[undefined], [''], [' , ']])('should return nothing for %j', (value) => {
+      expect(parseWantedDomains(value)).toEqual({
+        domains: [],
+        allowAnyOrigin: false,
+        skipped: [],
+      });
     });
   });
 

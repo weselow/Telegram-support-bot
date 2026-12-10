@@ -1215,6 +1215,7 @@ export const ProjectScalarFieldEnum = {
   name: 'name',
   publicKey: 'publicKey',
   timezone: 'timezone',
+  allowAnyOrigin: 'allowAnyOrigin',
   slaFirstReminderMinutes: 'slaFirstReminderMinutes',
   slaSecondReminderMinutes: 'slaSecondReminderMinutes',
   slaEscalationMinutes: 'slaEscalationMinutes',
@@ -1478,6 +1479,13 @@ export type ListDateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaM
 
 
 /**
+ * Reference to a field of type 'Boolean'
+ */
+export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
+    
+
+
+/**
  * Reference to a field of type 'Json'
  */
 export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
@@ -1614,13 +1622,6 @@ export type EnumDeliveryStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$P
  * Reference to a field of type 'DeliveryStatus[]'
  */
 export type ListEnumDeliveryStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DeliveryStatus[]'>
-    
-
-
-/**
- * Reference to a field of type 'Boolean'
- */
-export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
     
 
 

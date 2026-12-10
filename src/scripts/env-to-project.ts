@@ -1,8 +1,12 @@
 /**
  * Перенос настроек из окружения в проект №1: связка с Telegram (бот с
  * зашифрованным токеном, группа, состояние «работает»), домены виджета из
- * ALLOWED_ORIGINS, часовой пояс из DISPLAY_TIMEZONE и, если передан,
- * Telegram-номер владельца аккаунта №1.
+ * ALLOWED_ORIGINS (запись * — признак «приём с любых сайтов»), часовой пояс из
+ * DISPLAY_TIMEZONE и, если передан, Telegram-номер владельца аккаунта №1.
+ *
+ * Всё, что берётся из окружения, разбирается до первой записи в базу: неверное
+ * значение не оставит перенос наполовину. Записи ALLOWED_ORIGINS без домена
+ * («https://», «:8080») пропускаются с предупреждением — как в приложении.
  *
  * Повторный запуск безопасен: записанное не дублируется, пустое заполняется,
  * а значение, которое в базе уже другое, без force не перезаписывается — оно
@@ -16,13 +20,10 @@ import { accountRepository } from '../db/repositories/account.repository.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
 import { projectDomainRepository } from '../db/repositories/project-domain.repository.js';
 import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
-import { normalizeDomain } from '../utils/domain.js';
+import { ANY_ORIGIN_ENTRY, toProjectDomain } from '../utils/domain.js';
 
 /** Аккаунт проекта №1 — его создаёт та же миграция */
 const DEFAULT_ACCOUNT_ID = 1;
-
-/** Запись ALLOWED_ORIGINS, снимающая проверку домена; доменом не является */
-const ALLOW_ANY_ORIGIN = '*';
 
 const BOT_TOKEN_PATTERN = /^(\d+):[A-Za-z0-9_-]+$/;
 const GROUP_ID_PATTERN = /^-?\d+$/;
@@ -49,6 +50,8 @@ export interface EnvToProjectReport {
   done: string[];
   /** Что в базе отличается от окружения и не перезаписано (без force) */
   conflicts: string[];
+  /** Что из окружения пропущено, но перенос не останавливает */
+  warnings: string[];
 }
 
 export interface EnvToProjectArgs {
@@ -173,7 +176,7 @@ async function describeConnectionDiffs(
   return diffs;
 }
 
-/** Разбор значений из окружения — до первой записи, чтобы неверное значение не оставило перенос наполовину */
+/** Разбор связки из окружения — до первой записи, чтобы неверное значение не оставило перенос наполовину */
 function parseWantedConnection(source: EnvProjectSource): WantedConnection {
   return {
     botId: parseBotIdFromToken(source.botToken),
@@ -223,22 +226,43 @@ async function syncConnection(
   report.done.push(`связка с Telegram: ${what} — ${summary}`);
 }
 
-async function syncDomains(source: EnvProjectSource, report: EnvToProjectReport): Promise<void> {
-  const entries = (source.allowedOrigins ?? '')
+interface WantedDomains {
+  /** Домены в том виде, в каком хранятся, без повторов */
+  domains: string[];
+  /** В ALLOWED_ORIGINS есть * — приём с любых сайтов */
+  allowAnyOrigin: boolean;
+  /** Записи без домена — как написаны в ALLOWED_ORIGINS */
+  skipped: string[];
+}
+
+/** Разбор ALLOWED_ORIGINS — до первой записи; записи без домена не роняют перенос */
+export function parseWantedDomains(allowedOrigins: string | undefined): WantedDomains {
+  const wanted: WantedDomains = { domains: [], allowAnyOrigin: false, skipped: [] };
+  const entries = (allowedOrigins ?? '')
     .split(',')
     .map((entry) => entry.trim())
     .filter(Boolean);
-  if (entries.length === 0) {
-    report.done.push('домены: ALLOWED_ORIGINS пуст — ничего не добавлено');
+
+  for (const entry of entries) {
+    const domain = toProjectDomain(entry);
+    if (entry === ANY_ORIGIN_ENTRY) {
+      wanted.allowAnyOrigin = true;
+    } else if (domain === null) {
+      wanted.skipped.push(entry);
+    } else if (!wanted.domains.includes(domain)) {
+      wanted.domains.push(domain);
+    }
+  }
+  return wanted;
+}
+
+async function syncDomains(wanted: WantedDomains, report: EnvToProjectReport): Promise<void> {
+  if (wanted.domains.length === 0) {
+    report.done.push('домены: в ALLOWED_ORIGINS нет доменов — ничего не добавлено');
     return;
   }
 
-  for (const entry of entries) {
-    if (entry === ALLOW_ANY_ORIGIN) {
-      report.done.push('домены: запись * пропущена — это не домен, в проект её не перенести');
-      continue;
-    }
-    const domain = normalizeDomain(entry);
+  for (const domain of wanted.domains) {
     if (await projectDomainRepository.findByProjectAndDomain(DEFAULT_PROJECT_ID, domain)) {
       report.done.push(`домен ${domain}: уже есть`);
       continue;
@@ -248,8 +272,39 @@ async function syncDomains(source: EnvProjectSource, report: EnvToProjectReport)
   }
 }
 
-async function syncTimezone(
+/**
+ * Признак «приём с любых сайтов»: * в ALLOWED_ORIGINS включает его. Выключить
+ * уже включённый можно только с force — иначе проект молча перестал бы
+ * принимать обращения с сайтов, которых нет в списке доменов.
+ */
+async function syncAllowAnyOrigin(
   options: EnvToProjectOptions,
+  current: boolean,
+  wanted: boolean,
+  report: EnvToProjectReport
+): Promise<void> {
+  const label = 'приём с любых сайтов';
+  if (current === wanted) {
+    report.done.push(`${label}: без изменений (${wanted ? 'включён' : 'выключен'})`);
+    return;
+  }
+  if (current && !options.force) {
+    report.conflicts.push(
+      `${label}: в базе включён, в ALLOWED_ORIGINS нет * — не выключено, нужен --force`
+    );
+    return;
+  }
+  await projectRepository.updateAllowAnyOrigin(DEFAULT_PROJECT_ID, wanted);
+  report.done.push(
+    wanted
+      ? `${label}: включён — в ALLOWED_ORIGINS есть *, домен сайта не проверяется`
+      : `${label}: выключен (--force) — в ALLOWED_ORIGINS нет *`
+  );
+}
+
+async function syncProject(
+  options: EnvToProjectOptions,
+  wantedDomains: WantedDomains,
   report: EnvToProjectReport
 ): Promise<void> {
   const project = await projectRepository.findById(DEFAULT_PROJECT_ID);
@@ -258,6 +313,7 @@ async function syncTimezone(
       `Project #${String(DEFAULT_PROJECT_ID)} not found: apply the migrations first (prisma migrate deploy)`
     );
   }
+  await syncAllowAnyOrigin(options, project.allowAnyOrigin, wantedDomains.allowAnyOrigin, report);
   await syncValue({
     label: 'часовой пояс проекта',
     origin: 'в DISPLAY_TIMEZONE',
@@ -297,11 +353,19 @@ async function syncOwner(options: EnvToProjectOptions, report: EnvToProjectRepor
 export async function migrateEnvToProject(
   options: EnvToProjectOptions
 ): Promise<EnvToProjectReport> {
-  const report: EnvToProjectReport = { done: [], conflicts: [] };
   const wanted = parseWantedConnection(options.source);
-  await syncTimezone(options, report);
+  const wantedDomains = parseWantedDomains(options.source.allowedOrigins);
+  const report: EnvToProjectReport = {
+    done: [],
+    conflicts: [],
+    warnings: wantedDomains.skipped.map(
+      (entry) =>
+        `ALLOWED_ORIGINS: запись "${entry}" пропущена — в ней нет домена, приложение её тоже не использует`
+    ),
+  };
+  await syncProject(options, wantedDomains, report);
   await syncOwner(options, report);
   await syncConnection(options, wanted, report);
-  await syncDomains(options.source, report);
+  await syncDomains(wantedDomains, report);
   return report;
 }
