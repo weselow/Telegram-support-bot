@@ -1,6 +1,6 @@
 # Project Conventions
 
-Извлечено из кода 2026-07-28. Два отдельных пакета: бэкенд (`src/`) и встраиваемый виджет чата (`chat-widget/`) — у них **разные** соглашения, не переносить одни на другой.
+Извлечено из кода 2026-07-28. Два отдельных пакета: бэкенд (`src/`) и встраиваемый виджет чата (`chat-widget/`) — у них **разные** соглашения, не переносить одни на другой. Модули каналов посетителя (`src/channels/`) и их потоки сверены с кодом 2026-12-10.
 
 ## Tech Stack
 
@@ -35,13 +35,16 @@
 - **Поток Telegram:** `bot/bot.ts` регистрирует обработчики через `bot.on(...).filter(...)` (фильтр по типу чата и `SUPPORT_GROUP_ID`) → `bot/handlers/*.ts` → сервисы
 - **Поток HTTP:** `http/server.ts` регистрирует модули маршрутов (`fastify.register`) → `http/routes/*.ts` → сервисы. Маршрут = экспортируемая функция-модуль Fastify
 - **Поток WebSocket:** `http/ws/websocket.ts` (регистрация) → `handler.ts` (разбор + маршрутизация по типу сообщения через `switch`) → сервисы; `connection-manager.ts` держит активные соединения
+- **Поток сообщения посетителя:** входящие из любого места (`bot/handlers/message.ts`, `onboarding.ts` — личка; `services/web-chat.service.ts` — виджет) → `acceptVisitorMessage` (`services/visitor-message.service.ts`): переоткрытие, показ сотрудникам, запись истории, смена статуса. Показ сотрудникам — единственная функция `showToSupport` (`services/message.service.ts`)
+- **Поток ответа сотрудника:** `bot/handlers/support.ts` → `deliverSupportReply` (`services/reply.service.ts`): одна запись истории до отправки, затем `deliverReply` у каждого модуля канала посетителя
+- **Открытие обращения:** `openSupportTicket` (`services/topic.service.ts`) — тема, карточка, таймеры SLA под блокировкой; зовут личка (`bot/handlers/onboarding.ts`) и виджет (`services/web-chat.service.ts`)
 - **Фоновые задачи:** BullMQ, очереди в `jobs/queues.ts`, рабочие процессы `jobs/*.worker.ts` (SLA-напоминания, автозакрытие)
 - **Доступ к данным:** тонкая обёртка-репозиторий поверх Prisma (`src/db/repositories/*.repository.ts`). Интерфейсов репозиториев нет, обёртка возвращает Prisma-модели напрямую
 - **Проверка данных:** zod только для окружения (`config/env.ts`) и `config/settings.ts`. Тела HTTP-запросов и сообщения WebSocket проверяются вручную (защитные функции вида `isValidClientMessage`, проверки длины через константы `MESSAGE_MAX_LENGTH`)
 - **Преобразование данных:** ручное, библиотек нет
 - **Обработка ошибок:** исключения + перехват на границах. Глобальный `bot.catch` в `bot/bot.ts`; в HTTP-маршрутах локальный `try/catch` → `{ success: false, error: { code, message } }`; сервисы либо пробрасывают исключение, либо возвращают `null`. Паттернов Result/Either нет
 - **Внедрение зависимостей:** отсутствует. Модули импортируют друг друга напрямую; подмена в тестах — через `vi.mock`
-- **Модули каналов** (мессенджеры и виджет — для клиентов и для сотрудников; решено 2026-12-03; сторона посетителя — `src/channels/`, эпик f0s, сторона сотрудников пока не выделена): общий тип с набором функций, на каждый канал — объектный литерал этого типа (`telegramStaff`, `mattermostStaff`); сервис берёт модуль по каналу проекта из одного словаря. Проверок вида `if (channel === 'mattermost')` в сервисах нет. Это не внедрение зависимостей: классов и библиотек нет, в тестах — `vi.mock`. Подробности — `docs/architecture/channels-refactor-idea.md`
+- **Модули каналов посетителя** (`src/channels/`, сделаны 2026-12-10): общий тип с набором функций — `VisitorChannel` (`types.ts`: `deliverReply` обязательна, `editReply`, `notifyStatusChanged`, `notifyAutoclosed`, `notifyChannelLinked` — по желанию); на каждый канал — объектный литерал этого типа: `telegramVisitor` (`telegram-visitor.ts`, личка), `webVisitor` (`web-visitor.ts`, виджет на сайте). Сервисы берут модуль из одного словаря `visitorChannels` (`index.ts`) по каналам посетителя (`getVisitorChannels`). Отказ модуля при доставке ответа — не исключение, а исход `failed` в возвращённом значении (`deliverSupportReply`); `notifyVisitorChannels` ловит отказ сама и пишет в журнал и в Sentry. Сервисы не выбирают действия по каналу посетителя; исключение — два места, где канал записи переводится в имя источника для протокола виджета (`mapMessageToChat` в `web-chat.service.ts`, `deliverReply` в `web-visitor.ts`). Это не внедрение зависимостей: классов и библиотек нет, в тестах — `vi.mock`. Сторона сотрудников (тема в группе, карточка, ответы сотрудников) модулями не выделена. Как добавить канал и что осталось — `docs/architecture/channels-refactor-idea.md`
 - **Состояние модуля:** синглтоны в переменных модуля (`let server`, `let worker`) с функциями `startX` / `stopX`
 - **Sentry:** `captureError(error, { action, ...context })` и `addBreadcrumb(...)` из `config/sentry.js` — вызывать рядом с `logger.error`
 
@@ -61,6 +64,12 @@ src/
 │   ├── utils/                разбор cookie сессии
 │   └── ws/                   WebSocket: websocket.ts, handler.ts, connection-manager.ts, types.ts
 ├── services/                 бизнес-логика (+ __tests__/)
+├── channels/                 каналы посетителя (+ __tests__/)
+│   ├── types.ts              VisitorChannel, SupportReply, DeliveryResult
+│   ├── index.ts              словарь visitorChannels и getVisitorChannels
+│   ├── telegram-visitor.ts   telegramVisitor — личка
+│   ├── web-visitor.ts        webVisitor — виджет на сайте
+│   └── notify.ts             notifyVisitorChannels — событие во все каналы
 ├── db/
 │   ├── client.ts             экземпляр PrismaClient + connect/disconnect
 │   ├── repositories/         обёртки над Prisma
