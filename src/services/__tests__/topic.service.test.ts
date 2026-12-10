@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { Api } from 'grammy';
-import { sendTicketCard, updateTicketCard, type TicketCardData } from '../topic.service.js';
+import type { User } from '../../generated/prisma/client.js';
+import {
+  openSupportTicket,
+  sendTicketCard,
+  updateTicketCard,
+  type OpenSupportTicketOptions,
+} from '../topic.service.js';
 
 vi.mock('../../config/env.js', () => ({
   env: {
@@ -19,13 +25,49 @@ vi.mock('../../utils/logger.js', () => ({
   },
 }));
 
+vi.mock('../lock.service.js', () => ({
+  acquireLock: vi.fn(),
+  releaseLock: vi.fn(),
+}));
+
+vi.mock('../sla.service.js', () => ({
+  startSlaTimers: vi.fn(),
+}));
+
+vi.mock('../../db/repositories/user.repository.js', () => ({
+  userRepository: {
+    updateCardMessageId: vi.fn(),
+  },
+}));
+
+function buildVisitor(overrides: Partial<User> = {}): User {
+  return {
+    id: 'user-1',
+    tgUserId: null,
+    tgUsername: null,
+    tgFirstName: null,
+    webSessionId: 'session-123',
+    topicId: null,
+    cardMessageId: null,
+    status: 'NEW',
+    phone: null,
+    sourceUrl: null,
+    sourceCity: null,
+    sourceIp: null,
+    createdAt: new Date('2026-07-30T12:39:41Z'),
+    updatedAt: new Date('2026-07-30T12:39:41Z'),
+    ...overrides,
+  };
+}
+
 describe('topic.service', () => {
-  let api: { sendMessage: Mock; pinChatMessage: Mock; editMessageText: Mock };
+  let api: { createForumTopic: Mock; sendMessage: Mock; pinChatMessage: Mock; editMessageText: Mock };
 
   beforeEach(() => {
     vi.clearAllMocks();
 
     api = {
+      createForumTopic: vi.fn().mockResolvedValue({ message_thread_id: 200 }),
       sendMessage: vi.fn().mockResolvedValue({ message_id: 500 }),
       pinChatMessage: vi.fn().mockResolvedValue(true),
       editMessageText: vi.fn().mockResolvedValue(true),
@@ -36,12 +78,13 @@ describe('topic.service', () => {
     return api.sendMessage.mock.calls[0]?.[1] as string;
   }
 
+  function editedCardText(): string {
+    return api.editMessageText.mock.calls[0]?.[2] as string;
+  }
+
   describe('sendTicketCard', () => {
     it('should send the card as HTML', async () => {
-      await sendTicketCard(api as unknown as Api, 10, 'user-1', {
-        tgUserId: 0,
-        firstName: 'Web User',
-      });
+      await sendTicketCard(api as unknown as Api, 10, 'user-1', { displayName: 'Web User' });
 
       expect(api.sendMessage.mock.calls[0]?.[2]).toMatchObject({ parse_mode: 'HTML' });
     });
@@ -51,7 +94,7 @@ describe('topic.service', () => {
         api as unknown as Api,
         10,
         'user-1',
-        { tgUserId: 0, firstName: 'Web User' },
+        { displayName: 'Web User' },
         { sourceUrl: 'https://shop.example.com/catalog/dell_poweredge_r740' }
       );
 
@@ -65,7 +108,7 @@ describe('topic.service', () => {
         api as unknown as Api,
         10,
         'user-1',
-        { tgUserId: 0, firstName: 'Web User' },
+        { displayName: 'Web User' },
         {
           sourceUrl:
             'https://xn----1-eddldb4czbcgk3p.xn--p1ai/%D1%83%D1%81%D0%BB%D1%83%D0%B3%D0%B8/',
@@ -80,7 +123,7 @@ describe('topic.service', () => {
         api as unknown as Api,
         10,
         'user-1',
-        { tgUserId: 0, firstName: 'Web User' },
+        { displayName: 'Web User' },
         { sourceUrl: 'https://shop.example.com/search?q=<b>&size=10' }
       );
 
@@ -91,8 +134,7 @@ describe('topic.service', () => {
 
     it('should escape html special characters in the user name', async () => {
       await sendTicketCard(api as unknown as Api, 10, 'user-1', {
-        tgUserId: 123,
-        firstName: '<script>alert(1)</script>',
+        displayName: '<script>alert(1)</script>',
         username: 'a<b',
       });
 
@@ -105,7 +147,7 @@ describe('topic.service', () => {
         api as unknown as Api,
         10,
         'user-1',
-        { tgUserId: 0, firstName: 'Web User' },
+        { displayName: 'Web User' },
         { sourceIp: '95.104.176.112', sourceCity: 'Саратов' }
       );
 
@@ -115,38 +157,292 @@ describe('topic.service', () => {
 
   describe('updateTicketCard', () => {
     it('should edit the card as HTML', async () => {
-      const cardData: TicketCardData = {
-        tgUserId: 0,
-        firstName: 'Web User',
+      const visitor = buildVisitor({
         sourceUrl: 'https://shop.example.com/catalog/dell_poweredge_r740',
-        status: 'IN_PROGRESS',
-        createdAt: new Date('2026-07-29T12:00:00Z'),
-      };
+      });
 
-      await updateTicketCard(api as unknown as Api, 500, 'user-1', cardData);
+      await updateTicketCard(api as unknown as Api, 500, visitor, 'IN_PROGRESS');
 
-      const [, , text, options] = api.editMessageText.mock.calls[0] as [
+      const [, messageId, , options] = api.editMessageText.mock.calls[0] as [
         string,
         number,
         string,
         { parse_mode: string },
       ];
+      expect(messageId).toBe(500);
       expect(options).toMatchObject({ parse_mode: 'HTML' });
-      expect(text).toContain('🔗 Источник: https://shop.example.com/catalog/dell_poweredge_r740');
+      expect(editedCardText()).toContain(
+        '🔗 Источник: https://shop.example.com/catalog/dell_poweredge_r740'
+      );
     });
 
     it('should print creation time in the display timezone with zone label', async () => {
-      const cardData: TicketCardData = {
-        tgUserId: 0,
-        firstName: 'Web User',
-        status: 'NEW',
-        createdAt: new Date('2026-07-30T12:39:41Z'),
+      await updateTicketCard(api as unknown as Api, 500, buildVisitor(), 'NEW');
+
+      expect(editedCardText()).toContain('📅 Создан: 30.07.2026, 16:39:41 (UTC+4)');
+    });
+
+    it('should show a web visitor under the same name as the new card', async () => {
+      await updateTicketCard(api as unknown as Api, 500, buildVisitor(), 'CLOSED');
+
+      expect(editedCardText()).toContain('👤 Пользователь: Web User');
+      expect(editedCardText()).not.toContain('Username');
+    });
+
+    it('should show the Telegram name and username of the visitor', async () => {
+      const visitor = buildVisitor({ tgUserId: 777n, tgFirstName: 'Иван', tgUsername: 'ivan' });
+
+      await updateTicketCard(api as unknown as Api, 500, visitor, 'IN_PROGRESS');
+
+      expect(editedCardText()).toContain('👤 Пользователь: Иван');
+      expect(editedCardText()).toContain('👤 Username: @ivan');
+    });
+
+    it('should keep the phone, the city and the ip of the visitor on the card', async () => {
+      const visitor = buildVisitor({
+        phone: '+79001234567',
+        sourceIp: '95.104.176.112',
+        sourceCity: 'Саратов',
+      });
+
+      await updateTicketCard(api as unknown as Api, 500, visitor, 'IN_PROGRESS');
+
+      expect(editedCardText()).toContain('📱 Телефон: +79001234567');
+      expect(editedCardText()).toContain('🌐 IP: <code>95.104.176.112</code> (Саратов)');
+    });
+
+    it('should show the new status and the buttons for it', async () => {
+      await updateTicketCard(api as unknown as Api, 500, buildVisitor(), 'WAITING_CLIENT');
+
+      const [, , , options] = api.editMessageText.mock.calls[0] as [
+        string,
+        number,
+        string,
+        { reply_markup: { inline_keyboard: { callback_data: string }[][] } },
+      ];
+      const buttons = options.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+      expect(buttons).toEqual(['status:IN_PROGRESS:user-1', 'status:CLOSED:user-1']);
+    });
+  });
+
+  describe('openSupportTicket', () => {
+    let acquireLock: Mock;
+    let releaseLock: Mock;
+    let startSlaTimers: Mock;
+    let updateCardMessageId: Mock;
+    let findVisitor: Mock<() => Promise<User | null>>;
+    let saveTopic: Mock<(topicId: number) => Promise<User>>;
+
+    const savedVisitor = buildVisitor({ topicId: 200 });
+    const openedVisitor = buildVisitor({ topicId: 200, cardMessageId: 500 });
+
+    function options(overrides: Partial<OpenSupportTicketOptions> = {}): OpenSupportTicketOptions {
+      return {
+        visitorKey: 'user-1',
+        topicName: 'Web: session-',
+        findVisitor,
+        saveTopic,
+        ...overrides,
       };
+    }
 
-      await updateTicketCard(api as unknown as Api, 500, 'user-1', cardData);
+    beforeEach(async () => {
+      const lockService = await import('../lock.service.js');
+      acquireLock = lockService.acquireLock as Mock;
+      releaseLock = lockService.releaseLock as Mock;
+      const slaService = await import('../sla.service.js');
+      startSlaTimers = slaService.startSlaTimers as Mock;
+      const userRepo = await import('../../db/repositories/user.repository.js');
+      updateCardMessageId = userRepo.userRepository.updateCardMessageId as Mock;
 
-      const [, , text] = api.editMessageText.mock.calls[0] as [string, number, string];
-      expect(text).toContain('📅 Создан: 30.07.2026, 16:39:41 (UTC+4)');
+      acquireLock.mockResolvedValue('lock-token');
+      updateCardMessageId.mockResolvedValue(openedVisitor);
+      findVisitor = vi.fn<() => Promise<User | null>>().mockResolvedValue(buildVisitor());
+      saveTopic = vi.fn<(topicId: number) => Promise<User>>().mockResolvedValue(savedVisitor);
+    });
+
+    it('should create the topic under the name given by the channel', async () => {
+      await openSupportTicket(api as unknown as Api, options({ topicName: 'Иван (777)' }));
+
+      expect(api.createForumTopic).toHaveBeenCalledWith('-1001234567890', 'Иван (777)');
+    });
+
+    it('should save the topic number before sending the card', async () => {
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(saveTopic).toHaveBeenCalledWith(200);
+      const saveOrder = saveTopic.mock.invocationCallOrder[0] ?? 0;
+      const cardOrder = api.sendMessage.mock.invocationCallOrder[0] ?? 0;
+      expect(saveOrder).toBeLessThan(cardOrder);
+    });
+
+    it('should send the card into the new topic with buttons for the saved visitor', async () => {
+      await openSupportTicket(
+        api as unknown as Api,
+        options({ card: { sourceUrl: 'https://shop.example.com/', sourceIp: '95.104.176.112' } })
+      );
+
+      const [chatId, text, sendOptions] = api.sendMessage.mock.calls[0] as [
+        string,
+        string,
+        { message_thread_id: number; reply_markup: { inline_keyboard: { callback_data: string }[][] } },
+      ];
+      expect(chatId).toBe('-1001234567890');
+      expect(sendOptions.message_thread_id).toBe(200);
+      expect(sendOptions.reply_markup.inline_keyboard.flat()[0]?.callback_data).toBe(
+        'status:IN_PROGRESS:user-1'
+      );
+      expect(text).toContain('🔗 Источник: https://shop.example.com/');
+      expect(text).toContain('🌐 IP: <code>95.104.176.112</code>');
+    });
+
+    it('should show a web visitor on the card by a neutral name', async () => {
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(sentCardText()).toContain('👤 Пользователь: Web User');
+    });
+
+    it('should show a Telegram visitor on the card by name and username', async () => {
+      saveTopic.mockResolvedValue(
+        buildVisitor({ topicId: 200, tgUserId: 777n, tgFirstName: 'Иван', tgUsername: 'ivan' })
+      );
+
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(sentCardText()).toContain('👤 Пользователь: Иван');
+      expect(sentCardText()).toContain('👤 Username: @ivan');
+    });
+
+    it('should remember the card number so the card can be updated later', async () => {
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(updateCardMessageId).toHaveBeenCalledWith('user-1', 500);
+    });
+
+    it('should start SLA timers for the new topic', async () => {
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(startSlaTimers).toHaveBeenCalledWith('user-1', 200);
+    });
+
+    it('should return the visitor with the topic and the card number', async () => {
+      const result = await openSupportTicket(api as unknown as Api, options());
+
+      expect(result).toEqual({ visitor: openedVisitor, topicId: 200, created: true });
+    });
+
+    it('should reuse the topic opened by a parallel request', async () => {
+      const parallel = buildVisitor({ topicId: 300, cardMessageId: 600 });
+      findVisitor.mockResolvedValue(parallel);
+
+      const result = await openSupportTicket(api as unknown as Api, options());
+
+      expect(result).toEqual({ visitor: parallel, topicId: 300, created: false });
+      expect(api.createForumTopic).not.toHaveBeenCalled();
+      expect(saveTopic).not.toHaveBeenCalled();
+      expect(api.sendMessage).not.toHaveBeenCalled();
+      expect(startSlaTimers).not.toHaveBeenCalled();
+    });
+
+    it('should open the ticket when the visitor is not in the database yet', async () => {
+      findVisitor.mockResolvedValue(null);
+
+      const result = await openSupportTicket(api as unknown as Api, options());
+
+      expect(result.created).toBe(true);
+      expect(api.createForumTopic).toHaveBeenCalledTimes(1);
+    });
+
+    it('should re-read the visitor only after taking the lock', async () => {
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(acquireLock).toHaveBeenCalledWith('topic:user-1');
+      const lockOrder = acquireLock.mock.invocationCallOrder[0] ?? 0;
+      const readOrder = findVisitor.mock.invocationCallOrder[0] ?? 0;
+      expect(lockOrder).toBeLessThan(readOrder);
+    });
+
+    it('should release the lock after the ticket is opened', async () => {
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(releaseLock).toHaveBeenCalledWith('topic:user-1', 'lock-token');
+      const slaOrder = startSlaTimers.mock.invocationCallOrder[0] ?? 0;
+      const releaseOrder = releaseLock.mock.invocationCallOrder[0] ?? 0;
+      expect(slaOrder).toBeLessThan(releaseOrder);
+    });
+
+    it('should release the lock when the parallel request already opened the ticket', async () => {
+      findVisitor.mockResolvedValue(buildVisitor({ topicId: 300 }));
+
+      await openSupportTicket(api as unknown as Api, options());
+
+      expect(releaseLock).toHaveBeenCalledWith('topic:user-1', 'lock-token');
+    });
+
+    it('should release the lock and pass the error on when the topic cannot be created', async () => {
+      api.createForumTopic.mockRejectedValue(new Error('Telegram down'));
+
+      await expect(openSupportTicket(api as unknown as Api, options())).rejects.toThrow(
+        'Telegram down'
+      );
+      expect(releaseLock).toHaveBeenCalledWith('topic:user-1', 'lock-token');
+      expect(saveTopic).not.toHaveBeenCalled();
+    });
+
+    it('should still open the ticket once when the lock is unavailable', async () => {
+      acquireLock.mockResolvedValue(null);
+
+      const result = await openSupportTicket(api as unknown as Api, options());
+
+      expect(result.created).toBe(true);
+      expect(findVisitor).toHaveBeenCalledTimes(1);
+      expect(api.createForumTopic).toHaveBeenCalledTimes(1);
+      expect(releaseLock).not.toHaveBeenCalled();
+    });
+
+    it('should not create a second topic when the lock is unavailable but the topic exists', async () => {
+      acquireLock.mockResolvedValue(null);
+      findVisitor.mockResolvedValue(buildVisitor({ topicId: 300 }));
+
+      const result = await openSupportTicket(api as unknown as Api, options());
+
+      expect(result.created).toBe(false);
+      expect(api.createForumTopic).not.toHaveBeenCalled();
+    });
+
+    it('should open one topic for two simultaneous requests of the same visitor', async () => {
+      // Настоящая очередь блокировки: второй ждёт, пока первый её не отпустит
+      let stored: User = buildVisitor();
+      let held: Promise<void> | null = null;
+      let release: () => void = () => undefined;
+      acquireLock.mockImplementation(async () => {
+        while (held) {
+          await held;
+        }
+        held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return 'lock-token';
+      });
+      releaseLock.mockImplementation(() => {
+        held = null;
+        release();
+        return Promise.resolve();
+      });
+      findVisitor.mockImplementation(() => Promise.resolve(stored));
+      saveTopic.mockImplementation((topicId) => {
+        stored = buildVisitor({ topicId });
+        return Promise.resolve(stored);
+      });
+
+      const results = await Promise.all([
+        openSupportTicket(api as unknown as Api, options()),
+        openSupportTicket(api as unknown as Api, options()),
+      ]);
+
+      expect(api.createForumTopic).toHaveBeenCalledTimes(1);
+      expect(results.map((r) => r.created).sort()).toEqual([false, true]);
+      expect(results.map((r) => r.topicId)).toEqual([200, 200]);
     });
   });
 });

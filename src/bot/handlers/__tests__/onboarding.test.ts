@@ -21,8 +21,7 @@ vi.mock('../../../services/ticket.service.js', () => ({
 }));
 
 vi.mock('../../../services/topic.service.js', () => ({
-  createTopic: vi.fn(),
-  sendTicketCard: vi.fn(),
+  openSupportTicket: vi.fn(),
 }));
 
 vi.mock('../../../services/sla.service.js', () => ({
@@ -41,7 +40,6 @@ vi.mock('../../../services/visitor-message.service.js', () => ({
 
 vi.mock('../../../db/repositories/user.repository.js', () => ({
   userRepository: {
-    updateCardMessageId: vi.fn(),
     updateSourceUrl: vi.fn(),
   },
 }));
@@ -77,8 +75,7 @@ describe('onboarding', () => {
   let setOnboardingState: Mock;
   let findUserByTgId: Mock;
   let createTicket: Mock;
-  let createTopic: Mock;
-  let sendTicketCard: Mock;
+  let openSupportTicket: Mock;
   let acceptVisitorMessage: Mock;
   let updateSourceUrl: Mock;
   let mockCtx: MockContext;
@@ -111,8 +108,7 @@ describe('onboarding', () => {
     createTicket = ticketService.createTicket as Mock;
 
     const topicService = await import('../../../services/topic.service.js');
-    createTopic = topicService.createTopic as Mock;
-    sendTicketCard = topicService.sendTicketCard as Mock;
+    openSupportTicket = topicService.openSupportTicket as Mock;
 
     const visitorMessageService = await import('../../../services/visitor-message.service.js');
     acceptVisitorMessage = visitorMessageService.acceptVisitorMessage as Mock;
@@ -122,9 +118,8 @@ describe('onboarding', () => {
 
     getOnboardingState.mockResolvedValue({ step: 'awaiting_question' });
     findUserByTgId.mockResolvedValue(null);
-    createTopic.mockResolvedValue({ message_thread_id: 501 });
     createTicket.mockResolvedValue(newUser);
-    sendTicketCard.mockResolvedValue(700);
+    openSupportTicket.mockResolvedValue({ visitor: newUser, topicId: 501, created: true });
     acceptVisitorMessage.mockResolvedValue({ record: { id: 'map-1' }, reopened: false });
     setOnboardingState.mockResolvedValue(undefined);
 
@@ -147,12 +142,88 @@ describe('onboarding', () => {
       });
     });
 
-    it('should send the ticket card before accepting the question', async () => {
+    it('should open the ticket for support before accepting the question', async () => {
       await handleOnboarding(mockCtx as unknown as Context);
 
-      const cardOrder = sendTicketCard.mock.invocationCallOrder[0] ?? 0;
+      const openOrder = openSupportTicket.mock.invocationCallOrder[0] ?? 0;
       const acceptOrder = acceptVisitorMessage.mock.invocationCallOrder[0] ?? 0;
-      expect(cardOrder).toBeLessThan(acceptOrder);
+      expect(openOrder).toBeLessThan(acceptOrder);
+    });
+
+    it('should open the ticket under the Telegram name of the visitor with the page and ip', async () => {
+      getOnboardingState.mockResolvedValue({
+        step: 'awaiting_question',
+        sourceUrl: 'https://example.com/page',
+        sourceCity: 'Саратов',
+        ip: '95.104.176.112',
+      });
+
+      await handleOnboarding(mockCtx as unknown as Context);
+
+      expect(openSupportTicket).toHaveBeenCalledWith(
+        mockCtx.api,
+        expect.objectContaining({
+          visitorKey: 'tg:123456',
+          topicName: 'TestUser (123456)',
+          card: {
+            sourceUrl: 'https://example.com/page',
+            sourceCity: 'Саратов',
+            sourceIp: '95.104.176.112',
+          },
+        }),
+      );
+    });
+
+    it('should create the visitor together with the topic number', async () => {
+      getOnboardingState.mockResolvedValue({
+        step: 'awaiting_question',
+        sourceUrl: 'https://example.com/page',
+        sourceCity: 'Саратов',
+      });
+      await handleOnboarding(mockCtx as unknown as Context);
+      const options = openSupportTicket.mock.calls[0]?.[1] as {
+        saveTopic: (topicId: number) => Promise<unknown>;
+      };
+
+      const saved = await options.saveTopic(501);
+
+      expect(saved).toBe(newUser);
+      expect(createTicket).toHaveBeenCalledWith({
+        tgUserId: BigInt(123456),
+        tgUsername: 'testuser',
+        tgFirstName: 'TestUser',
+        topicId: 501,
+        question: 'просто тестовый вопрос',
+        sourceUrl: 'https://example.com/page',
+        sourceCity: 'Саратов',
+      });
+    });
+
+    it('should look the visitor up by the Telegram id when re-reading under the lock', async () => {
+      await handleOnboarding(mockCtx as unknown as Context);
+      const options = openSupportTicket.mock.calls[0]?.[1] as {
+        findVisitor: () => Promise<unknown>;
+      };
+      findUserByTgId.mockClear();
+
+      await options.findVisitor();
+
+      expect(findUserByTgId).toHaveBeenCalledWith(BigInt(123456));
+    });
+
+    it('should go on with the ticket a parallel message has already opened', async () => {
+      const parallelUser = { ...newUser, topicId: 777 };
+      openSupportTicket.mockResolvedValue({ visitor: parallelUser, topicId: 777, created: false });
+
+      await handleOnboarding(mockCtx as unknown as Context);
+
+      expect(acceptVisitorMessage).toHaveBeenCalledWith(
+        mockCtx.api,
+        parallelUser,
+        777,
+        expect.anything(),
+      );
+      expect(mockCtx.reply).not.toHaveBeenCalledWith(messages.ticketCreateError);
     });
 
     it('should keep asking for the phone after accepting the question', async () => {
@@ -177,7 +248,7 @@ describe('onboarding', () => {
 
       await handleOnboarding(mockCtx as unknown as Context);
 
-      expect(createTopic).not.toHaveBeenCalled();
+      expect(openSupportTicket).not.toHaveBeenCalled();
       expect(acceptVisitorMessage).toHaveBeenCalledWith(
         mockCtx.api,
         existingUser,
@@ -249,7 +320,7 @@ describe('onboarding', () => {
     });
 
     it('should report an error and skip the question when the topic cannot be created', async () => {
-      createTopic.mockRejectedValue(new Error('Telegram unavailable'));
+      openSupportTicket.mockRejectedValue(new Error('Telegram unavailable'));
 
       await handleOnboarding(mockCtx as unknown as Context);
 

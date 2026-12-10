@@ -2,11 +2,9 @@ import type { User, MessageMap, TicketStatus } from '../generated/prisma/client.
 import { userRepository } from '../db/repositories/user.repository.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import { webLinkTokenRepository } from '../db/repositories/web-link-token.repository.js';
-import { sendTicketCard, type SendTicketCardOptions } from './topic.service.js';
-import { startSlaTimers } from './sla.service.js';
+import { openSupportTicket } from './topic.service.js';
 import { autoChangeStatus } from './status.service.js';
 import { acceptVisitorMessage, type VisitorMessage } from './visitor-message.service.js';
-import { acquireLock, releaseLock } from './lock.service.js';
 import { sendToUser } from '../http/ws/connection-manager.js';
 import { messages } from '../config/messages.js';
 import { bot } from '../bot/bot.js';
@@ -127,67 +125,36 @@ async function sendWebOnboardingMessages(userId: string, topicId: number): Promi
 }
 
 /**
- * Create a forum topic for a web user together with its ticket card,
- * onboarding messages and SLA timers.
+ * Return the visitor with their topic, opening the ticket for support on first contact.
+ * A message and a file upload can arrive at the same time: openSupportTicket opens it
+ * once. The visitor already exists here, so only the topic number is saved; the greeting
+ * goes out from whichever request actually opened the ticket.
  */
-async function createTopic(user: User, sessionId: string): Promise<number> {
-  const topicName = `Web: ${sessionId.slice(0, 8)}`;
-  logger.info({ sessionId, topicName }, 'Creating forum topic for web user');
-
-  const topic = await bot.api.createForumTopic(env.SUPPORT_GROUP_ID, topicName);
-  const topicId = topic.message_thread_id;
-  await userRepository.updateTopicId(user.id, topicId);
-
-  logger.info({ sessionId, topicId }, 'Forum topic created for web user');
-
-  const webUserInfo = {
-    tgUserId: 0,
-    firstName: 'Web User',
-  };
-  const cardOptions: SendTicketCardOptions = {
-    sourceUrl: user.sourceUrl ?? undefined,
-    sourceCity: user.sourceCity ?? undefined,
-    sourceIp: user.sourceIp ?? undefined,
-  };
-  await sendTicketCard(bot.api, topicId, user.id, webUserInfo, cardOptions);
-
-  await sendWebOnboardingMessages(user.id, topicId);
-  await startSlaTimers(user.id, topicId);
-
-  return topicId;
-}
-
-/**
- * Return the topic of a web user, creating it on first contact.
- * A message and a file upload can arrive at the same time, so topic creation
- * runs under a lock and re-reads the user: a parallel request may have created
- * the topic while we were waiting. Without the lock (Redis down) the re-read
- * still removes most of the race.
- */
-async function ensureTopic(user: User, sessionId: string): Promise<number> {
+async function ensureTopic(
+  user: User,
+  sessionId: string
+): Promise<{ visitor: User; topicId: number }> {
   if (user.topicId) {
-    return user.topicId;
+    return { visitor: user, topicId: user.topicId };
   }
 
-  const lockKey = `topic:${user.id}`;
-  const lockToken = await acquireLock(lockKey);
+  const opened = await openSupportTicket(bot.api, {
+    visitorKey: user.id,
+    topicName: `Web: ${sessionId.slice(0, 8)}`,
+    card: {
+      sourceUrl: user.sourceUrl ?? undefined,
+      sourceCity: user.sourceCity ?? undefined,
+      sourceIp: user.sourceIp ?? undefined,
+    },
+    findVisitor: () => userRepository.findById(user.id),
+    saveTopic: (topicId) => userRepository.updateTopicId(user.id, topicId),
+  });
 
-  try {
-    const currentUser = await userRepository.findById(user.id);
-    if (currentUser?.topicId) {
-      logger.info(
-        { userId: user.id, topicId: currentUser.topicId },
-        'Topic already created by a parallel request'
-      );
-      return currentUser.topicId;
-    }
-
-    return await createTopic(user, sessionId);
-  } finally {
-    if (lockToken) {
-      await releaseLock(lockKey, lockToken);
-    }
+  if (opened.created) {
+    await sendWebOnboardingMessages(user.id, opened.topicId);
   }
+
+  return opened;
 }
 
 /**
@@ -219,8 +186,8 @@ async function acceptWebMessage(
   sessionId: string,
   message: VisitorMessage
 ): Promise<MessageMap> {
-  const topicId = await ensureTopic(user, sessionId);
-  const { record } = await acceptVisitorMessage(bot.api, user, topicId, message);
+  const { visitor, topicId } = await ensureTopic(user, sessionId);
+  const { record } = await acceptVisitorMessage(bot.api, visitor, topicId, message);
   if (!record) {
     throw new Error('Web message was not shown to support');
   }

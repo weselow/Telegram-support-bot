@@ -24,11 +24,6 @@ vi.mock('../../db/repositories/user.repository.js', () => ({
   },
 }));
 
-vi.mock('../lock.service.js', () => ({
-  acquireLock: vi.fn(),
-  releaseLock: vi.fn(),
-}));
-
 vi.mock('../../db/repositories/message.repository.js', () => ({
   messageRepository: {
     getHistory: vi.fn(),
@@ -46,7 +41,7 @@ vi.mock('../../db/repositories/web-link-token.repository.js', () => ({
 }));
 
 vi.mock('../topic.service.js', () => ({
-  sendTicketCard: vi.fn(),
+  openSupportTicket: vi.fn(),
 }));
 
 vi.mock('../sla.service.js', () => ({
@@ -66,7 +61,6 @@ vi.mock('../autoclose.service.js', () => ({
 vi.mock('../../bot/bot.js', () => ({
   bot: {
     api: {
-      createForumTopic: vi.fn(),
       sendMessage: vi.fn(),
       sendPhoto: vi.fn(),
       sendDocument: vi.fn(),
@@ -110,14 +104,12 @@ describe('web-chat.service', () => {
     markUsed: Mock;
   };
   let bot: {
-    api: { createForumTopic: Mock; sendMessage: Mock; sendPhoto: Mock; sendDocument: Mock };
+    api: { sendMessage: Mock; sendPhoto: Mock; sendDocument: Mock };
   };
-  let startSlaTimers: Mock;
+  let openSupportTicket: Mock;
   let autoChangeStatus: Mock;
   let reopenTicket: Mock;
   let cancelAutocloseTimer: Mock;
-  let acquireLock: Mock;
-  let releaseLock: Mock;
 
   const mockUser = {
     id: 'user-1',
@@ -130,6 +122,8 @@ describe('web-chat.service', () => {
     sourceCity: 'Moscow',
     createdAt: new Date('2025-01-01T00:00:00Z'),
   };
+
+  const openedUser = { ...mockUser, topicId: 200, cardMessageId: 700 };
 
   const mockMessage = {
     id: 'msg-1',
@@ -149,21 +143,18 @@ describe('web-chat.service', () => {
     const msgRepo = await import('../../db/repositories/message.repository.js');
     const tokenRepo = await import('../../db/repositories/web-link-token.repository.js');
     const botModule = await import('../../bot/bot.js');
-    const slaService = await import('../sla.service.js');
+    const topicService = await import('../topic.service.js');
     const statusService = await import('../status.service.js');
     const autocloseService = await import('../autoclose.service.js');
-    const lockService = await import('../lock.service.js');
 
     userRepository = userRepo.userRepository as typeof userRepository;
     messageRepository = msgRepo.messageRepository as typeof messageRepository;
     webLinkTokenRepository = tokenRepo.webLinkTokenRepository as typeof webLinkTokenRepository;
     bot = botModule.bot as typeof bot;
-    startSlaTimers = slaService.startSlaTimers as Mock;
+    openSupportTicket = topicService.openSupportTicket as Mock;
     autoChangeStatus = statusService.autoChangeStatus as Mock;
     reopenTicket = statusService.reopenTicket as Mock;
     cancelAutocloseTimer = autocloseService.cancelAutocloseTimer as Mock;
-    acquireLock = lockService.acquireLock as Mock;
-    releaseLock = lockService.releaseLock as Mock;
 
     autoChangeStatus.mockResolvedValue({
       changed: true,
@@ -171,8 +162,12 @@ describe('web-chat.service', () => {
       newStatus: 'IN_PROGRESS',
     });
     reopenTicket.mockResolvedValue(false);
-    acquireLock.mockResolvedValue('lock-token');
     userRepository.findById.mockResolvedValue({ ...mockUser, topicId: null });
+    openSupportTicket.mockResolvedValue({
+      visitor: openedUser,
+      topicId: 200,
+      created: true,
+    });
   });
 
   describe('initSession', () => {
@@ -468,17 +463,18 @@ describe('web-chat.service', () => {
   });
 
   describe('sendMessage', () => {
-    it('should create topic and send message for new user', async () => {
+    it('should open the ticket and send the message into its topic for a new user', async () => {
       const userWithoutTopic = { ...mockUser, topicId: null };
       userRepository.findByWebSessionId.mockResolvedValue(userWithoutTopic);
-      bot.api.createForumTopic.mockResolvedValue({ message_thread_id: 200 });
       bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
       messageRepository.createWebMessage.mockResolvedValue(mockMessage);
 
       const result = await sendMessage('session-123', 'Hello support');
 
-      expect(bot.api.createForumTopic).toHaveBeenCalledWith('-1001234567890', 'Web: session-');
-      expect(userRepository.updateTopicId).toHaveBeenCalledWith('user-1', 200);
+      expect(openSupportTicket).toHaveBeenCalledWith(
+        bot.api,
+        expect.objectContaining({ visitorKey: 'user-1', topicName: 'Web: session-' })
+      );
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
         -1001234567890,
         '[WEB] Hello support',
@@ -487,16 +483,29 @@ describe('web-chat.service', () => {
       expect(result.from).toBe('user');
     });
 
-    it('should start SLA timers when topic is created', async () => {
-      const userWithoutTopic = { ...mockUser, topicId: null };
-      userRepository.findByWebSessionId.mockResolvedValue(userWithoutTopic);
-      bot.api.createForumTopic.mockResolvedValue({ message_thread_id: 200 });
+    it('should greet the visitor and ask for the phone when the ticket is opened', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
       bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
       messageRepository.createWebMessage.mockResolvedValue(mockMessage);
 
       await sendMessage('session-123', 'Hello support');
 
-      expect(startSlaTimers).toHaveBeenCalledWith('user-1', 200);
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ text: messages.webOnboarding.ticketCreated })
+      );
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ text: messages.webOnboarding.askPhone })
+      );
+    });
+
+    it('should accept the message for the visitor as the opening left it', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
+      bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
+      messageRepository.createWebMessage.mockResolvedValue(mockMessage);
+
+      await sendMessage('session-123', 'Hello support');
+
+      expect(autoChangeStatus).toHaveBeenCalledWith(bot.api, openedUser, 'CLIENT_REPLY');
     });
 
     it('should use existing topic when available', async () => {
@@ -507,8 +516,7 @@ describe('web-chat.service', () => {
 
       await sendMessage('session-123', 'Hello');
 
-      expect(startSlaTimers).not.toHaveBeenCalled();
-      expect(bot.api.createForumTopic).not.toHaveBeenCalled();
+      expect(openSupportTicket).not.toHaveBeenCalled();
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
         -1001234567890,
         '[WEB] Hello',
@@ -627,15 +635,14 @@ describe('web-chat.service', () => {
       expect(bot.api.sendMessage).toHaveBeenCalledWith(-1001234567890, '[WEB] Hello again', {
         message_thread_id: 100,
       });
-      expect(startSlaTimers).not.toHaveBeenCalled();
+      expect(openSupportTicket).not.toHaveBeenCalled();
     });
   });
 
   describe('sendFile', () => {
-    it('should create topic and start SLA timers for first file', async () => {
+    it('should open the ticket for the first file', async () => {
       const userWithoutTopic = { ...mockUser, topicId: null };
       userRepository.findByWebSessionId.mockResolvedValue(userWithoutTopic);
-      bot.api.createForumTopic.mockResolvedValue({ message_thread_id: 200 });
       bot.api.sendDocument.mockResolvedValue({
         message_id: 400,
         document: { file_id: 'file-abc' },
@@ -650,11 +657,18 @@ describe('web-chat.service', () => {
         'document'
       );
 
-      expect(userRepository.updateTopicId).toHaveBeenCalledWith('user-1', 200);
-      expect(startSlaTimers).toHaveBeenCalledWith('user-1', 200);
+      expect(openSupportTicket).toHaveBeenCalledWith(
+        bot.api,
+        expect.objectContaining({ visitorKey: 'user-1', topicName: 'Web: session-' })
+      );
+      expect(bot.api.sendDocument).toHaveBeenCalledWith(
+        -1001234567890,
+        expect.anything(),
+        expect.objectContaining({ message_thread_id: 200 })
+      );
     });
 
-    it('should not start SLA timers when topic already exists', async () => {
+    it('should not open the ticket again when the topic already exists', async () => {
       const userWithTopic = { ...mockUser, topicId: 100 };
       userRepository.findByWebSessionId.mockResolvedValue(userWithTopic);
       bot.api.sendDocument.mockResolvedValue({
@@ -671,8 +685,7 @@ describe('web-chat.service', () => {
         'document'
       );
 
-      expect(bot.api.createForumTopic).not.toHaveBeenCalled();
-      expect(startSlaTimers).not.toHaveBeenCalled();
+      expect(openSupportTicket).not.toHaveBeenCalled();
     });
 
     it('should change status to in progress on client file', async () => {
@@ -813,60 +826,78 @@ describe('web-chat.service', () => {
     });
   });
 
-  describe('ensureTopic', () => {
-    it('should reuse topic created by a parallel request', async () => {
-      const userWithoutTopic = { ...mockUser, topicId: null };
-      userRepository.findByWebSessionId.mockResolvedValue(userWithoutTopic);
-      userRepository.findById.mockResolvedValue({ ...mockUser, topicId: 200 });
+  describe('opening the ticket', () => {
+    type OpenOptions = {
+      card: unknown;
+      findVisitor: () => Promise<unknown>;
+      saveTopic: (topicId: number) => Promise<unknown>;
+    };
+
+    async function openWithFirstMessage(): Promise<OpenOptions> {
+      userRepository.findByWebSessionId.mockResolvedValue({
+        ...mockUser,
+        topicId: null,
+        sourceIp: '95.104.176.112',
+      });
       bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
       messageRepository.createWebMessage.mockResolvedValue(mockMessage);
 
       await sendMessage('session-123', 'Hello');
 
-      expect(bot.api.createForumTopic).not.toHaveBeenCalled();
-      expect(userRepository.updateTopicId).not.toHaveBeenCalled();
-      expect(startSlaTimers).not.toHaveBeenCalled();
-      expect(bot.api.sendMessage).toHaveBeenCalledWith(-1001234567890, '[WEB] Hello', {
-        message_thread_id: 200,
+      return openSupportTicket.mock.calls[0]?.[1] as OpenOptions;
+    }
+
+    it('should put the page, the city and the ip of the visitor on the card', async () => {
+      const options = await openWithFirstMessage();
+
+      expect(options.card).toEqual({
+        sourceUrl: 'https://example.com',
+        sourceCity: 'Moscow',
+        sourceIp: '95.104.176.112',
       });
     });
 
-    it('should take and release the lock around topic creation', async () => {
-      const userWithoutTopic = { ...mockUser, topicId: null };
-      userRepository.findByWebSessionId.mockResolvedValue(userWithoutTopic);
-      bot.api.createForumTopic.mockResolvedValue({ message_thread_id: 200 });
-      bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
-      messageRepository.createWebMessage.mockResolvedValue(mockMessage);
+    it('should save the topic number on the web visitor', async () => {
+      const options = await openWithFirstMessage();
+      userRepository.updateTopicId.mockResolvedValue({ ...mockUser, topicId: 200 });
 
-      await sendMessage('session-123', 'Hello');
+      await options.saveTopic(200);
 
-      expect(acquireLock).toHaveBeenCalledWith('topic:user-1');
-      expect(releaseLock).toHaveBeenCalledWith('topic:user-1', 'lock-token');
+      expect(userRepository.updateTopicId).toHaveBeenCalledWith('user-1', 200);
     });
 
-    it('should create topic when the lock could not be taken', async () => {
-      const userWithoutTopic = { ...mockUser, topicId: null };
-      userRepository.findByWebSessionId.mockResolvedValue(userWithoutTopic);
-      acquireLock.mockResolvedValue(null);
-      bot.api.createForumTopic.mockResolvedValue({ message_thread_id: 200 });
-      bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
-      messageRepository.createWebMessage.mockResolvedValue(mockMessage);
+    it('should re-read the web visitor by id under the lock', async () => {
+      const options = await openWithFirstMessage();
+      userRepository.findById.mockClear();
 
-      await sendMessage('session-123', 'Hello');
+      await options.findVisitor();
 
-      expect(bot.api.createForumTopic).toHaveBeenCalled();
-      expect(releaseLock).not.toHaveBeenCalled();
+      expect(userRepository.findById).toHaveBeenCalledWith('user-1');
     });
 
-    it('should release the lock when topic creation fails', async () => {
-      const userWithoutTopic = { ...mockUser, topicId: null };
-      userRepository.findByWebSessionId.mockResolvedValue(userWithoutTopic);
-      bot.api.createForumTopic.mockRejectedValue(new Error('Telegram down'));
+    it('should not greet the visitor twice when a parallel request opened the ticket', async () => {
+      openSupportTicket.mockResolvedValue({
+        visitor: { ...mockUser, topicId: 300 },
+        topicId: 300,
+        created: false,
+      });
 
-      await expect(sendMessage('session-123', 'Hello')).rejects.toThrow(
-        'Telegram down'
+      await openWithFirstMessage();
+
+      expect(messageRepository.createWebMessage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ text: messages.webOnboarding.ticketCreated })
       );
-      expect(releaseLock).toHaveBeenCalledWith('topic:user-1', 'lock-token');
+      expect(bot.api.sendMessage).toHaveBeenCalledWith(-1001234567890, '[WEB] Hello', {
+        message_thread_id: 300,
+      });
+    });
+
+    it('should not send the message when the ticket cannot be opened', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
+      openSupportTicket.mockRejectedValue(new Error('Telegram down'));
+
+      await expect(sendMessage('session-123', 'Hello')).rejects.toThrow('Telegram down');
+      expect(bot.api.sendMessage).not.toHaveBeenCalled();
     });
   });
 

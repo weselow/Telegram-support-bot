@@ -1,14 +1,18 @@
 import { InlineKeyboard, Keyboard } from 'grammy';
 import type { Context } from 'grammy';
-import type { InlineKeyboardMarkup, Message, ReplyKeyboardMarkup } from 'grammy/types';
+import type {
+  InlineKeyboardMarkup,
+  Message,
+  ReplyKeyboardMarkup,
+  User as TelegramUser,
+} from 'grammy/types';
 import type { User } from '../../generated/prisma/client.js';
 import { findUserByTgId, createTicket } from '../../services/ticket.service.js';
-import { createTopic, sendTicketCard } from '../../services/topic.service.js';
+import { openSupportTicket } from '../../services/topic.service.js';
 import {
   acceptVisitorMessage,
   visitorMessageFromTelegram,
 } from '../../services/visitor-message.service.js';
-import { startSlaTimers } from '../../services/sla.service.js';
 import {
   getOnboardingState,
   setOnboardingState,
@@ -123,6 +127,40 @@ async function mirrorQuestionToTopic(ctx: Context, message: Message, user: User)
   }
 }
 
+/**
+ * Открыть обращение нового посетителя лички. Посетитель появляется в базе сразу с номером
+ * темы, поэтому тема создаётся раньше записи. Тему мог открыть параллельный вопрос того же
+ * посетителя — тогда возвращается уже открытое обращение.
+ */
+async function openTelegramTicket(
+  ctx: Context,
+  from: TelegramUser,
+  message: Message,
+  state: OnboardingState,
+): Promise<User> {
+  const tgUserId = BigInt(from.id);
+  logger.info({ tgUserId: from.id }, 'New user from onboarding, creating topic');
+
+  const { visitor } = await openSupportTicket(ctx.api, {
+    visitorKey: `tg:${String(from.id)}`,
+    topicName: `${from.first_name} (${String(from.id)})`,
+    card: { sourceUrl: state.sourceUrl, sourceCity: state.sourceCity, sourceIp: state.ip },
+    findVisitor: () => findUserByTgId(tgUserId),
+    saveTopic: (topicId) =>
+      createTicket({
+        tgUserId,
+        tgUsername: from.username ?? null,
+        tgFirstName: from.first_name,
+        topicId,
+        question: message.text,
+        sourceUrl: state.sourceUrl,
+        sourceCity: state.sourceCity,
+      }),
+  });
+
+  return visitor;
+}
+
 async function handleAwaitingQuestion(
   ctx: Context,
   tgUserId: bigint,
@@ -135,63 +173,20 @@ async function handleAwaitingQuestion(
     return;
   }
 
-  const firstName = from.first_name;
-  const username = from.username ?? null;
-
   // Check if user already exists
   const user = await findUserByTgId(tgUserId);
-  const isNewUser = !user;
 
   try {
-    let currentUser = user;
+    let currentUser: User;
 
-    if (isNewUser) {
-      // Create topic and ticket for new user
-      logger.info({ tgUserId: from.id }, 'New user from onboarding, creating topic');
-
-      const topic = await createTopic(ctx.api, {
-        tgUserId: from.id,
-        firstName,
-        username: username ?? undefined,
-      });
-
-      currentUser = await createTicket({
-        tgUserId,
-        tgUsername: username,
-        tgFirstName: firstName,
-        topicId: topic.message_thread_id,
-        question: message.text,
-        sourceUrl: state.sourceUrl,
-        sourceCity: state.sourceCity,
-      });
-
-      const cardMessageId = await sendTicketCard(
-        ctx.api,
-        topic.message_thread_id,
-        currentUser.id,
-        {
-          tgUserId: from.id,
-          firstName,
-          username: username ?? undefined,
-        },
-        {
-          sourceUrl: state.sourceUrl,
-          sourceCity: state.sourceCity,
-          sourceIp: state.ip,
-        },
-      );
-
-      await userRepository.updateCardMessageId(currentUser.id, cardMessageId);
-      await startSlaTimers(currentUser.id, topic.message_thread_id);
-    } else if (currentUser) {
+    if (user) {
       // Existing user - update source info if provided
       if (state.sourceUrl) {
-        await userRepository.updateSourceUrl(currentUser.id, state.sourceUrl);
+        await userRepository.updateSourceUrl(user.id, state.sourceUrl);
       }
-    }
-
-    if (!currentUser) {
-      throw new Error('User not created during onboarding');
+      currentUser = user;
+    } else {
+      currentUser = await openTelegramTicket(ctx, from, message, state);
     }
 
     // Send confirmation

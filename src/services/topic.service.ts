@@ -1,8 +1,10 @@
 import { InlineKeyboard } from 'grammy';
 import type { Api } from 'grammy';
-import type { ForumTopic } from 'grammy/types';
-import type { TicketStatus } from '../generated/prisma/client.js';
+import type { TicketStatus, User } from '../generated/prisma/client.js';
 import { env } from '../config/env.js';
+import { userRepository } from '../db/repositories/user.repository.js';
+import { acquireLock, releaseLock } from './lock.service.js';
+import { startSlaTimers } from './sla.service.js';
 import { logger } from '../utils/logger.js';
 import { formatDateTime } from '../utils/datetime.js';
 import { toDisplayUrl } from '../utils/display-url.js';
@@ -25,16 +27,19 @@ function buildStatusKeyboard(userId: string, currentStatus: TicketStatus): Inlin
   return keyboard;
 }
 
-export interface TopicUserInfo {
-  tgUserId: number;
-  firstName: string;
+/** Посетитель без имени: виджет не спрашивает, как его зовут */
+const NAMELESS_VISITOR = 'Web User';
+
+/** Кто обратился — так, как его видят сотрудники, без привязки к каналу */
+export interface VisitorCardInfo {
+  /** Имя для показа */
+  displayName: string;
+  /** Имя пользователя в мессенджере, без @ */
   username?: string | undefined;
 }
 
-export interface TicketCardData {
-  tgUserId: number;
-  firstName: string;
-  username?: string | undefined;
+interface TicketCardData {
+  visitor: VisitorCardInfo;
   phone?: string | undefined;
   sourceUrl?: string | undefined;
   sourceCity?: string | undefined;
@@ -43,8 +48,16 @@ export interface TicketCardData {
   createdAt: Date;
 }
 
+function getVisitorCardInfo(visitor: Pick<User, 'tgFirstName' | 'tgUsername'>): VisitorCardInfo {
+  return {
+    displayName: visitor.tgFirstName ?? NAMELESS_VISITOR,
+    username: visitor.tgUsername ?? undefined,
+  };
+}
+
 function formatCardText(data: TicketCardData): string {
-  const usernameLine = data.username ? `\n👤 Username: @${escapeHtml(data.username)}` : '';
+  const { username } = data.visitor;
+  const usernameLine = username ? `\n👤 Username: @${escapeHtml(username)}` : '';
   const phoneLine = data.phone ? `\n📱 Телефон: ${escapeHtml(data.phone)}` : '';
   // The browser reports the page address in ascii, so a cyrillic domain and a
   // cyrillic path would reach the card as gibberish — see toDisplayUrl
@@ -61,7 +74,7 @@ function formatCardText(data: TicketCardData): string {
 
   return (
     `📋 <b>Тикет</b>\n\n` +
-    `👤 Пользователь: ${escapeHtml(data.firstName)}` +
+    `👤 Пользователь: ${escapeHtml(data.visitor.displayName)}` +
     usernameLine +
     phoneLine +
     sourceLine +
@@ -69,25 +82,6 @@ function formatCardText(data: TicketCardData): string {
     `\n📅 Создан: ${formatDateTime(data.createdAt)}\n\n` +
     `Статус: ${STATUS_LABELS_WITH_EMOJI[data.status]}`
   );
-}
-
-function formatTopicName(user: TopicUserInfo): string {
-  return `${user.firstName} (${String(user.tgUserId)})`;
-}
-
-export async function createTopic(api: Api, user: TopicUserInfo): Promise<ForumTopic> {
-  const topicName = formatTopicName(user);
-
-  logger.info({ tgUserId: user.tgUserId, topicName }, 'Creating forum topic');
-
-  const topic = await api.createForumTopic(env.SUPPORT_GROUP_ID, topicName);
-
-  logger.info(
-    { tgUserId: user.tgUserId, topicId: topic.message_thread_id },
-    'Forum topic created'
-  );
-
-  return topic;
 }
 
 export interface SendTicketCardOptions {
@@ -100,13 +94,11 @@ export async function sendTicketCard(
   api: Api,
   topicId: number,
   userId: string,
-  user: TopicUserInfo,
+  visitor: VisitorCardInfo,
   options?: SendTicketCardOptions
 ): Promise<number> {
   const cardData: TicketCardData = {
-    tgUserId: user.tgUserId,
-    firstName: user.firstName,
-    username: user.username,
+    visitor,
     sourceUrl: options?.sourceUrl,
     sourceCity: options?.sourceCity,
     sourceIp: options?.sourceIp,
@@ -132,17 +124,112 @@ export async function sendTicketCard(
   return message.message_id;
 }
 
+/**
+ * Показать на карточке новый статус. Всё остальное берётся из записи посетителя —
+ * одно место для смены статуса кнопкой, автоматической смены и автозакрытия.
+ */
 export async function updateTicketCard(
   api: Api,
   messageId: number,
-  userId: string,
-  cardData: TicketCardData
+  visitor: User,
+  status: TicketStatus
 ): Promise<void> {
-  const cardText = formatCardText(cardData);
-  const keyboard = buildStatusKeyboard(userId, cardData.status);
+  const cardText = formatCardText({
+    visitor: getVisitorCardInfo(visitor),
+    phone: visitor.phone ?? undefined,
+    sourceUrl: visitor.sourceUrl ?? undefined,
+    sourceCity: visitor.sourceCity ?? undefined,
+    sourceIp: visitor.sourceIp ?? undefined,
+    status,
+    createdAt: visitor.createdAt,
+  });
+  const keyboard = buildStatusKeyboard(visitor.id, status);
 
   await api.editMessageText(env.SUPPORT_GROUP_ID, messageId, cardText, {
     parse_mode: 'HTML',
     reply_markup: keyboard,
   });
+}
+
+export interface OpenSupportTicketOptions {
+  /** Кто открывает обращение; по нему блокировка не даёт открыть его дважды */
+  visitorKey: string;
+  /** Название темы задаёт канал: «Имя (номер)» в личке, «Web: …» в виджете */
+  topicName: string;
+  card?: SendTicketCardOptions | undefined;
+  /** Перечитать посетителя под блокировкой: тема уже есть — вторую не создавать */
+  findVisitor: () => Promise<User | null>;
+  /** Запомнить номер темы. Личка здесь заводит посетителя, виджет дописывает номер */
+  saveTopic: (topicId: number) => Promise<User>;
+}
+
+export interface OpenSupportTicketResult {
+  visitor: User;
+  topicId: number;
+  /** false — тему уже открыл параллельный запрос того же посетителя */
+  created: boolean;
+}
+
+/** Тема, карточка с запомненным номером и таймеры SLA — без блокировки */
+async function createSupportTicket(
+  api: Api,
+  options: OpenSupportTicketOptions
+): Promise<OpenSupportTicketResult> {
+  const startedAt = Date.now();
+  const { visitorKey, topicName } = options;
+  logger.info({ visitorKey, topicName }, 'Creating forum topic');
+
+  const topic = await api.createForumTopic(env.SUPPORT_GROUP_ID, topicName);
+  const topicId = topic.message_thread_id;
+  const saved = await options.saveTopic(topicId);
+
+  const cardMessageId = await sendTicketCard(
+    api,
+    topicId,
+    saved.id,
+    getVisitorCardInfo(saved),
+    options.card
+  );
+  const visitor = await userRepository.updateCardMessageId(saved.id, cardMessageId);
+  await startSlaTimers(visitor.id, topicId);
+
+  logger.info(
+    { visitorKey, userId: visitor.id, topicId, cardMessageId, duration_ms: Date.now() - startedAt },
+    'Support ticket opened'
+  );
+  return { visitor, topicId, created: true };
+}
+
+/**
+ * Открыть обращение у сотрудников: тема, карточка, номера темы и карточки в записи
+ * посетителя, таймеры SLA. Одно место для лички и виджета.
+ *
+ * Сообщение и файл одного посетителя могут прийти разом, поэтому открытие идёт под
+ * блокировкой и посетитель перечитывается: тему мог уже открыть параллельный запрос.
+ * Без блокировки (Redis недоступен) перечитывание всё равно снимает почти всю гонку.
+ * Ошибки не глушатся: каждый вызывающий отвечает посетителю по-своему.
+ */
+export async function openSupportTicket(
+  api: Api,
+  options: OpenSupportTicketOptions
+): Promise<OpenSupportTicketResult> {
+  const lockKey = `topic:${options.visitorKey}`;
+  const lockToken = await acquireLock(lockKey);
+
+  try {
+    const existing = await options.findVisitor();
+    if (existing?.topicId) {
+      logger.info(
+        { visitorKey: options.visitorKey, topicId: existing.topicId },
+        'Topic already created by a parallel request'
+      );
+      return { visitor: existing, topicId: existing.topicId, created: false };
+    }
+
+    return await createSupportTicket(api, options);
+  } finally {
+    if (lockToken) {
+      await releaseLock(lockKey, lockToken);
+    }
+  }
 }

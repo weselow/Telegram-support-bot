@@ -167,6 +167,38 @@ describe('status.service', () => {
         expect.objectContaining({ userId: 'user-1', channel: 'WEB' })
       );
     });
+
+    it('should update the ticket card of a web visitor', async () => {
+      const updateTicketCard = (await import('../topic.service.js')).updateTicketCard as Mock;
+      const user = buildUser({ status: 'NEW', webSessionId: 'session-1', cardMessageId: 700 });
+
+      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+
+      expect(updateTicketCard).toHaveBeenCalledWith(api, 700, user, 'IN_PROGRESS');
+    });
+
+    it('should update the ticket card of a Telegram visitor', async () => {
+      const updateTicketCard = (await import('../topic.service.js')).updateTicketCard as Mock;
+      const user = buildUser({
+        status: 'NEW',
+        tgUserId: 777n,
+        tgFirstName: 'Иван',
+        cardMessageId: 700,
+      });
+
+      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+
+      expect(updateTicketCard).toHaveBeenCalledWith(api, 700, user, 'IN_PROGRESS');
+    });
+
+    it('should not touch the card when the visitor has none', async () => {
+      const updateTicketCard = (await import('../topic.service.js')).updateTicketCard as Mock;
+      const user = buildUser({ status: 'NEW', webSessionId: 'session-1' });
+
+      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+
+      expect(updateTicketCard).not.toHaveBeenCalled();
+    });
   });
 
   describe('reopenTicket', () => {
