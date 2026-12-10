@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { HttpClient, ChatHttpError, RateLimitError } from '../../transport/http'
+import { HttpClient, ChatHttpError, RateLimitError, PRESENCE_TIMEOUT_MS } from '../../transport/http'
 
 // Mock error logger to prevent side effects
 vi.mock('../../utils/error-logger', () => ({
@@ -417,8 +417,27 @@ describe('HttpClient with a project key', () => {
 
       expect(result).toBe('ok')
       expect(mockFetch).toHaveBeenCalledWith(`https://api.example.com/api/chat/presence?key=${KEY}`, {
-        method: 'POST'
+        method: 'POST',
+        signal: expect.any(AbortSignal)
       })
+    })
+
+    it('should give up and report a failure when the answer does not come in time', async () => {
+      vi.useFakeTimers()
+      mockFetch.mockImplementationOnce(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'))
+            })
+          })
+      )
+
+      const pending = client.reportPresence()
+      await vi.advanceTimersByTimeAsync(PRESENCE_TIMEOUT_MS)
+
+      expect(await pending).toBe('failed')
+      vi.useRealTimers()
     })
 
     it('should report an unknown key on 404 WIDGET_KEY_UNKNOWN', async () => {

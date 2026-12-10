@@ -53,6 +53,8 @@ export class ChatWidget {
   private telegramLink: TelegramLink | null = null
 
   private initialized = false
+  // The first start in progress: a second init() or open() waits for it instead of starting again
+  private initPromise: Promise<void> | null = null
   // The server does not know the project key: the widget stays hidden for good
   private keyRejected = false
   private _sessionId: string | null = null
@@ -106,9 +108,12 @@ export class ChatWidget {
   /**
    * Initialize widget
    */
-  async init(): Promise<void> {
-    if (this.initialized || this.keyRejected) return
+  init(): Promise<void> {
+    this.initPromise ??= this.start()
+    return this.initPromise
+  }
 
+  private async start(): Promise<void> {
     await domReady()
 
     try {
@@ -144,6 +149,8 @@ export class ChatWidget {
     } catch (error) {
       console.error('[ChatWidget] Initialization failed:', error)
       this.state.emit('widget:error', error as Error)
+      // A failed start may be tried again by the next init() or open()
+      this.initPromise = null
     }
   }
 
@@ -400,6 +407,7 @@ export class ChatWidget {
     this.destroyContainer()
 
     this.initialized = false
+    this.initPromise = null
   }
 
   /**

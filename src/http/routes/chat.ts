@@ -201,10 +201,14 @@ export async function chatRoutes(fastify: FastifyInstance): Promise<void> {
       return reply;
     }
 
+    // Ответ не ждёт Redis: медленный Redis не должен задерживать кнопку чата на сайте.
+    // recordWidgetPresence не бросает — свой сбой пишет в журнал и Sentry сама
     const host = new URL(request.headers.origin ?? '').host;
-    if (await recordWidgetPresence(project.id, host)) {
-      logger.info({ projectId: project.id, host }, 'Widget presence recorded');
-    }
+    void recordWidgetPresence(project.id, host).then((recorded) => {
+      if (recorded) {
+        logger.info({ projectId: project.id, host }, 'Widget presence recorded');
+      }
+    });
     return reply.status(204).send();
   });
 

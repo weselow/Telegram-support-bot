@@ -57,6 +57,12 @@ async function readErrorCode(response: Response): Promise<string | undefined> {
   }
 }
 
+/**
+ * How long the presence signal may wait for an answer. Past it the widget shows the
+ * chat button anyway: only a definite "unknown key" answer may keep it hidden.
+ */
+export const PRESENCE_TIMEOUT_MS = 3000
+
 export class HttpClient {
   private isReinitializing = false
 
@@ -161,8 +167,13 @@ export class HttpClient {
    * only a definitely unknown key may keep the chat button hidden.
    */
   async reportPresence(): Promise<PresenceResult> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => { controller.abort() }, PRESENCE_TIMEOUT_MS)
     try {
-      const response = await fetch(this.url('/api/chat/presence'), { method: 'POST' })
+      const response = await fetch(this.url('/api/chat/presence'), {
+        method: 'POST',
+        signal: controller.signal
+      })
       if (response.ok) return 'ok'
       if (response.status === 404 && (await readErrorCode(response)) === WIDGET_KEY_UNKNOWN) {
         return 'key-unknown'
@@ -174,8 +185,10 @@ export class HttpClient {
     } catch (error) {
       errorLogger.logWarning('Presence signal failed', {
         endpoint: '/api/chat/presence',
-        reason: (error as Error).message
+        reason: controller.signal.aborted ? 'timeout' : (error as Error).message
       })
+    } finally {
+      clearTimeout(timer)
     }
     return 'failed'
   }

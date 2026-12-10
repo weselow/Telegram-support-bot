@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ChatWidget, WIDGET_KEY_UNKNOWN_MESSAGE } from '../widget'
+import { PRESENCE_TIMEOUT_MS } from '../transport/http'
 import { MISSING_SERVER_URLS_MESSAGE } from '../types/config'
 
 const ADDRESSES = {
@@ -60,6 +61,7 @@ describe('widget', () => {
       widget = null
       document.head.innerHTML = ''
       document.body.innerHTML = ''
+      vi.useRealTimers()
       vi.unstubAllGlobals()
       vi.restoreAllMocks()
     })
@@ -72,7 +74,7 @@ describe('widget', () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         `https://chat.example.com/api/chat/presence?key=${KEY}`,
-        { method: 'POST' }
+        { method: 'POST', signal: expect.any(AbortSignal) }
       )
       expect(document.querySelector('.chat-button')).not.toBeNull()
     })
@@ -91,6 +93,49 @@ describe('widget', () => {
       expect(mockFetch).toHaveBeenCalledTimes(1)
     })
 
+    it('should show the button when the presence signal gets no answer in time', async () => {
+      vi.useFakeTimers()
+      mockFetch.mockImplementation(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'))
+            })
+          })
+      )
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      const started = widget.init()
+      await vi.advanceTimersByTimeAsync(PRESENCE_TIMEOUT_MS)
+      await started
+
+      expect(document.querySelector('.chat-button')).not.toBeNull()
+    })
+
+    it('should send one presence signal and mount one button when init runs twice at once', async () => {
+      mockFetch.mockResolvedValue({ ok: true, status: 204, json: () => Promise.resolve({}) })
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await Promise.all([widget.init(), widget.init()])
+
+      const presenceCalls = mockFetch.mock.calls.filter(([url]) =>
+        String(url).includes('/api/chat/presence')
+      )
+      expect(presenceCalls).toHaveLength(1)
+      expect(document.querySelectorAll('.chat-button')).toHaveLength(1)
+    })
+
+    it('should warn once when open is called while the first init waits for the key check', async () => {
+      mockFetch.mockResolvedValue(keyUnknownResponse())
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await Promise.all([widget.init(), widget.open()])
+
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(document.querySelector('.chat-button')).toBeNull()
+    })
+
     it('should still show the button when the presence signal fails', async () => {
       mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
       mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) })
@@ -99,6 +144,35 @@ describe('widget', () => {
       await widget.init()
 
       expect(document.querySelector('.chat-button')).not.toBeNull()
+    })
+
+    it('should open the web socket at an address with the project key and the session', async () => {
+      const socketUrls: string[] = []
+      class FakeWebSocket {
+        static readonly OPEN = 1
+        readyState = 0
+        constructor(url: string) {
+          socketUrls.push(url)
+        }
+        close(): void {}
+      }
+      vi.stubGlobal('WebSocket', FakeWebSocket)
+      mockFetch.mockImplementation((url: string) =>
+        Promise.resolve(
+          String(url).includes('/api/chat/init')
+            ? {
+                ok: true,
+                status: 200,
+                json: () => Promise.resolve({ success: true, data: { sessionId: 's1', hasHistory: false } })
+              }
+            : { ok: true, status: 204, json: () => Promise.resolve({ success: true, data: {} }) }
+        )
+      )
+      widget = new ChatWidget({ ...ADDRESSES, key: KEY })
+
+      await widget.open()
+
+      expect(socketUrls).toEqual([`wss://chat.example.com/ws/chat?key=${KEY}&session=s1`])
     })
   })
 })

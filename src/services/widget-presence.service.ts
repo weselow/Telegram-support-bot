@@ -32,8 +32,8 @@ function writeLockKey(projectId: number): string {
  * вспомогательный, страницу посетителя он не ломает.
  */
 export async function recordWidgetPresence(projectId: number, host: string): Promise<boolean> {
-  const redis = getRedisClient();
   try {
+    const redis = getRedisClient();
     const lock = await redis.set(
       writeLockKey(projectId),
       '1',

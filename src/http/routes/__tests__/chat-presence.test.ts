@@ -115,6 +115,14 @@ describe('chat (presence)', () => {
       );
     });
 
+    it('should answer 204 without waiting for the write to Redis', async () => {
+      vi.mocked(recordWidgetPresence).mockReturnValue(new Promise<boolean>(() => {}));
+
+      const response = await presence(`/api/chat/presence?key=${KEY_A}`, 'https://shop-a.test');
+
+      expect(response.statusCode).toBe(204);
+    });
+
     it('should keep the port of the site in the host', async () => {
       await presence(`/api/chat/presence?key=${KEY_A}`, 'http://shop-a.test:8080');
 
