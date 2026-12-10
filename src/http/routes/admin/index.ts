@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { requireAdminSession } from '../../utils/admin-session.js';
 import { adminAuthRoutes } from './auth.js';
 import { adminMeRoute } from './me.js';
+import { adminProjectRoutes } from './projects.js';
 
 /**
  * Все маршруты админки (/api/admin/*). Вход и выход открыты; остальное — в
@@ -20,5 +21,6 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   await fastify.register(function signedIn(scope: FastifyInstance) {
     scope.addHook('preHandler', requireAdminSession);
     adminMeRoute(scope);
+    void scope.register(adminProjectRoutes);
   });
 }
