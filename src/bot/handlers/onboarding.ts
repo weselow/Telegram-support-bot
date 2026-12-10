@@ -4,9 +4,10 @@ import type { InlineKeyboardMarkup, Message, ReplyKeyboardMarkup } from 'grammy/
 import type { User } from '../../generated/prisma/client.js';
 import { findUserByTgId, createTicket } from '../../services/ticket.service.js';
 import { createTopic, sendTicketCard } from '../../services/topic.service.js';
-import { mirrorUserMessage } from '../../services/message.service.js';
-import { autoChangeStatus, reopenTicket } from '../../services/status.service.js';
-import { cancelAutocloseTimer } from '../../services/autoclose.service.js';
+import {
+  acceptVisitorMessage,
+  visitorMessageFromTelegram,
+} from '../../services/visitor-message.service.js';
 import { startSlaTimers } from '../../services/sla.service.js';
 import {
   getOnboardingState,
@@ -16,7 +17,6 @@ import {
 } from '../../services/onboarding.service.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
-import { env } from '../../config/env.js';
 import { messages, formatMessage } from '../../config/messages.js';
 import { logger } from '../../utils/logger.js';
 import { captureError } from '../../config/sentry.js';
@@ -91,40 +91,13 @@ async function handlePhoneSkip(ctx: Context, tgUserId: bigint): Promise<void> {
 }
 
 /**
- * Вернуть обращение вернувшегося клиента в работу: закрытое переоткрыть,
- * ожидающее ответа снять с автозакрытия. Переоткрытие идёт тем же порядком,
- * что и в обычном пути личных сообщений (общая функция reopenTicket), но
- * телефон здесь не спрашивается — этот вопрос онбординг задаёт сам следующим
- * шагом.
+ * Принять первый вопрос тем же порядком, что и любое сообщение посетителя:
+ * переоткрыть закрытое обращение вернувшегося клиента, показать вопрос в теме,
+ * записать в историю, снять автозакрытие и сменить статус. Телефон после
+ * переоткрытия здесь не спрашивается — его онбординг спросит сам следующим шагом.
  *
- * Сбой уведомления в тему не прерывает онбординг: обращение уже переоткрыто,
- * а о недоступной теме пользователь узнает из пересылки самого вопроса.
- */
-async function resumeTicketForReturningClient(ctx: Context, user: User): Promise<void> {
-  if (!user.topicId) {
-    return;
-  }
-
-  try {
-    const reopened = await reopenTicket(ctx.api, user, user.topicId);
-    if (reopened) {
-      return;
-    }
-
-    if (user.status === 'WAITING_CLIENT') {
-      await cancelAutocloseTimer(user.id, user.topicId);
-      await autoChangeStatus(ctx.api, user, 'CLIENT_REPLY');
-    }
-  } catch (error) {
-    captureError(error, { userId: user.id, action: 'resumeTicketFromOnboarding' });
-    logger.error({ error, userId: user.id }, 'Failed to resume ticket for returning client');
-  }
-}
-
-/**
- * Переслать первый вопрос в тему поддержки и записать его в историю.
- * Сбой пересылки не отменяет уже созданное обращение: пользователю
- * предлагаем повторить сообщение, а онбординг продолжается.
+ * Сбой не отменяет уже созданное обращение: пользователю предлагаем повторить
+ * сообщение, а онбординг продолжается.
  */
 async function mirrorQuestionToTopic(ctx: Context, message: Message, user: User): Promise<void> {
   if (!user.topicId) {
@@ -132,19 +105,15 @@ async function mirrorQuestionToTopic(ctx: Context, message: Message, user: User)
     return;
   }
 
-  const options = user.webSessionId ? { channelPrefix: 'TG' as const } : undefined;
-
   try {
-    const topicMessageId = await mirrorUserMessage(
+    const { record } = await acceptVisitorMessage(
       ctx.api,
-      message,
-      user.id,
+      user,
       user.topicId,
-      Number(env.SUPPORT_GROUP_ID),
-      options,
+      visitorMessageFromTelegram(message),
     );
 
-    if (topicMessageId === null) {
+    if (record === null) {
       await ctx.reply(messages.unsupportedMessageType);
     }
   } catch (error) {
@@ -219,9 +188,6 @@ async function handleAwaitingQuestion(
       if (state.sourceUrl) {
         await userRepository.updateSourceUrl(currentUser.id, state.sourceUrl);
       }
-
-      // Событие о переоткрытии заводит служба статусов
-      await resumeTicketForReturningClient(ctx, currentUser);
     }
 
     if (!currentUser) {

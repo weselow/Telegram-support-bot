@@ -480,7 +480,7 @@ describe('web-chat.service', () => {
       expect(bot.api.createForumTopic).toHaveBeenCalledWith('-1001234567890', 'Web: session-');
       expect(userRepository.updateTopicId).toHaveBeenCalledWith('user-1', 200);
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
-        '-1001234567890',
+        -1001234567890,
         '[WEB] Hello support',
         { message_thread_id: 200 }
       );
@@ -510,7 +510,7 @@ describe('web-chat.service', () => {
       expect(startSlaTimers).not.toHaveBeenCalled();
       expect(bot.api.createForumTopic).not.toHaveBeenCalled();
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
-        '-1001234567890',
+        -1001234567890,
         '[WEB] Hello',
         { message_thread_id: 100 }
       );
@@ -532,7 +532,7 @@ describe('web-chat.service', () => {
       await sendMessage('session-123', 'Reply text', 'msg-1');
 
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
-        '-1001234567890',
+        -1001234567890,
         '[WEB] Reply text',
         { message_thread_id: 100, reply_to_message_id: 50 }
       );
@@ -587,6 +587,33 @@ describe('web-chat.service', () => {
       expect(reopenOrder).toBeLessThan(sendOrder);
     });
 
+    it('should store the message as written, without the [WEB] mark', async () => {
+      const userWithTopic = { ...mockUser, topicId: 100 };
+      userRepository.findByWebSessionId.mockResolvedValue(userWithTopic);
+      bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
+      messageRepository.createWebMessage.mockResolvedValue(mockMessage);
+
+      await sendMessage('session-123', 'Hello');
+
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          topicMessageId: 300,
+          direction: 'USER_TO_SUPPORT',
+          channel: 'WEB',
+          text: 'Hello',
+        })
+      );
+    });
+
+    it('should refuse a message that support cannot be shown', async () => {
+      const userWithTopic = { ...mockUser, topicId: 100 };
+      userRepository.findByWebSessionId.mockResolvedValue(userWithTopic);
+
+      await expect(sendMessage('session-123', '')).rejects.toThrow('not shown to support');
+      expect(messageRepository.createWebMessage).not.toHaveBeenCalled();
+    });
+
     it('should send the message even when the ticket was not reopened', async () => {
       const closedUser = { ...mockUser, topicId: 100, status: 'CLOSED' };
       userRepository.findByWebSessionId.mockResolvedValue(closedUser);
@@ -597,7 +624,7 @@ describe('web-chat.service', () => {
       await sendMessage('session-123', 'Hello again');
 
       expect(bot.api.sendMessage).toHaveBeenCalledTimes(1);
-      expect(bot.api.sendMessage).toHaveBeenCalledWith('-1001234567890', '[WEB] Hello again', {
+      expect(bot.api.sendMessage).toHaveBeenCalledWith(-1001234567890, '[WEB] Hello again', {
         message_thread_id: 100,
       });
       expect(startSlaTimers).not.toHaveBeenCalled();
@@ -745,6 +772,45 @@ describe('web-chat.service', () => {
         expect.objectContaining({ mediaFileId: 'large', mediaType: 'IMAGE' })
       );
     });
+
+    it('should show the file name to support and keep it in the history of a document', async () => {
+      const userWithTopic = { ...mockUser, topicId: 100 };
+      userRepository.findByWebSessionId.mockResolvedValue(userWithTopic);
+      bot.api.sendDocument.mockResolvedValue({
+        message_id: 400,
+        document: { file_id: 'file-abc' },
+      });
+      messageRepository.createWebMessage.mockResolvedValue(mockMessage);
+
+      const result = await sendFile(
+        'session-123',
+        Buffer.from('content'),
+        'report.pdf',
+        'application/pdf',
+        'document'
+      );
+
+      expect(bot.api.sendDocument).toHaveBeenCalledWith(-1001234567890, expect.anything(), {
+        message_thread_id: 100,
+        caption: '[WEB] 📎 report.pdf',
+      });
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          topicMessageId: 400,
+          channel: 'WEB',
+          direction: 'USER_TO_SUPPORT',
+          text: '📎 report.pdf',
+        })
+      );
+      expect(result).toEqual({
+        messageId: 'msg-1',
+        type: 'document',
+        fileName: 'report.pdf',
+        fileSize: 7,
+        mimeType: 'application/pdf',
+        timestamp: '2025-01-01T00:00:00.000Z',
+      });
+    });
   });
 
   describe('ensureTopic', () => {
@@ -760,7 +826,7 @@ describe('web-chat.service', () => {
       expect(bot.api.createForumTopic).not.toHaveBeenCalled();
       expect(userRepository.updateTopicId).not.toHaveBeenCalled();
       expect(startSlaTimers).not.toHaveBeenCalled();
-      expect(bot.api.sendMessage).toHaveBeenCalledWith('-1001234567890', '[WEB] Hello', {
+      expect(bot.api.sendMessage).toHaveBeenCalledWith(-1001234567890, '[WEB] Hello', {
         message_thread_id: 200,
       });
     });

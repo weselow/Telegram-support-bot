@@ -1,14 +1,14 @@
 import type { Context } from 'grammy';
 import { GrammyError } from 'grammy';
 import { findUserByTgId } from '../../services/ticket.service.js';
-import { mirrorUserMessage } from '../../services/message.service.js';
-import { autoChangeStatus, reopenTicket } from '../../services/status.service.js';
-import { cancelAutocloseTimer } from '../../services/autoclose.service.js';
+import {
+  acceptVisitorMessage,
+  visitorMessageFromTelegram,
+} from '../../services/visitor-message.service.js';
 import { checkRateLimit } from '../../services/rate-limit.service.js';
 import { handleOnboarding } from './onboarding.js';
 import { setOnboardingState } from '../../services/onboarding.service.js';
 import { buildPhoneConfirmKeyboard, buildPhoneConfirmMessage } from './phone.js';
-import { env } from '../../config/env.js';
 import { messages } from '../../config/messages.js';
 import { logger } from '../../utils/logger.js';
 import { captureError, addBreadcrumb } from '../../config/sentry.js';
@@ -56,10 +56,14 @@ export async function privateMessageHandler(ctx: Context): Promise<void> {
   }
 
   try {
-    const supportGroupId = Number(env.SUPPORT_GROUP_ID);
+    // Переоткрытие, показ сотрудникам, запись и смена статуса — общие для всех каналов
+    const { record, reopened } = await acceptVisitorMessage(
+      ctx.api,
+      user,
+      user.topicId,
+      visitorMessageFromTelegram(ctx.message)
+    );
 
-    // Порядок переоткрытия общий для всех каналов, он живёт в status.service
-    const reopened = await reopenTicket(ctx.api, user, user.topicId);
     if (reopened) {
       // Ask for phone confirmation
       await ctx.reply(buildPhoneConfirmMessage(user.phone), {
@@ -67,22 +71,9 @@ export async function privateMessageHandler(ctx: Context): Promise<void> {
       });
     }
 
-    // Add [TG] prefix if user has both web and Telegram channels linked
-    const mirrorOptions = user.webSessionId ? { channelPrefix: 'TG' as const } : undefined;
-    const mirrorResult = await mirrorUserMessage(ctx.api, ctx.message, user.id, user.topicId, supportGroupId, mirrorOptions);
-
-    if (mirrorResult === null) {
+    if (record === null) {
       await ctx.reply(messages.unsupportedMessageType);
-      return;
     }
-
-    // Cancel autoclose timer if user was waiting for client
-    if (user.status === 'WAITING_CLIENT') {
-      await cancelAutocloseTimer(user.id, user.topicId);
-    }
-
-    // Auto change status: WAITING_CLIENT → IN_PROGRESS
-    await autoChangeStatus(ctx.api, user, 'CLIENT_REPLY');
   } catch (error) {
     captureError(error, { tgUserId: String(ctx.from.id), userId: user.id, action: 'mirrorMessage' });
 

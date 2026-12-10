@@ -3,8 +3,6 @@ import type { Context } from 'grammy';
 import { handleOnboarding } from '../onboarding.js';
 import { messages } from '../../../config/messages.js';
 
-const SUPPORT_GROUP_ID = -1001234567890;
-
 vi.mock('../../../config/env.js', () => ({
   env: {
     SUPPORT_GROUP_ID: '-1001234567890',
@@ -32,17 +30,13 @@ vi.mock('../../../services/sla.service.js', () => ({
   cancelAllSlaTimers: vi.fn(),
 }));
 
-vi.mock('../../../services/status.service.js', () => ({
-  autoChangeStatus: vi.fn(),
-  reopenTicket: vi.fn(),
-}));
-
-vi.mock('../../../services/autoclose.service.js', () => ({
-  cancelAutocloseTimer: vi.fn(),
-}));
-
-vi.mock('../../../services/message.service.js', () => ({
-  mirrorUserMessage: vi.fn(),
+vi.mock('../../../services/visitor-message.service.js', () => ({
+  acceptVisitorMessage: vi.fn(),
+  visitorMessageFromTelegram: vi.fn((message: { text?: string }) => ({
+    channel: 'TELEGRAM',
+    text: message.text ?? '',
+    telegramMessage: message,
+  })),
 }));
 
 vi.mock('../../../db/repositories/user.repository.js', () => ({
@@ -85,12 +79,8 @@ describe('onboarding', () => {
   let createTicket: Mock;
   let createTopic: Mock;
   let sendTicketCard: Mock;
-  let mirrorUserMessage: Mock;
+  let acceptVisitorMessage: Mock;
   let updateSourceUrl: Mock;
-  let autoChangeStatus: Mock;
-  let reopenTicket: Mock;
-  let startSlaTimers: Mock;
-  let cancelAutocloseTimer: Mock;
   let mockCtx: MockContext;
 
   const closedUser = {
@@ -124,31 +114,18 @@ describe('onboarding', () => {
     createTopic = topicService.createTopic as Mock;
     sendTicketCard = topicService.sendTicketCard as Mock;
 
-    const messageService = await import('../../../services/message.service.js');
-    mirrorUserMessage = messageService.mirrorUserMessage as Mock;
+    const visitorMessageService = await import('../../../services/visitor-message.service.js');
+    acceptVisitorMessage = visitorMessageService.acceptVisitorMessage as Mock;
 
     const userRepo = await import('../../../db/repositories/user.repository.js');
     updateSourceUrl = userRepo.userRepository.updateSourceUrl as Mock;
-
-    const statusService = await import('../../../services/status.service.js');
-    autoChangeStatus = statusService.autoChangeStatus as Mock;
-    reopenTicket = statusService.reopenTicket as Mock;
-
-    const slaService = await import('../../../services/sla.service.js');
-    startSlaTimers = slaService.startSlaTimers as Mock;
-
-    const autocloseService = await import('../../../services/autoclose.service.js');
-    cancelAutocloseTimer = autocloseService.cancelAutocloseTimer as Mock;
-
-    autoChangeStatus.mockResolvedValue({ changed: true, oldStatus: 'CLOSED', newStatus: 'NEW' });
-    reopenTicket.mockResolvedValue(false);
 
     getOnboardingState.mockResolvedValue({ step: 'awaiting_question' });
     findUserByTgId.mockResolvedValue(null);
     createTopic.mockResolvedValue({ message_thread_id: 501 });
     createTicket.mockResolvedValue(newUser);
     sendTicketCard.mockResolvedValue(700);
-    mirrorUserMessage.mockResolvedValue(701);
+    acceptVisitorMessage.mockResolvedValue({ record: { id: 'map-1' }, reopened: false });
     setOnboardingState.mockResolvedValue(undefined);
 
     mockCtx = {
@@ -160,28 +137,25 @@ describe('onboarding', () => {
   });
 
   describe('handleOnboarding', () => {
-    it('should mirror the first question to the topic for a new user', async () => {
+    it('should accept the first question through the core for a new user', async () => {
       await handleOnboarding(mockCtx as unknown as Context);
 
-      expect(mirrorUserMessage).toHaveBeenCalledWith(
-        mockCtx.api,
-        mockCtx.message,
-        'user-1',
-        501,
-        SUPPORT_GROUP_ID,
-        undefined,
-      );
+      expect(acceptVisitorMessage).toHaveBeenCalledWith(mockCtx.api, newUser, 501, {
+        channel: 'TELEGRAM',
+        text: 'просто тестовый вопрос',
+        telegramMessage: mockCtx.message,
+      });
     });
 
-    it('should send the ticket card before mirroring the question', async () => {
+    it('should send the ticket card before accepting the question', async () => {
       await handleOnboarding(mockCtx as unknown as Context);
 
       const cardOrder = sendTicketCard.mock.invocationCallOrder[0] ?? 0;
-      const mirrorOrder = mirrorUserMessage.mock.invocationCallOrder[0] ?? 0;
-      expect(cardOrder).toBeLessThan(mirrorOrder);
+      const acceptOrder = acceptVisitorMessage.mock.invocationCallOrder[0] ?? 0;
+      expect(cardOrder).toBeLessThan(acceptOrder);
     });
 
-    it('should keep asking for the phone after mirroring', async () => {
+    it('should keep asking for the phone after accepting the question', async () => {
       await handleOnboarding(mockCtx as unknown as Context);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.onboarding.ticketCreated);
@@ -191,29 +165,46 @@ describe('onboarding', () => {
       );
     });
 
-    it('should mirror the question for an existing user', async () => {
-      findUserByTgId.mockResolvedValue({
+    it('should accept the question for an existing user', async () => {
+      const existingUser = {
         id: 'user-2',
         topicId: 340,
         phone: '+79001234567',
-        status: 'CLOSED',
+        status: 'IN_PROGRESS',
         webSessionId: null,
-      });
+      };
+      findUserByTgId.mockResolvedValue(existingUser);
 
       await handleOnboarding(mockCtx as unknown as Context);
 
       expect(createTopic).not.toHaveBeenCalled();
-      expect(mirrorUserMessage).toHaveBeenCalledWith(
+      expect(acceptVisitorMessage).toHaveBeenCalledWith(
         mockCtx.api,
-        mockCtx.message,
-        'user-2',
+        existingUser,
         340,
-        SUPPORT_GROUP_ID,
-        undefined,
+        expect.objectContaining({ telegramMessage: mockCtx.message }),
       );
     });
 
-    it('should update source url before mirroring for an existing user', async () => {
+    it('should hand a closed ticket of a returning client to the core to reopen', async () => {
+      const eventRepo = await import('../../../db/repositories/event.repository.js');
+      findUserByTgId.mockResolvedValue(closedUser);
+      acceptVisitorMessage.mockResolvedValue({ record: { id: 'map-1' }, reopened: true });
+
+      await handleOnboarding(mockCtx as unknown as Context);
+
+      expect(acceptVisitorMessage).toHaveBeenCalledTimes(1);
+      expect(acceptVisitorMessage).toHaveBeenCalledWith(
+        mockCtx.api,
+        closedUser,
+        342,
+        expect.anything(),
+      );
+      expect(eventRepo.eventRepository.create).not.toHaveBeenCalled();
+      expect(mockCtx.api.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('should update source url before accepting the question for an existing user', async () => {
       getOnboardingState.mockResolvedValue({
         step: 'awaiting_question',
         sourceUrl: 'https://example.com/page',
@@ -229,31 +220,12 @@ describe('onboarding', () => {
       await handleOnboarding(mockCtx as unknown as Context);
 
       expect(updateSourceUrl).toHaveBeenCalledWith('user-2', 'https://example.com/page');
-      expect(mirrorUserMessage).toHaveBeenCalled();
+      const updateOrder = updateSourceUrl.mock.invocationCallOrder[0] ?? 0;
+      const acceptOrder = acceptVisitorMessage.mock.invocationCallOrder[0] ?? 0;
+      expect(updateOrder).toBeLessThan(acceptOrder);
     });
 
-    it('should add the TG prefix when the user has a linked web session', async () => {
-      findUserByTgId.mockResolvedValue({
-        id: 'user-3',
-        topicId: 341,
-        phone: null,
-        status: 'NEW',
-        webSessionId: 'web-session-1',
-      });
-
-      await handleOnboarding(mockCtx as unknown as Context);
-
-      expect(mirrorUserMessage).toHaveBeenCalledWith(
-        mockCtx.api,
-        mockCtx.message,
-        'user-3',
-        341,
-        SUPPORT_GROUP_ID,
-        { channelPrefix: 'TG' },
-      );
-    });
-
-    it('should not mirror when the user has no topic', async () => {
+    it('should not accept the question when the user has no topic', async () => {
       findUserByTgId.mockResolvedValue({
         id: 'user-4',
         topicId: null,
@@ -264,105 +236,24 @@ describe('onboarding', () => {
 
       await handleOnboarding(mockCtx as unknown as Context);
 
-      expect(mirrorUserMessage).not.toHaveBeenCalled();
+      expect(acceptVisitorMessage).not.toHaveBeenCalled();
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.onboarding.ticketCreated);
     });
 
     it('should notify the user when the message type is not supported', async () => {
-      mirrorUserMessage.mockResolvedValue(null);
+      acceptVisitorMessage.mockResolvedValue({ record: null, reopened: false });
 
       await handleOnboarding(mockCtx as unknown as Context);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.unsupportedMessageType);
     });
 
-    it('should reopen a closed ticket through the status service', async () => {
-      const eventRepo = await import('../../../db/repositories/event.repository.js');
-      findUserByTgId.mockResolvedValue(closedUser);
-      reopenTicket.mockResolvedValue(true);
-
-      await handleOnboarding(mockCtx as unknown as Context);
-
-      expect(reopenTicket).toHaveBeenCalledWith(mockCtx.api, closedUser, 342);
-      expect(eventRepo.eventRepository.create).not.toHaveBeenCalled();
-      expect(mirrorUserMessage).toHaveBeenCalled();
-    });
-
-    it('should reopen the ticket before mirroring the question', async () => {
-      findUserByTgId.mockResolvedValue(closedUser);
-      reopenTicket.mockResolvedValue(true);
-
-      await handleOnboarding(mockCtx as unknown as Context);
-
-      const reopenOrder = reopenTicket.mock.invocationCallOrder[0] ?? 0;
-      const mirrorOrder = mirrorUserMessage.mock.invocationCallOrder[0] ?? 0;
-      expect(reopenOrder).toBeLessThan(mirrorOrder);
-    });
-
-    it('should not touch the autoclose timer of a reopened ticket', async () => {
-      findUserByTgId.mockResolvedValue(closedUser);
-      reopenTicket.mockResolvedValue(true);
-
-      await handleOnboarding(mockCtx as unknown as Context);
-
-      expect(cancelAutocloseTimer).not.toHaveBeenCalled();
-      expect(autoChangeStatus).not.toHaveBeenCalled();
-    });
-
-    it('should cancel the autoclose timer when the client was awaited', async () => {
-      findUserByTgId.mockResolvedValue({
-        id: 'user-6',
-        topicId: 343,
-        phone: null,
-        status: 'WAITING_CLIENT',
-        webSessionId: null,
-      });
-
-      await handleOnboarding(mockCtx as unknown as Context);
-
-      expect(cancelAutocloseTimer).toHaveBeenCalledWith('user-6', 343);
-      expect(autoChangeStatus).toHaveBeenCalledWith(
-        mockCtx.api,
-        expect.objectContaining({ id: 'user-6' }),
-        'CLIENT_REPLY',
-      );
-      expect(mockCtx.api.sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('should leave timers alone for a ticket already in progress', async () => {
-      findUserByTgId.mockResolvedValue({
-        id: 'user-7',
-        topicId: 344,
-        phone: null,
-        status: 'IN_PROGRESS',
-        webSessionId: null,
-      });
-
-      await handleOnboarding(mockCtx as unknown as Context);
-
-      expect(startSlaTimers).not.toHaveBeenCalled();
-      expect(cancelAutocloseTimer).not.toHaveBeenCalled();
-      expect(mockCtx.api.sendMessage).not.toHaveBeenCalled();
-      expect(mirrorUserMessage).toHaveBeenCalled();
-    });
-
-    it('should continue the onboarding when the reopen fails', async () => {
-      findUserByTgId.mockResolvedValue(closedUser);
-      reopenTicket.mockRejectedValue(new Error('Topic deleted'));
-
-      await handleOnboarding(mockCtx as unknown as Context);
-
-      expect(mockCtx.reply).toHaveBeenCalledWith(messages.onboarding.ticketCreated);
-      expect(mockCtx.reply).not.toHaveBeenCalledWith(messages.ticketCreateError);
-      expect(mirrorUserMessage).toHaveBeenCalled();
-    });
-
-    it('should report an error and skip mirroring when the topic cannot be created', async () => {
+    it('should report an error and skip the question when the topic cannot be created', async () => {
       createTopic.mockRejectedValue(new Error('Telegram unavailable'));
 
       await handleOnboarding(mockCtx as unknown as Context);
 
-      expect(mirrorUserMessage).not.toHaveBeenCalled();
+      expect(acceptVisitorMessage).not.toHaveBeenCalled();
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.ticketCreateError);
     });
 
@@ -372,11 +263,12 @@ describe('onboarding', () => {
       const handled = await handleOnboarding(mockCtx as unknown as Context);
 
       expect(handled).toBe(false);
-      expect(mirrorUserMessage).not.toHaveBeenCalled();
+      expect(acceptVisitorMessage).not.toHaveBeenCalled();
     });
 
-    it('should keep the ticket and continue the flow when mirroring fails', async () => {
-      mirrorUserMessage.mockRejectedValue(new Error('Telegram unavailable'));
+    it('should keep the ticket and continue the flow when accepting the question fails', async () => {
+      findUserByTgId.mockResolvedValue(closedUser);
+      acceptVisitorMessage.mockRejectedValue(new Error('Topic deleted'));
 
       await handleOnboarding(mockCtx as unknown as Context);
 

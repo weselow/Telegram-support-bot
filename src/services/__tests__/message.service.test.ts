@@ -1,6 +1,23 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { InputFile } from 'grammy';
 import type { Message } from 'grammy/types';
-import { mirrorUserMessage, editMirroredUserMessage } from '../message.service.js';
+import type { MessageMap } from '../../generated/prisma/client.js';
+import { showToSupport, editMirroredUserMessage } from '../message.service.js';
+import { visitorMessageFromTelegram, type VisitorMessage } from '../visitor-message.service.js';
+
+const SUPPORT_GROUP_ID = -1001234567890;
+
+vi.mock('../../config/env.js', () => ({
+  env: { SUPPORT_GROUP_ID: '-1001234567890' },
+}));
+
+vi.mock('../../utils/logger.js', () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+
+// Ядро приёма тянет службы статусов и автозакрытия; здесь нужен только разбор сообщения
+vi.mock('../status.service.js', () => ({ reopenTicket: vi.fn(), autoChangeStatus: vi.fn() }));
+vi.mock('../autoclose.service.js', () => ({ cancelAutocloseTimer: vi.fn() }));
 
 // Mock repository
 vi.mock('../../db/repositories/message.repository.js', () => ({
@@ -32,11 +49,6 @@ describe('message.service', () => {
     findByDmMessageId: Mock;
   };
 
-  const createdRecord = {
-    id: 'map-1',
-    createdAt: new Date('2026-07-29T10:00:00.000Z'),
-  };
-
   beforeEach(async () => {
     vi.clearAllMocks();
 
@@ -44,385 +56,268 @@ describe('message.service', () => {
     messageRepository = repo.messageRepository as typeof messageRepository;
   });
 
-  describe('mirrorUserMessage', () => {
-    it('should mirror text message to topic', async () => {
-      const message: Partial<Message> = {
-        message_id: 1,
-        text: 'Hello support',
-      };
-      const sentMessage = { message_id: 100 };
-      mockApi.sendMessage.mockResolvedValue(sentMessage);
-      messageRepository.create.mockResolvedValue({});
+  describe('showToSupport', () => {
+    const tgVisitor = { webSessionId: null };
+    const linkedVisitor = { webSessionId: 'session-1' };
 
-      const result = await mirrorUserMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
-        50,
-        -1001234567890
-      );
+    function fromTelegram(message: Partial<Message>): VisitorMessage {
+      return visitorMessageFromTelegram(message as Message);
+    }
 
-      expect(result).toBe(100);
-      expect(mockApi.sendMessage).toHaveBeenCalledWith(-1001234567890, 'Hello support', {
-        message_thread_id: 50,
-      });
-      expect(messageRepository.create).toHaveBeenCalledWith({
-        userId: 'user-1',
-        dmMessageId: 1,
-        topicMessageId: 100,
-        direction: 'USER_TO_SUPPORT',
-        channel: 'TELEGRAM',
-        text: 'Hello support',
-        mediaFileId: undefined,
-        mediaDuration: undefined,
-      });
-    });
-
-    it('should save text without [TG] prefix when channel prefix is used', async () => {
-      const message: Partial<Message> = {
-        message_id: 1,
-        text: 'Hello support',
-      };
+    it('should show a text message in the topic as it is', async () => {
       mockApi.sendMessage.mockResolvedValue({ message_id: 100 });
-      messageRepository.create.mockResolvedValue(createdRecord);
 
-      await mirrorUserMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
+      const shown = await showToSupport(
+        mockApi as never,
+        tgVisitor,
         50,
-        -1001234567890,
-        { channelPrefix: 'TG' }
+        fromTelegram({ message_id: 1, text: 'Hello support' })
       );
 
-      expect(mockApi.sendMessage).toHaveBeenCalledWith(-1001234567890, '[TG] Hello support', {
+      expect(shown).toEqual({ topicMessageId: 100 });
+      expect(mockApi.sendMessage).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'Hello support', {
         message_thread_id: 50,
       });
-      expect(messageRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ text: 'Hello support' })
-      );
     });
 
-    it('should mirror photo message to topic', async () => {
-      const message: Partial<Message> = {
-        message_id: 2,
-        photo: [
-          { file_id: 'small', file_unique_id: 's1', width: 100, height: 100 },
-          { file_id: 'large', file_unique_id: 'l1', width: 800, height: 600 },
-        ],
-        caption: 'Check this',
-      };
-      const sentMessage = { message_id: 101 };
-      mockApi.sendPhoto.mockResolvedValue(sentMessage);
-      messageRepository.create.mockResolvedValue({});
+    it('should mark a Telegram text with [TG] when the visitor also has the widget', async () => {
+      mockApi.sendMessage.mockResolvedValue({ message_id: 100 });
 
-      const result = await mirrorUserMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
+      await showToSupport(
+        mockApi as never,
+        linkedVisitor,
         50,
-        -1001234567890
+        fromTelegram({ message_id: 1, text: 'Hello support' })
       );
 
-      expect(result).toBe(101);
-      expect(mockApi.sendPhoto).toHaveBeenCalledWith(-1001234567890, 'large', {
+      expect(mockApi.sendMessage).toHaveBeenCalledWith(SUPPORT_GROUP_ID, '[TG] Hello support', {
+        message_thread_id: 50,
+      });
+    });
+
+    it('should always mark a widget text with [WEB]', async () => {
+      mockApi.sendMessage.mockResolvedValue({ message_id: 101 });
+
+      await showToSupport(mockApi as never, linkedVisitor, 50, { channel: 'WEB', text: 'Hello' });
+
+      expect(mockApi.sendMessage).toHaveBeenCalledWith(SUPPORT_GROUP_ID, '[WEB] Hello', {
+        message_thread_id: 50,
+      });
+    });
+
+    it('should answer the topic message the visitor replied to', async () => {
+      mockApi.sendMessage.mockResolvedValue({ message_id: 102 });
+
+      await showToSupport(mockApi as never, linkedVisitor, 50, {
+        channel: 'WEB',
+        text: 'Reply text',
+        replyTo: { topicMessageId: 77 } as MessageMap,
+      });
+
+      expect(mockApi.sendMessage).toHaveBeenCalledWith(SUPPORT_GROUP_ID, '[WEB] Reply text', {
+        message_thread_id: 50,
+        reply_to_message_id: 77,
+      });
+    });
+
+    it('should show a photo with its caption and no [TG] mark', async () => {
+      mockApi.sendPhoto.mockResolvedValue({ message_id: 103 });
+
+      const shown = await showToSupport(
+        mockApi as never,
+        linkedVisitor,
+        50,
+        fromTelegram({
+          message_id: 2,
+          photo: [
+            { file_id: 'small', file_unique_id: 's1', width: 100, height: 100 },
+            { file_id: 'large', file_unique_id: 'l1', width: 800, height: 600 },
+          ],
+          caption: 'Check this',
+        })
+      );
+
+      expect(shown).toEqual({ topicMessageId: 103 });
+      expect(mockApi.sendPhoto).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'large', {
         message_thread_id: 50,
         caption: 'Check this',
       });
-      expect(messageRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ text: 'Check this', mediaFileId: 'large' })
-      );
     });
 
-    it('should save image placeholder for photo without caption', async () => {
-      const message: Partial<Message> = {
-        message_id: 8,
-        photo: [
-          { file_id: 'small', file_unique_id: 's1', width: 100, height: 100 },
-          { file_id: 'large', file_unique_id: 'l1', width: 800, height: 600 },
-        ],
-      };
-      mockApi.sendPhoto.mockResolvedValue({ message_id: 106 });
-      messageRepository.create.mockResolvedValue(createdRecord);
+    it('should show a document without a caption when there is none', async () => {
+      mockApi.sendDocument.mockResolvedValue({ message_id: 104 });
 
-      await mirrorUserMessage(mockApi as any, message as Message, 'user-1', 50, -1001234567890);
+      await showToSupport(
+        mockApi as never,
+        tgVisitor,
+        50,
+        fromTelegram({ message_id: 3, document: { file_id: 'doc-123', file_unique_id: 'd1' } })
+      );
 
-      expect(messageRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'TELEGRAM',
-          text: '[Изображение]',
-          mediaFileId: 'large',
-          mediaDuration: undefined,
+      expect(mockApi.sendDocument).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'doc-123', {
+        message_thread_id: 50,
+      });
+    });
+
+    it('should show a voice message without its caption', async () => {
+      mockApi.sendVoice.mockResolvedValue({ message_id: 105 });
+
+      await showToSupport(
+        mockApi as never,
+        tgVisitor,
+        50,
+        fromTelegram({
+          message_id: 4,
+          voice: { file_id: 'voice-123', file_unique_id: 'v1', duration: 10 },
+          caption: 'не уйдёт',
         })
       );
+
+      expect(mockApi.sendVoice).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'voice-123', {
+        message_thread_id: 50,
+      });
     });
 
-    it('should save voice placeholder with file id and duration', async () => {
-      const message: Partial<Message> = {
-        message_id: 9,
-        voice: { file_id: 'voice-123', file_unique_id: 'v1', duration: 10 },
-      };
-      mockApi.sendVoice.mockResolvedValue({ message_id: 107 });
-      messageRepository.create.mockResolvedValue(createdRecord);
+    it('should show a GIF as a document, as Telegram also sends it as one', async () => {
+      mockApi.sendDocument.mockResolvedValue({ message_id: 106 });
 
-      await mirrorUserMessage(mockApi as any, message as Message, 'user-1', 50, -1001234567890);
-
-      expect(messageRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          text: '[Голосовое сообщение]',
-          mediaFileId: 'voice-123',
-          mediaDuration: 10,
+      await showToSupport(
+        mockApi as never,
+        tgVisitor,
+        50,
+        fromTelegram({
+          message_id: 5,
+          animation: { file_id: 'anim-1', file_unique_id: 'an1', width: 1, height: 1, duration: 2 },
+          document: { file_id: 'anim-doc', file_unique_id: 'ad1' },
         })
       );
-    });
 
-    it('should save document caption and file id', async () => {
-      const message: Partial<Message> = {
-        message_id: 10,
-        document: { file_id: 'doc-123', file_unique_id: 'd1' },
-      };
-      mockApi.sendDocument.mockResolvedValue({ message_id: 108 });
-      messageRepository.create.mockResolvedValue(createdRecord);
-
-      await mirrorUserMessage(mockApi as any, message as Message, 'user-1', 50, -1001234567890);
-
-      expect(messageRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ text: '[Документ]', mediaFileId: 'doc-123' })
-      );
+      expect(mockApi.sendDocument).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'anim-doc', {
+        message_thread_id: 50,
+      });
+      expect(mockApi.sendAnimation).not.toHaveBeenCalled();
     });
 
     const mediaTypeCases = [
-      {
-        label: 'photo',
-        mediaType: 'IMAGE',
-        sender: mockApi.sendPhoto,
-        message: {
-          message_id: 20,
-          photo: [{ file_id: 'photo-1', file_unique_id: 'p1', width: 1, height: 1 }],
-        },
-      },
-      {
-        label: 'voice',
-        mediaType: 'VOICE',
-        sender: mockApi.sendVoice,
-        message: {
-          message_id: 21,
-          voice: { file_id: 'voice-1', file_unique_id: 'v1', duration: 3 },
-        },
-      },
-      {
-        label: 'video',
-        mediaType: 'VIDEO',
-        sender: mockApi.sendVideo,
-        message: {
-          message_id: 22,
-          video: { file_id: 'video-1', file_unique_id: 'vd1', width: 1, height: 1, duration: 5 },
-        },
-      },
-      {
-        label: 'document',
-        mediaType: 'DOCUMENT',
-        sender: mockApi.sendDocument,
-        message: { message_id: 23, document: { file_id: 'doc-1', file_unique_id: 'd1' } },
-      },
-      {
-        label: 'audio',
-        mediaType: 'AUDIO',
-        sender: mockApi.sendAudio,
-        message: { message_id: 24, audio: { file_id: 'audio-1', file_unique_id: 'a1', duration: 9 } },
-      },
-      {
-        label: 'video note',
-        mediaType: 'VIDEO_NOTE',
-        sender: mockApi.sendVideoNote,
-        message: {
-          message_id: 25,
-          video_note: { file_id: 'note-1', file_unique_id: 'n1', length: 1, duration: 4 },
-        },
-      },
-      {
-        label: 'sticker',
-        mediaType: 'STICKER',
-        sender: mockApi.sendSticker,
-        message: {
-          message_id: 26,
-          sticker: {
-            file_id: 'sticker-1',
-            file_unique_id: 's1',
-            type: 'regular',
-            width: 1,
-            height: 1,
-            is_animated: false,
-            is_video: false,
-          },
-        },
-      },
-      {
-        label: 'animation',
-        mediaType: 'ANIMATION',
-        sender: mockApi.sendAnimation,
-        message: {
-          message_id: 27,
-          animation: {
-            file_id: 'anim-1',
-            file_unique_id: 'an1',
-            width: 1,
-            height: 1,
-            duration: 2,
-          },
-        },
-      },
+      { label: 'video', sender: mockApi.sendVideo, message: { video: { file_id: 'f' } } },
+      { label: 'audio', sender: mockApi.sendAudio, message: { audio: { file_id: 'f' } } },
+      { label: 'video note', sender: mockApi.sendVideoNote, message: { video_note: { file_id: 'f' } } },
+      { label: 'sticker', sender: mockApi.sendSticker, message: { sticker: { file_id: 'f' } } },
+      { label: 'animation', sender: mockApi.sendAnimation, message: { animation: { file_id: 'f' } } },
     ];
 
     for (const mediaCase of mediaTypeCases) {
-      it(`should store ${mediaCase.mediaType} media type for a ${mediaCase.label} message`, async () => {
+      it(`should show a ${mediaCase.label} by its Telegram file`, async () => {
         mediaCase.sender.mockResolvedValue({ message_id: 300 });
-        messageRepository.create.mockResolvedValue(createdRecord);
 
-        await mirrorUserMessage(
-          mockApi as any,
-          mediaCase.message as unknown as Message,
-          'user-1',
+        const shown = await showToSupport(
+          mockApi as never,
+          tgVisitor,
           50,
-          -1001234567890
+          fromTelegram({ message_id: 20, ...mediaCase.message } as Partial<Message>)
         );
 
-        expect(messageRepository.create).toHaveBeenCalledWith(
-          expect.objectContaining({ mediaType: mediaCase.mediaType })
-        );
+        expect(shown).toEqual({ topicMessageId: 300 });
+        expect(mediaCase.sender).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'f', {
+          message_thread_id: 50,
+        });
       });
     }
 
-    it('should store no media type for a text message', async () => {
-      const message: Partial<Message> = { message_id: 28, text: 'Просто текст' };
-      mockApi.sendMessage.mockResolvedValue({ message_id: 301 });
-      messageRepository.create.mockResolvedValue(createdRecord);
+    it('should show a location from the Telegram message', async () => {
+      mockApi.sendLocation.mockResolvedValue({ message_id: 107 });
 
-      await mirrorUserMessage(mockApi as any, message as Message, 'user-1', 50, -1001234567890);
-
-      expect(messageRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ mediaType: undefined })
-      );
-    });
-
-    it('should mirror document message to topic', async () => {
-      const message: Partial<Message> = {
-        message_id: 3,
-        document: { file_id: 'doc-123', file_unique_id: 'd1' },
-        caption: 'Document here',
-      };
-      const sentMessage = { message_id: 102 };
-      mockApi.sendDocument.mockResolvedValue(sentMessage);
-      messageRepository.create.mockResolvedValue({});
-
-      const result = await mirrorUserMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
+      const shown = await showToSupport(
+        mockApi as never,
+        tgVisitor,
         50,
-        -1001234567890
+        fromTelegram({ message_id: 6, location: { latitude: 55.7558, longitude: 37.6173 } })
       );
 
-      expect(result).toBe(102);
-      expect(mockApi.sendDocument).toHaveBeenCalledWith(-1001234567890, 'doc-123', {
-        message_thread_id: 50,
-        caption: 'Document here',
-      });
-    });
-
-    it('should mirror voice message to topic', async () => {
-      const message: Partial<Message> = {
-        message_id: 4,
-        voice: { file_id: 'voice-123', file_unique_id: 'v1', duration: 10 },
-      };
-      const sentMessage = { message_id: 103 };
-      mockApi.sendVoice.mockResolvedValue(sentMessage);
-      messageRepository.create.mockResolvedValue({});
-
-      const result = await mirrorUserMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
-        50,
-        -1001234567890
-      );
-
-      expect(result).toBe(103);
-      expect(mockApi.sendVoice).toHaveBeenCalledWith(-1001234567890, 'voice-123', {
+      expect(shown).toEqual({ topicMessageId: 107 });
+      expect(mockApi.sendLocation).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 55.7558, 37.6173, {
         message_thread_id: 50,
       });
     });
 
-    it('should mirror sticker to topic', async () => {
-      const message: Partial<Message> = {
-        message_id: 5,
-        sticker: {
-          file_id: 'sticker-123',
-          file_unique_id: 'st1',
-          type: 'regular',
-          width: 512,
-          height: 512,
-          is_animated: false,
-          is_video: false,
-        },
-      };
-      const sentMessage = { message_id: 104 };
-      mockApi.sendSticker.mockResolvedValue(sentMessage);
-      messageRepository.create.mockResolvedValue({});
+    it('should show a contact from the Telegram message', async () => {
+      mockApi.sendContact.mockResolvedValue({ message_id: 108 });
 
-      const result = await mirrorUserMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
+      await showToSupport(
+        mockApi as never,
+        tgVisitor,
         50,
-        -1001234567890
+        fromTelegram({
+          message_id: 7,
+          contact: { phone_number: '+79990000000', first_name: 'Иван' },
+        })
       );
 
-      expect(result).toBe(104);
-      expect(mockApi.sendSticker).toHaveBeenCalledWith(-1001234567890, 'sticker-123', {
+      expect(mockApi.sendContact).toHaveBeenCalledWith(SUPPORT_GROUP_ID, '+79990000000', 'Иван', {
         message_thread_id: 50,
       });
     });
 
-    it('should mirror location to topic', async () => {
-      const message: Partial<Message> = {
-        message_id: 6,
-        location: { latitude: 55.7558, longitude: 37.6173 },
-      };
-      const sentMessage = { message_id: 105 };
-      mockApi.sendLocation.mockResolvedValue(sentMessage);
-      messageRepository.create.mockResolvedValue({});
+    it('should upload a widget image as a photo and return its largest file', async () => {
+      mockApi.sendPhoto.mockResolvedValue({
+        message_id: 401,
+        photo: [{ file_id: 'small' }, { file_id: 'large' }],
+      });
 
-      const result = await mirrorUserMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
-        50,
-        -1001234567890
-      );
+      const shown = await showToSupport(mockApi as never, tgVisitor, 50, {
+        channel: 'WEB',
+        text: '',
+        attachment: { content: Buffer.from('x'), fileName: 'photo.jpg', mediaType: 'IMAGE' },
+      });
 
-      expect(result).toBe(105);
-      expect(mockApi.sendLocation).toHaveBeenCalledWith(-1001234567890, 55.7558, 37.6173, {
+      expect(shown).toEqual({ topicMessageId: 401, mediaFileId: 'large' });
+      expect(mockApi.sendPhoto).toHaveBeenCalledWith(SUPPORT_GROUP_ID, expect.any(InputFile), {
         message_thread_id: 50,
+        caption: '[WEB] 📎 photo.jpg',
       });
     });
 
-    it('should return null for unsupported message type', async () => {
-      const message: Partial<Message> = {
-        message_id: 7,
-        poll: { id: 'poll-1', question: 'Test?', options: [], total_voter_count: 0, is_closed: false, is_anonymous: true, type: 'regular', allows_multiple_answers: false },
-      };
+    it('should upload a widget document as a document and return its file', async () => {
+      mockApi.sendDocument.mockResolvedValue({
+        message_id: 402,
+        document: { file_id: 'file-abc' },
+      });
 
-      const result = await mirrorUserMessage(
-        mockApi as any,
-        message as Message,
-        'user-1',
+      const shown = await showToSupport(mockApi as never, tgVisitor, 50, {
+        channel: 'WEB',
+        text: '',
+        attachment: { content: Buffer.from('x'), fileName: 'report.pdf', mediaType: 'DOCUMENT' },
+      });
+
+      expect(shown).toEqual({ topicMessageId: 402, mediaFileId: 'file-abc' });
+      expect(mockApi.sendDocument).toHaveBeenCalledWith(SUPPORT_GROUP_ID, expect.any(InputFile), {
+        message_thread_id: 50,
+        caption: '[WEB] 📎 report.pdf',
+      });
+    });
+
+    it('should show nothing for an unsupported message type', async () => {
+      const shown = await showToSupport(
+        mockApi as never,
+        tgVisitor,
         50,
-        -1001234567890
+        fromTelegram({
+          message_id: 8,
+          poll: {
+            id: 'poll-1',
+            question: 'Test?',
+            options: [],
+            total_voter_count: 0,
+            is_closed: false,
+            is_anonymous: true,
+            type: 'regular',
+            allows_multiple_answers: false,
+          },
+        })
       );
 
-      expect(result).toBeNull();
-      expect(messageRepository.create).not.toHaveBeenCalled();
+      expect(shown).toBeNull();
+      expect(mockApi.sendMessage).not.toHaveBeenCalled();
     });
   });
 
