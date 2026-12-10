@@ -97,7 +97,7 @@ async function requireWebUser(sessionId: string): Promise<User> {
  * Стол поддержки проекта посетителя. Бот проекта не запущен или группы нет — сообщение
  * некуда показать сотрудникам: посетитель получает ошибку, как при потерянной группе.
  */
-function findDeskForVisitor(user: User): SupportDesk {
+function getDeskForVisitor(user: User): SupportDesk {
   const desk = getSupportDesk(user.projectId);
   if (desk === null) {
     logger.warn(
@@ -206,7 +206,7 @@ async function acceptWebMessage(
   sessionId: string,
   message: VisitorMessage
 ): Promise<MessageMap> {
-  const desk = findDeskForVisitor(user);
+  const desk = getDeskForVisitor(user);
   const { visitor, topicId } = await ensureTopic(desk, user, sessionId);
   const { record } = await acceptVisitorMessage(desk, visitor, topicId, message);
   if (!record) {

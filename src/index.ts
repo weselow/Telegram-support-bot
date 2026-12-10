@@ -3,7 +3,7 @@ import { logger } from './utils/logger.js';
 import { setWebhooks, startBots, stopBots } from './bot/bot-registry.js';
 import { setServiceWebhook, startServiceBot, stopServiceBot } from './bot/service-bot.js';
 import { connectDatabase, disconnectDatabase } from './db/client.js';
-import { startWorkers, stopWorkers } from './jobs/index.js';
+import { closeQueues, startWorkers, stopWorkers } from './jobs/index.js';
 import { startHttpServer, stopHttpServer } from './http/server.js';
 import { captureError } from './config/sentry.js';
 
@@ -35,10 +35,12 @@ async function shutdown(): Promise<void> {
   try {
     // Сначала перестать принимать обновления, потом дать ботам доработать принятые
     await stopHttpServer();
-    // Очереди — до ботов: задача, взятая в работу, доделывается, пока реестр полон
+    // Обработчики очередей — до ботов: задача, взятая в работу, доделывается, пока реестр полон
     await stopWorkers();
     await stopBots();
     await stopServiceBot();
+    // Очереди — после ботов: доработка принятых обновлений может ставить таймеры SLA
+    await closeQueues();
     await disconnectDatabase();
     logger.info('Graceful shutdown complete');
     process.exit(0);

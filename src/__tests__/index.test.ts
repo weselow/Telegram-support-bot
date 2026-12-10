@@ -42,6 +42,7 @@ vi.mock('../jobs/index.js', () => ({
     calls.push('startWorkers');
   }),
   stopWorkers: vi.fn(step('stopWorkers')),
+  closeQueues: vi.fn(step('closeQueues')),
 }));
 
 vi.mock('../http/server.js', () => ({
@@ -94,6 +95,7 @@ describe('index', () => {
 
       expect(calls.indexOf('stopWorkers')).toBeGreaterThanOrEqual(0);
       expect(calls.indexOf('stopWorkers')).toBeLessThan(calls.indexOf('stopBots'));
+      expect(calls.indexOf('closeQueues')).toBeGreaterThan(calls.indexOf('stopBots'));
     });
   });
 });
