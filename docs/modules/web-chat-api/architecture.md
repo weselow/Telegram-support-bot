@@ -6,7 +6,7 @@
 ## Концепция
 
 Один пользователь может использовать **оба канала одновременно** (Web + Telegram). Все
-сообщения синхронизируются через единый топик в группе поддержки. Промежуточного
+сообщения синхронизируются через единую тему в группе поддержки. Промежуточного
 маршрутизатора нет: потоками владеют сервисы ядра (`services/`), а каналу посетителя — личке
 и виджету — соответствует модуль в `src/channels/`.
 
@@ -83,7 +83,7 @@ Cookie: webchat_session=<UUID v4>
   webSessionId: "abc123-def456",  // Web идентификатор
   tgUserId: 307865745n,           // Telegram идентификатор
   tgUsername: "ivan_petrov",
-  topicId: 42,                    // Единый топик
+  topicId: 42,                    // Единая тема
   status: "IN_PROGRESS"
 }
 ```
@@ -267,7 +267,7 @@ wss://chat.example.com/ws/chat?session=<sessionId>
 ### После связывания
 
 - Оба канала активны
-- Сообщения из Web помечаются `[WEB]` в топике
+- Сообщения из Web помечаются `[WEB]` в теме
 - Сообщения из Telegram помечаются `[TG]` (или без пометки)
 - Ответы поддержки доставляются в **оба** канала
 
@@ -288,8 +288,8 @@ wss://chat.example.com/ws/chat?session=<sessionId>
 src/
 ├── http/
 │   ├── routes/
-│   │   └── chat.ts                 # HTTP-маршруты: init, history, status,
-│   │                               #   message, upload, link-telegram, close
+│   │   └── chat.ts                 # HTTP-маршруты: bot-info, bot-avatar, init, history,
+│   │                               #   status, message, upload, link-telegram, close
 │   └── ws/
 │       ├── websocket.ts            # регистрация /ws/chat, проверка источника и сессии
 │       ├── handler.ts              # разбор сообщений виджета: message, typing, close, pong
