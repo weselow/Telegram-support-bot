@@ -121,7 +121,10 @@ function parseProjectLimit(value: unknown): number | null | undefined {
     return null;
   }
   const fits =
-    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= PROJECT_LIMIT_MAX;
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= PROJECT_LIMIT_MAX;
   return fits ? value : undefined;
 }
 

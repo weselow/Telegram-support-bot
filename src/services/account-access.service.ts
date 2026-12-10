@@ -197,7 +197,11 @@ export async function inviteByUsername(
   }
   const signedIn = await accountRepository.findLatestSignedInByTgUsername(username);
   if (signedIn) {
-    return { status: 'username_has_account', accountId: signedIn.id, accountStatus: signedIn.status };
+    return {
+      status: 'username_has_account',
+      accountId: signedIn.id,
+      accountStatus: signedIn.status,
+    };
   }
   const invitation = await accountRepository.findInvitationByTgUsername(username);
   if (invitation) {

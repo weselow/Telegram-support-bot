@@ -187,7 +187,12 @@ describe('admin-service', () => {
     await app.close();
   });
 
-  function call(method: 'GET' | 'POST' | 'PATCH', url: string, asAccount: number | null, payload?: unknown) {
+  function call(
+    method: 'GET' | 'POST' | 'PATCH',
+    url: string,
+    asAccount: number | null,
+    payload?: unknown
+  ) {
     const cookie = asAccount === null ? undefined : sessions.get(asAccount);
     return app.inject({
       method,
@@ -481,17 +486,21 @@ describe('admin-service', () => {
       expect((await setLimit('3', { projectLimit: 100 })).statusCode).toBe(200);
     });
 
-    it.each([[{}], [{ projectLimit: -1 }], [{ projectLimit: 101 }], [{ projectLimit: 2.5 }],
-      [{ projectLimit: '10' }], [{ projectLimit: true }], [{ projectLimit: Number.MAX_SAFE_INTEGER }]])(
-      'should refuse %o',
-      async (body) => {
-        const response = await setLimit('3', body);
+    it.each([
+      [{}],
+      [{ projectLimit: -1 }],
+      [{ projectLimit: 101 }],
+      [{ projectLimit: 2.5 }],
+      [{ projectLimit: '10' }],
+      [{ projectLimit: true }],
+      [{ projectLimit: Number.MAX_SAFE_INTEGER }],
+    ])('should refuse %o', async (body) => {
+      const response = await setLimit('3', body);
 
-        expect(response.statusCode).toBe(400);
-        expect(errorCode(response)).toBe('INVALID_PROJECT_LIMIT');
-        expect(accountRepository.updateProjectLimit).not.toHaveBeenCalled();
-      }
-    );
+      expect(response.statusCode).toBe(400);
+      expect(errorCode(response)).toBe('INVALID_PROJECT_LIMIT');
+      expect(accountRepository.updateProjectLimit).not.toHaveBeenCalled();
+    });
 
     it.each(['abc', '0', '999'])('should answer 404 for account "%s"', async (id) => {
       const response = await setLimit(id, { projectLimit: 10 });

@@ -1,5 +1,6 @@
 import { ApiError, describeError } from '../../api/client'
-import type { AccessAction } from '../../api/invites'
+import { PROJECT_LIMIT_MAX, type AccessAction, type ProjectLimitResult } from '../../api/invites'
+import { plural } from './format'
 
 const DONE: Record<AccessAction, (who: string) => string> = {
   approve: (who) => `${who} допущен к сервису.`,
@@ -24,6 +25,21 @@ export function invitationText(who: string): string {
   return `${who} приглашён. Он сможет войти сразу, заявка ему не понадобится.`
 }
 
+const PROJECT_FORMS: [string, string, string] = ['проекта', 'проектов', 'проектов']
+
+/** Итог правки предела проектов; projectCount — сколько проектов у аккаунта уже есть */
+export function projectLimitText(who: string, result: ProjectLimitResult, projectCount: number): string {
+  const limit = result.customProjectLimit === null
+    ? `${who}: снова общий предел — ${plural(result.projectLimit, ['проект', 'проекта', 'проектов'])}.`
+    : `${who} может завести до ${plural(result.projectLimit, PROJECT_FORMS)}.`
+  return projectCount > result.projectLimit
+    ? `${limit} Уже созданные проекты остаются, новые не завести, пока их не станет меньше предела.`
+    : limit
+}
+
+/** Предел проектов вне допустимого: целое 0..PROJECT_LIMIT_MAX */
+export const INVALID_PROJECT_LIMIT_TEXT = `Предел проектов — целое число от 0 до ${String(PROJECT_LIMIT_MAX)}. Пустое поле — общий предел.`
+
 /** Где на экране строка человека, о котором отказ: в заявках, в аккаунтах или нигде */
 export type RowPlace = 'applications' | 'accounts' | null
 
@@ -46,6 +62,7 @@ const REFUSALS: Record<string, (who: string, place: RowPlace) => string> = {
   USERNAME_HAS_ACCOUNT: usernameHasAccountText,
   ACCOUNT_BLOCKED: (who) => `Доступ ${who} закрыт. Чтобы открыть его, нажмите «Вернуть доступ» в списке аккаунтов.`,
   ALREADY_INVITED: (who) => `${who} уже приглашён и сможет войти, когда откроет кабинет.`,
+  INVALID_PROJECT_LIMIT: () => INVALID_PROJECT_LIMIT_TEXT,
 }
 
 /** Коды отказа приглашения, у которых есть строка человека в списках — её подсветить */
