@@ -44,6 +44,25 @@ describe('account.repository: access decisions', () => {
     });
   });
 
+  describe('updateProjectLimit', () => {
+    it('should store an own limit, clear it back to the common one and keep the projects', async () => {
+      const account = await accountRepository.create({ tgUserId: 9010n, status: 'APPROVED' });
+      await projectRepository.create({ accountId: account.id, name: 'Первый' });
+      await projectRepository.create({ accountId: account.id, name: 'Второй' });
+
+      expect(await accountRepository.updateProjectLimit(account.id, 1)).toBe(true);
+      expect((await accountRepository.findById(account.id))?.projectLimit).toBe(1);
+      expect(await testPrisma.project.count({ where: { accountId: account.id } })).toBe(2);
+
+      expect(await accountRepository.updateProjectLimit(account.id, null)).toBe(true);
+      expect((await accountRepository.findById(account.id))?.projectLimit).toBeNull();
+    });
+
+    it('should report a missing account', async () => {
+      expect(await accountRepository.updateProjectLimit(999999, 3)).toBe(false);
+    });
+  });
+
   describe('findWithAccess', () => {
     it('should count projects of approved and blocked accounts, invitations included', async () => {
       const owner = await accountRepository.create({ tgUserId: 9003n, status: 'APPROVED' });

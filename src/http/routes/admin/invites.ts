@@ -1,10 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { captureError } from '../../../config/sentry.js';
+import { PROJECT_LIMIT_MAX } from '../../../constants/project.js';
 import {
   ACCESS_ACTIONS,
   decideAccess,
   inviteByUsername,
   listServiceAccounts,
+  setProjectLimit,
   submitApplication,
   type AccessAction,
 } from '../../../services/account-access.service.js';
@@ -113,6 +115,43 @@ async function decide(
   }
 }
 
+/** Своё число проектов: целое 0..PROJECT_LIMIT_MAX или null; undefined — не годится */
+function parseProjectLimit(value: unknown): number | null | undefined {
+  if (value === null) {
+    return null;
+  }
+  const fits =
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= PROJECT_LIMIT_MAX;
+  return fits ? value : undefined;
+}
+
+/** PATCH /api/admin/service/accounts/:id { projectLimit } — своё число проектов аккаунта */
+async function changeProjectLimit(
+  request: FastifyRequest<{ Params: { id: string } }>,
+  reply: FastifyReply
+) {
+  const accountId = parseAccountId(request.params.id);
+  if (accountId === null) {
+    return sendNotFound(reply);
+  }
+  const projectLimit = parseProjectLimit(fieldOf(request.body, 'projectLimit'));
+  if (projectLimit === undefined) {
+    return sendError(
+      reply,
+      400,
+      'INVALID_PROJECT_LIMIT',
+      `Project limit must be a whole number from 0 to ${String(PROJECT_LIMIT_MAX)}, or null`
+    );
+  }
+  try {
+    const actor = getAdminSession(request).account;
+    const result = await setProjectLimit(actor.id, accountId, projectLimit);
+    return await (result ? reply.send({ success: true, data: result }) : sendNotFound(reply));
+  } catch (error) {
+    return sendFailure(reply, error, 'setAccountProjectLimit');
+  }
+}
+
 const INVITATION_REFUSALS = {
   invalid_username: [400, 'INVALID_USERNAME', 'Telegram username is not valid'],
   username_has_account: [
@@ -202,5 +241,6 @@ export function adminApplicationRoute(fastify: FastifyInstance): void {
 export function adminServiceRoutes(fastify: FastifyInstance): void {
   fastify.get('/api/admin/service/accounts', listAccounts);
   fastify.post('/api/admin/service/accounts/:id/:action', decide);
+  fastify.patch('/api/admin/service/accounts/:id', changeProjectLimit);
   fastify.post('/api/admin/service/invitations', invite);
 }

@@ -83,6 +83,12 @@ vi.mock('../../../db/repositories/account.repository.js', () => {
           })
         );
       }),
+      updateProjectLimit: vi.fn((id: number, projectLimit: number | null) => {
+        const found = store.accounts.get(id);
+        if (!found) return Promise.resolve(false);
+        save({ ...found, projectLimit });
+        return Promise.resolve(true);
+      }),
       saveApplication: vi.fn((id: number, site: string, note: string | null) => {
         const found = store.accounts.get(id);
         if (found?.status !== 'PENDING') return Promise.resolve(null);
@@ -181,7 +187,7 @@ describe('admin-service', () => {
     await app.close();
   });
 
-  function call(method: 'GET' | 'POST', url: string, asAccount: number | null, payload?: unknown) {
+  function call(method: 'GET' | 'POST' | 'PATCH', url: string, asAccount: number | null, payload?: unknown) {
     const cookie = asAccount === null ? undefined : sessions.get(asAccount);
     return app.inject({
       method,
@@ -192,10 +198,11 @@ describe('admin-service', () => {
   }
 
   describe('access to /api/admin/service/*', () => {
-    const ROUTES: [string, 'GET' | 'POST', string, unknown][] = [
+    const ROUTES: [string, 'GET' | 'POST' | 'PATCH', string, unknown][] = [
       ['list', 'GET', '/api/admin/service/accounts', undefined],
       ['decision', 'POST', '/api/admin/service/accounts/5/approve', undefined],
       ['invitation', 'POST', '/api/admin/service/invitations', { username: 'new_person' }],
+      ['project limit', 'PATCH', '/api/admin/service/accounts/3', { projectLimit: 10 }],
     ];
 
     it.each(ROUTES)('should refuse the %s without a session', async (_name, method, url, body) => {
@@ -223,6 +230,7 @@ describe('admin-service', () => {
         expect(errorCode(response)).toBe('NOT_FOUND');
         expect(accountRepository.changeStatus).not.toHaveBeenCalled();
         expect(accountRepository.create).not.toHaveBeenCalled();
+        expect(accountRepository.updateProjectLimit).not.toHaveBeenCalled();
       }
     );
 
@@ -240,7 +248,10 @@ describe('admin-service', () => {
 
       const response = await call('GET', '/api/admin/service/accounts', SERVICE_OWNER.id);
 
-      const { data } = response.json<{ data: { applications: unknown[]; accounts: unknown[] } }>();
+      const { data } = response.json<{
+        data: { applications: unknown[]; accounts: unknown[]; defaultProjectLimit: number };
+      }>();
+      expect(data.defaultProjectLimit).toBe(5);
       expect(data.applications).toEqual([
         {
           id: 4,
@@ -252,7 +263,13 @@ describe('admin-service', () => {
         },
       ]);
       expect(data.accounts).toEqual([
-        expect.objectContaining({ id: 1, isServiceOwner: true, projectCount: 0, projectLimit: 5 }),
+        expect.objectContaining({
+          id: 1,
+          isServiceOwner: true,
+          projectCount: 0,
+          projectLimit: 5,
+          customProjectLimit: null,
+        }),
         expect.objectContaining({ id: 2, isServiceOwner: true }),
         {
           id: 3,
@@ -262,6 +279,7 @@ describe('admin-service', () => {
           isServiceOwner: false,
           projectCount: 2,
           projectLimit: 7,
+          customProjectLimit: 7,
           lastLoginAt: null,
         },
         expect.objectContaining({
@@ -419,6 +437,89 @@ describe('admin-service', () => {
       expect(response.headers['set-cookie']).toContain(
         'admin_session=; Path=/api/admin; Max-Age=0'
       );
+    });
+  });
+
+  describe('PATCH /api/admin/service/accounts/:id', () => {
+    function setLimit(id: string, body: unknown) {
+      return call('PATCH', `/api/admin/service/accounts/${id}`, SERVICE_OWNER.id, body);
+    }
+
+    it('should set an own project limit and log the change', async () => {
+      const response = await setLimit('3', { projectLimit: 12 });
+
+      expect(response.json()).toEqual({
+        success: true,
+        data: { accountId: 3, projectLimit: 12, customProjectLimit: 12 },
+      });
+      expect(store.accounts.get(3)?.projectLimit).toBe(12);
+      expect(logger.info).toHaveBeenCalledWith(
+        { actorAccountId: 1, accountId: 3, from: 7, to: 12 },
+        'Account project limit changed'
+      );
+    });
+
+    it('should return the account to the common limit on null', async () => {
+      const response = await setLimit('3', { projectLimit: null });
+
+      expect(response.json()).toEqual({
+        success: true,
+        data: { accountId: 3, projectLimit: 5, customProjectLimit: null },
+      });
+      expect(accountRepository.updateProjectLimit).toHaveBeenCalledWith(3, null);
+    });
+
+    it('should accept a limit below the projects already created and keep them', async () => {
+      const response = await setLimit('3', { projectLimit: 0 });
+
+      expect(response.statusCode).toBe(200);
+      expect(store.accounts.get(3)?.projectLimit).toBe(0);
+      expect(store.projectCounts.get(3)).toBe(2);
+    });
+
+    it('should accept the largest limit', async () => {
+      expect((await setLimit('3', { projectLimit: 100 })).statusCode).toBe(200);
+    });
+
+    it.each([[{}], [{ projectLimit: -1 }], [{ projectLimit: 101 }], [{ projectLimit: 2.5 }],
+      [{ projectLimit: '10' }], [{ projectLimit: true }], [{ projectLimit: Number.MAX_SAFE_INTEGER }]])(
+      'should refuse %o',
+      async (body) => {
+        const response = await setLimit('3', body);
+
+        expect(response.statusCode).toBe(400);
+        expect(errorCode(response)).toBe('INVALID_PROJECT_LIMIT');
+        expect(accountRepository.updateProjectLimit).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['abc', '0', '999'])('should answer 404 for account "%s"', async (id) => {
+      const response = await setLimit(id, { projectLimit: 10 });
+
+      expect(response.statusCode).toBe(404);
+      expect(errorCode(response)).toBe('NOT_FOUND');
+    });
+
+    it('should answer 404 when the account disappears before the change', async () => {
+      vi.mocked(accountRepository.updateProjectLimit).mockResolvedValueOnce(false);
+
+      const response = await setLimit('3', { projectLimit: 10 });
+
+      expect(response.statusCode).toBe(404);
+      expect(logger.info).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Account project limit changed'
+      );
+    });
+
+    it('should answer 500 and report when the database fails', async () => {
+      const failure = new Error('db down');
+      vi.mocked(accountRepository.updateProjectLimit).mockRejectedValueOnce(failure);
+
+      const response = await setLimit('3', { projectLimit: 10 });
+
+      expect(response.statusCode).toBe(500);
+      expect(captureError).toHaveBeenCalledWith(failure, { action: 'setAccountProjectLimit' });
     });
   });
 
