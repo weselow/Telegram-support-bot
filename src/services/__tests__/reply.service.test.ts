@@ -23,6 +23,15 @@ vi.mock('../../config/sentry.js', () => ({
   captureError: vi.fn(),
 }));
 
+vi.mock('../../utils/logger.js', () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
 describe('reply.service', () => {
   let telegramDeliver: Mock;
   let telegramEdit: Mock;
@@ -31,6 +40,7 @@ describe('reply.service', () => {
   let updateDmMessageId: Mock;
   let deleteById: Mock;
   let captureError: Mock;
+  let logError: Mock;
 
   const record = {
     id: 'map-1',
@@ -46,10 +56,21 @@ describe('reply.service', () => {
     id: 'user-1',
     tgUserId: BigInt(999),
     webSessionId: 'session-1',
+    topicId: 342,
   } as User;
 
-  const telegramVisitor = { id: 'user-1', tgUserId: BigInt(999), webSessionId: null } as User;
-  const webVisitor = { id: 'user-1', tgUserId: null, webSessionId: 'session-1' } as User;
+  const telegramVisitor = {
+    id: 'user-1',
+    tgUserId: BigInt(999),
+    webSessionId: null,
+    topicId: 342,
+  } as User;
+  const webVisitor = {
+    id: 'user-1',
+    tgUserId: null,
+    webSessionId: 'session-1',
+    topicId: 342,
+  } as User;
 
   const textReply = supportReplyFromTopic({
     message_id: 100,
@@ -71,6 +92,7 @@ describe('reply.service', () => {
     updateDmMessageId = repo.messageRepository.updateDmMessageId as Mock;
     deleteById = repo.messageRepository.deleteById as Mock;
     captureError = sentry.captureError as Mock;
+    logError = (await import('../../utils/logger.js')).logger.error as Mock;
 
     createWebMessage.mockResolvedValue(record);
     updateDmMessageId.mockResolvedValue(recordWithDm);
@@ -127,7 +149,13 @@ describe('reply.service', () => {
       expect(updateDmMessageId).toHaveBeenCalledWith('map-1', 555);
       expect(webDeliver).toHaveBeenCalledWith(linkedVisitor, textReply, recordWithDm);
       expect(deleteById).not.toHaveBeenCalled();
-      expect(result).toEqual(recordWithDm);
+      expect(result).toEqual({
+        record: recordWithDm,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'delivered', messageId: 555 },
+          { channel: 'WEB', status: 'delivered' },
+        ],
+      });
     });
 
     it('should deliver to the DM before the widget', async () => {
@@ -151,7 +179,10 @@ describe('reply.service', () => {
 
       expect(updateDmMessageId).toHaveBeenCalledWith('map-1', 555);
       expect(webDeliver).not.toHaveBeenCalled();
-      expect(result).toEqual(recordWithDm);
+      expect(result).toEqual({
+        record: recordWithDm,
+        outcomes: [{ channel: 'TELEGRAM', status: 'delivered', messageId: 555 }],
+      });
     });
 
     it('should keep the record without a DM number for a web-only visitor', async () => {
@@ -160,7 +191,19 @@ describe('reply.service', () => {
       expect(telegramDeliver).not.toHaveBeenCalled();
       expect(webDeliver).toHaveBeenCalledWith(webVisitor, textReply, record);
       expect(updateDmMessageId).not.toHaveBeenCalled();
-      expect(result).toEqual(record);
+      expect(result).toEqual({ record, outcomes: [{ channel: 'WEB', status: 'delivered' }] });
+    });
+
+    it('should take the widget result without a message number as delivered, not as a refusal', async () => {
+      const result = await deliverSupportReply(linkedVisitor, textReply);
+
+      expect(captureError).not.toHaveBeenCalled();
+      expect(logError).not.toHaveBeenCalled();
+      expect(result.record).toEqual(recordWithDm);
+      expect(result.outcomes).toEqual([
+        { channel: 'TELEGRAM', status: 'delivered', messageId: 555 },
+        { channel: 'WEB', status: 'delivered' },
+      ]);
     });
 
     it('should store a placeholder in history for a photo without caption', async () => {
@@ -198,7 +241,13 @@ describe('reply.service', () => {
       const result = await deliverSupportReply(linkedVisitor, textReply);
 
       expect(deleteById).toHaveBeenCalledWith('map-1');
-      expect(result).toBeNull();
+      expect(result).toEqual({
+        record: null,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'notSent' },
+          { channel: 'WEB', status: 'notSent' },
+        ],
+      });
     });
 
     it('should keep the record when only the widget sent the reply', async () => {
@@ -209,7 +258,13 @@ describe('reply.service', () => {
       expect(updateDmMessageId).not.toHaveBeenCalled();
       expect(webDeliver).toHaveBeenCalledWith(linkedVisitor, textReply, record);
       expect(deleteById).not.toHaveBeenCalled();
-      expect(result).toEqual(record);
+      expect(result).toEqual({
+        record,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'notSent' },
+          { channel: 'WEB', status: 'delivered' },
+        ],
+      });
     });
 
     it('should keep the record when the DM sent and the widget refused to send', async () => {
@@ -221,17 +276,29 @@ describe('reply.service', () => {
       expect(updateDmMessageId).toHaveBeenCalledWith('map-1', 555);
       expect(webDeliver).toHaveBeenCalledWith(linkedVisitor, textReply, recordWithDm);
       expect(deleteById).not.toHaveBeenCalled();
-      expect(result).toEqual(recordWithDm);
+      expect(result).toEqual({
+        record: recordWithDm,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'delivered', messageId: 555 },
+          { channel: 'WEB', status: 'notSent' },
+        ],
+      });
     });
 
-    it('should keep the record when the DM sent and the widget has nothing to show', async () => {
+    it('should not report a channel that has nothing to show as a refusal', async () => {
       const contact = { text: '' };
       webDeliver.mockResolvedValue({ delivered: false });
 
       const result = await deliverSupportReply(linkedVisitor, contact);
 
+      expect(captureError).not.toHaveBeenCalled();
+      expect(logError).not.toHaveBeenCalled();
       expect(deleteById).not.toHaveBeenCalled();
-      expect(result).toEqual(recordWithDm);
+      expect(result.record).toEqual(recordWithDm);
+      expect(result.outcomes).toEqual([
+        { channel: 'TELEGRAM', status: 'delivered', messageId: 555 },
+        { channel: 'WEB', status: 'notSent' },
+      ]);
     });
 
     it('should not create a record when the visitor has no channel', async () => {
@@ -240,37 +307,185 @@ describe('reply.service', () => {
       const result = await deliverSupportReply(visitor, textReply);
 
       expect(createWebMessage).not.toHaveBeenCalled();
-      expect(result).toBeNull();
+      expect(result).toEqual({ record: null, outcomes: [] });
     });
 
-    it('should drop the record, skip the widget and rethrow when the DM fails', async () => {
+    it('should deliver to the widget and keep the record when the DM refuses', async () => {
       const error = new Error('Forbidden: bot was blocked by the user');
       telegramDeliver.mockRejectedValue(error);
+
+      const result = await deliverSupportReply(linkedVisitor, textReply);
+
+      expect(webDeliver).toHaveBeenCalledWith(linkedVisitor, textReply, record);
+      expect(updateDmMessageId).not.toHaveBeenCalled();
+      expect(deleteById).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        record,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'failed', error },
+          { channel: 'WEB', status: 'delivered' },
+        ],
+      });
+    });
+
+    it('should keep the record and report the widget refusal after the DM sent', async () => {
+      const error = new Error('Socket closed');
+      webDeliver.mockRejectedValue(error);
+
+      const result = await deliverSupportReply(linkedVisitor, textReply);
+
+      expect(updateDmMessageId).toHaveBeenCalledWith('map-1', 555);
+      expect(deleteById).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        record: recordWithDm,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'delivered', messageId: 555 },
+          { channel: 'WEB', status: 'failed', error },
+        ],
+      });
+    });
+
+    it('should drop the record and report both refusals when no channel delivered', async () => {
+      const dmError = new Error('Forbidden: bot was blocked by the user');
+      const webError = new Error('Socket closed');
+      telegramDeliver.mockRejectedValue(dmError);
+      webDeliver.mockRejectedValue(webError);
+
+      const result = await deliverSupportReply(linkedVisitor, textReply);
+
+      expect(webDeliver).toHaveBeenCalledTimes(1);
+      expect(deleteById).toHaveBeenCalledWith('map-1');
+      expect(result).toEqual({
+        record: null,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'failed', error: dmError },
+          { channel: 'WEB', status: 'failed', error: webError },
+        ],
+      });
+    });
+
+    it('should drop the record when the DM refused and the widget had nothing to show', async () => {
+      const error = new Error('Forbidden: bot was blocked by the user');
+      telegramDeliver.mockRejectedValue(error);
+      webDeliver.mockResolvedValue({ delivered: false });
+
+      const result = await deliverSupportReply(linkedVisitor, textReply);
+
+      expect(deleteById).toHaveBeenCalledWith('map-1');
+      expect(result).toEqual({
+        record: null,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'failed', error },
+          { channel: 'WEB', status: 'notSent' },
+        ],
+      });
+    });
+
+    it('should log and capture each refusal with its channel', async () => {
+      const dmError = new Error('Forbidden: bot was blocked by the user');
+      const webError = new Error('Socket closed');
+      telegramDeliver.mockRejectedValue(dmError);
+      webDeliver.mockRejectedValue(webError);
+
+      await deliverSupportReply(linkedVisitor, textReply);
+
+      expect(captureError).toHaveBeenCalledTimes(2);
+      expect(captureError).toHaveBeenCalledWith(dmError, {
+        action: 'deliverReply',
+        userId: 'user-1',
+        channel: 'TELEGRAM',
+        topicId: 342,
+      });
+      expect(captureError).toHaveBeenCalledWith(webError, {
+        action: 'deliverReply',
+        userId: 'user-1',
+        channel: 'WEB',
+        topicId: 342,
+      });
+      expect(logError).toHaveBeenCalledWith(
+        {
+          error: dmError,
+          action: 'deliverReply',
+          userId: 'user-1',
+          channel: 'TELEGRAM',
+          topicId: 342,
+        },
+        'Failed to deliver support reply to visitor channel'
+      );
+      expect(logError).toHaveBeenCalledWith(
+        {
+          error: webError,
+          action: 'deliverReply',
+          userId: 'user-1',
+          channel: 'WEB',
+          topicId: 342,
+        },
+        'Failed to deliver support reply to visitor channel'
+      );
+    });
+
+    it('should drop the record and report the refusal for a Telegram-only visitor', async () => {
+      const error = new Error('Forbidden: bot was blocked by the user');
+      telegramDeliver.mockRejectedValue(error);
+
+      const result = await deliverSupportReply(telegramVisitor, textReply);
+
+      expect(deleteById).toHaveBeenCalledWith('map-1');
+      expect(result).toEqual({
+        record: null,
+        outcomes: [{ channel: 'TELEGRAM', status: 'failed', error }],
+      });
+    });
+
+    it('should drop the record and report the refusal for a web-only visitor', async () => {
+      const error = new Error('Socket closed');
+      webDeliver.mockRejectedValue(error);
+
+      const result = await deliverSupportReply(webVisitor, textReply);
+
+      expect(deleteById).toHaveBeenCalledWith('map-1');
+      expect(result).toEqual({
+        record: null,
+        outcomes: [{ channel: 'WEB', status: 'failed', error }],
+      });
+    });
+
+    it('should rethrow when the record cannot be created', async () => {
+      const error = new Error('Database is down');
+      createWebMessage.mockRejectedValue(error);
+
+      await expect(deliverSupportReply(linkedVisitor, textReply)).rejects.toBe(error);
+
+      expect(telegramDeliver).not.toHaveBeenCalled();
+    });
+
+    it('should rethrow when the DM number cannot be stored', async () => {
+      const error = new Error('Database is down');
+      updateDmMessageId.mockRejectedValue(error);
 
       await expect(deliverSupportReply(linkedVisitor, textReply)).rejects.toBe(error);
 
       expect(webDeliver).not.toHaveBeenCalled();
-      expect(deleteById).toHaveBeenCalledWith('map-1');
-    });
-
-    it('should keep the record and rethrow when the widget fails after the DM sent', async () => {
-      const error = new Error('Socket closed');
-      webDeliver.mockRejectedValue(error);
-
-      await expect(deliverSupportReply(linkedVisitor, textReply)).rejects.toBe(error);
-
-      expect(updateDmMessageId).toHaveBeenCalledWith('map-1', 555);
       expect(deleteById).not.toHaveBeenCalled();
     });
 
-    it('should report a failed rollback and still rethrow the delivery error', async () => {
-      const error = new Error('Network error');
+    it('should report a failed rollback and keep both refusals', async () => {
+      const dmError = new Error('Forbidden: bot was blocked by the user');
+      const webError = new Error('Socket closed');
       const deleteError = new Error('Database is down');
-      telegramDeliver.mockRejectedValue(error);
+      telegramDeliver.mockRejectedValue(dmError);
+      webDeliver.mockRejectedValue(webError);
       deleteById.mockRejectedValue(deleteError);
 
-      await expect(deliverSupportReply(linkedVisitor, textReply)).rejects.toBe(error);
+      const result = await deliverSupportReply(linkedVisitor, textReply);
 
+      expect(result).toEqual({
+        record: null,
+        outcomes: [
+          { channel: 'TELEGRAM', status: 'failed', error: dmError },
+          { channel: 'WEB', status: 'failed', error: webError },
+        ],
+      });
       expect(captureError).toHaveBeenCalledWith(
         deleteError,
         expect.objectContaining({ action: 'discardReplyRecord', recordId: 'map-1' })
