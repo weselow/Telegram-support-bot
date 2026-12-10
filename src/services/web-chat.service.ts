@@ -1,12 +1,11 @@
 import type { User, MessageMap, TicketStatus } from '../generated/prisma/client.js';
-import { InputFile } from 'grammy';
 import { userRepository } from '../db/repositories/user.repository.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import { webLinkTokenRepository } from '../db/repositories/web-link-token.repository.js';
 import { sendTicketCard, type SendTicketCardOptions } from './topic.service.js';
 import { startSlaTimers } from './sla.service.js';
-import { autoChangeStatus, reopenTicket } from './status.service.js';
-import { cancelAutocloseTimer } from './autoclose.service.js';
+import { autoChangeStatus } from './status.service.js';
+import { acceptVisitorMessage, type VisitorMessage } from './visitor-message.service.js';
 import { acquireLock, releaseLock } from './lock.service.js';
 import { sendToUser } from '../http/ws/connection-manager.js';
 import { messages } from '../config/messages.js';
@@ -192,118 +191,41 @@ async function ensureTopic(user: User, sessionId: string): Promise<number> {
 }
 
 /**
- * Apply status changes caused by a client message: drop the autoclose
- * timer and move WAITING_CLIENT → IN_PROGRESS.
- */
-async function applyClientReply(user: User, topicId: number): Promise<void> {
-  if (user.status === 'WAITING_CLIENT') {
-    await cancelAutocloseTimer(user.id, topicId);
-  }
-
-  await autoChangeStatus(bot.api, user, 'CLIENT_REPLY');
-}
-
-/**
- * Resolve the topic message a reply points at.
+ * Resolve the history record a reply points at.
  * Returns undefined when the reference is unknown or belongs to another user.
  */
-async function findReplyTargetId(
+async function findReplyTarget(
   replyTo: string | undefined,
   userId: string
-): Promise<number | undefined> {
+): Promise<MessageMap | undefined> {
   if (!replyTo) {
     return undefined;
   }
 
   const replyToMessage = await messageRepository.findById(replyTo);
-  if (replyToMessage?.topicMessageId && replyToMessage.userId === userId) {
-    return replyToMessage.topicMessageId;
+  if (replyToMessage?.userId === userId) {
+    return replyToMessage;
   }
 
   return undefined;
 }
 
 /**
- * Mirror a web message into the support topic, returning its topic message id.
+ * Accept a widget message through the core: the topic is created on first contact,
+ * everything else (reopen, show to support, history, status) is common to all channels.
  */
-async function sendTextToTopic(
-  topicId: number,
-  text: string,
-  replyToMessageId?: number
-): Promise<number> {
-  const options: { message_thread_id: number; reply_to_message_id?: number } = {
-    message_thread_id: topicId,
-  };
-  if (replyToMessageId) {
-    options.reply_to_message_id = replyToMessageId;
-  }
-
-  const topicMessage = await bot.api.sendMessage(env.SUPPORT_GROUP_ID, `[WEB] ${text}`, options);
-
-  return topicMessage.message_id;
-}
-
-interface SentFile {
-  topicMessageId: number;
-  fileId: string;
-}
-
-/**
- * Upload a web file into the support topic as a photo or a document,
- * returning the topic message id and the Telegram file_id of the upload.
- */
-async function sendFileToTopic(
-  topicId: number,
-  fileBuffer: Buffer,
-  fileName: string,
-  category: FileCategory
-): Promise<SentFile> {
-  const inputFile = new InputFile(fileBuffer, fileName);
-  const options = {
-    message_thread_id: topicId,
-    caption: `[WEB] 📎 ${fileName}`,
-  };
-
-  if (category === 'image') {
-    const result = await bot.api.sendPhoto(env.SUPPORT_GROUP_ID, inputFile, options);
-    // Get file_id from the largest photo size
-    const photo = result.photo;
-
-    return {
-      topicMessageId: result.message_id,
-      fileId: photo[photo.length - 1]?.file_id ?? '',
-    };
-  }
-
-  const result = await bot.api.sendDocument(env.SUPPORT_GROUP_ID, inputFile, options);
-
-  return { topicMessageId: result.message_id, fileId: result.document.file_id };
-}
-
-/**
- * Save an uploaded file to the message map with its media info.
- * For images the filename is omitted (the image speaks for itself),
- * for documents it is shown with an icon.
- */
-async function saveFileMessage(
-  userId: string,
-  fileName: string,
-  category: FileCategory,
-  sent: SentFile
+async function acceptWebMessage(
+  user: User,
+  sessionId: string,
+  message: VisitorMessage
 ): Promise<MessageMap> {
-  const message = await messageRepository.createWebMessage({
-    userId,
-    topicMessageId: sent.topicMessageId,
-    direction: 'USER_TO_SUPPORT',
-    channel: 'WEB',
-    text: category === 'image' ? '' : `📎 ${fileName}`,
-    mediaFileId: sent.fileId,
-    mediaType: category === 'image' ? 'IMAGE' : 'DOCUMENT',
-  });
+  const topicId = await ensureTopic(user, sessionId);
+  const { record } = await acceptVisitorMessage(bot.api, user, topicId, message);
+  if (!record) {
+    throw new Error('Web message was not shown to support');
+  }
 
-  logger.info({ userId, messageId: message.id, fileName, category }, 'Web file sent to topic');
-
-  return message;
+  return record;
 }
 
 /**
@@ -426,24 +348,15 @@ export async function getStatus(sessionId: string): Promise<ChatStatus> {
  */
 export async function sendMessage(sessionId: string, text: string, replyTo?: string): Promise<ChatMessage> {
   const user = await requireWebUser(sessionId);
+  const replyTarget = await findReplyTarget(replyTo, user.id);
 
-  const topicId = await ensureTopic(user, sessionId);
-  await reopenTicket(bot.api, user, topicId);
-
-  const replyToMessageId = await findReplyTargetId(replyTo, user.id);
-  const topicMessageId = await sendTextToTopic(topicId, text, replyToMessageId);
-
-  const message = await messageRepository.createWebMessage({
-    userId: user.id,
-    topicMessageId,
-    direction: 'USER_TO_SUPPORT',
+  const message = await acceptWebMessage(user, sessionId, {
     channel: 'WEB',
     text,
+    replyTo: replyTarget,
   });
 
   logger.info({ userId: user.id, messageId: message.id }, 'Web message sent to topic');
-
-  await applyClientReply(user, topicId);
 
   return mapMessageToChat(message);
 }
@@ -544,13 +457,17 @@ export async function sendFile(
 ): Promise<FileUploadResult> {
   const user = await requireWebUser(sessionId);
 
-  const topicId = await ensureTopic(user, sessionId);
-  await reopenTicket(bot.api, user, topicId);
+  const message = await acceptWebMessage(user, sessionId, {
+    channel: 'WEB',
+    text: '',
+    attachment: {
+      content: fileBuffer,
+      fileName,
+      mediaType: category === 'image' ? 'IMAGE' : 'DOCUMENT',
+    },
+  });
 
-  const sent = await sendFileToTopic(topicId, fileBuffer, fileName, category);
-  const message = await saveFileMessage(user.id, fileName, category, sent);
-
-  await applyClientReply(user, topicId);
+  logger.info({ userId: user.id, messageId: message.id, fileName, category }, 'Web file sent to topic');
 
   return {
     messageId: message.id,
