@@ -19,6 +19,7 @@ const createMockScope = (): MockScope => ({
 // Mock Sentry module
 vi.mock('@sentry/node', () => ({
   init: vi.fn(),
+  httpIntegration: vi.fn((options: unknown) => ({ name: 'Http', options })),
   withScope: vi.fn((callback: (scope: MockScope) => void) => {
     scopeCallbacks.push(callback);
     callback(createMockScope());
@@ -50,6 +51,12 @@ const initOptions = mockSentry.init.mock.calls[0]?.[0];
 const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
 
 describe('Sentry Configuration', () => {
+  it('should turn off collecting the body of incoming requests', () => {
+    expect(initOptions?.integrations).toEqual([
+      { name: 'Http', options: { maxIncomingRequestBodySize: 'none' } },
+    ]);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     scopeCallbacks = [];

@@ -17,6 +17,8 @@ vi.mock('../env.js', () => ({
 const CONNECTION_ID = '6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b';
 const SECRET = 'wh-secret-5e8b1c0d9a7f4e3b2a1c0d9e8f7a6b5c';
 const SESSION = 'sess-7f3a9c1e5b2d4f6a8c0e1b3d5f7a9c2e';
+const VISITOR_TEXT = 'Здравствуйте, у меня не открывается личный кабинет';
+const VISITOR_PHONE = '+79161234567';
 
 let handled: Promise<void> = Promise.resolve();
 
@@ -91,6 +93,43 @@ describe('sentry request headers', () => {
       })
     );
     expect(JSON.stringify(envelopes)).not.toContain(SECRET);
+  });
+
+  it('should send no body of a webhook update, with the visitor text and phone', async () => {
+    const response = await fetch(`${origin}/telegram/webhook/${CONNECTION_ID}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': SECRET },
+      body: JSON.stringify({
+        update_id: 2,
+        message: {
+          message_id: 7,
+          text: VISITOR_TEXT,
+          contact: { phone_number: VISITOR_PHONE, first_name: 'Анна' },
+        },
+      }),
+    });
+    await handled;
+    await Sentry.flush(2000);
+
+    expect(response.status).toBe(200);
+    expect(items(envelopes, 'transaction').length).toBeGreaterThan(0);
+    expect(items(envelopes, 'event')).toContainEqual(
+      expect.objectContaining({ request: expect.objectContaining({ method: 'POST' }) })
+    );
+    expect(JSON.stringify(envelopes)).not.toContain(VISITOR_TEXT);
+    expect(JSON.stringify(envelopes)).not.toContain(VISITOR_PHONE);
+    expect(JSON.stringify(envelopes)).not.toContain('Анна');
+  });
+
+  it('should drop request data of an event whatever collected it', async () => {
+    const beforeSend = Sentry.getClient()?.getOptions().beforeSend;
+    const event: Sentry.ErrorEvent = {
+      request: { method: 'POST', data: { message: { text: VISITOR_TEXT } } },
+    };
+
+    const kept = await beforeSend?.(event, {});
+
+    expect(kept?.request).toEqual({ method: 'POST' });
   });
 
   it('should send no session cookie or credentials of a request', async () => {

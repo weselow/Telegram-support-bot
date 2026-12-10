@@ -84,6 +84,9 @@ function dropSecretHeaderAttributes<T extends { data?: Record<string, unknown> }
 function dropSecretHeaders(event: Sentry.Event): void {
   if (event.request) {
     delete event.request.cookies;
+    // Тело запроса — личные данные посетителя (текст, имя, телефон): вторая линия
+    // после выключенного сбора тела в httpIntegration
+    delete event.request.data;
     dropKeys(event.request.headers, isSecretHeader);
   }
   if (event.contexts?.trace) {
@@ -110,6 +113,8 @@ if (env.SENTRY_DSN) {
       environment: env.NODE_ENV,
       release: `telegram-support-bot@${packageVersion}`,
       tracesSampleRate: env.NODE_ENV === 'production' ? 0.1 : 1.0,
+      // Тело входящего запроса (обновление Telegram: текст, имя и телефон посетителя) не собираем
+      integrations: [Sentry.httpIntegration({ maxIncomingRequestBodySize: 'none' })],
       beforeSend(event) {
         if (event.extra) {
           delete event.extra.phone;
