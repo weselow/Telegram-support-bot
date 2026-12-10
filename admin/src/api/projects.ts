@@ -40,6 +40,18 @@ export function getProject(projectId: number | string, signal?: AbortSignal): Pr
 }
 
 /**
+ * Удалить проект целиком. confirmName — название проекта, как его ввёл
+ * человек. Ошибки: 400 CONFIRM_NAME_MISMATCH — название не совпало;
+ * 409 PROJECT_PROTECTED — проект удалить нельзя; 404 PROJECT_NOT_FOUND — его уже нет.
+ */
+export async function deleteProject(projectId: number, confirmName: string): Promise<void> {
+  await apiRequest<{ id: number }>(`${PROJECTS_PATH}/${String(projectId)}`, {
+    method: 'DELETE',
+    body: { confirmName },
+  })
+}
+
+/**
  * Новый проект. Ошибки: 400 INVALID_NAME — название пустое, длиннее 100 знаков
  * или с управляющими знаками; 409 PROJECT_LIMIT_REACHED — предел аккаунта занят.
  */

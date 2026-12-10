@@ -38,6 +38,8 @@ h3 { font-size: 14px; font-weight: 600; color: var(--color-midnight-ink); }
 .btn:hover { background: var(--color-fog-surface); text-decoration: none; }
 .btn.primary { border-color: var(--color-royal-signal); color: var(--color-royal-signal); }
 .btn.primary:hover { background: var(--surface-wash); }
+.btn.danger { border-color: var(--color-coral-lost); color: var(--color-coral-text); }
+.btn.danger:hover { background: var(--color-bad-wash); }
 .btn.quiet { border-color: transparent; background: transparent; color: var(--color-royal-signal); padding-inline: 8px; }
 .btn.small { padding: 4px 12px; font-size: 13px; }
 .btn.large { padding: 12px 28px; font-size: var(--text-body); }
