@@ -121,6 +121,17 @@ describe('message', () => {
       });
     });
 
+    it('should not report a delivery failure when only the phone prompt fails', async () => {
+      // Сообщение уже показано сотрудникам и записано: текст «не доставлено»
+      // толкнул бы посетителя отправить его ещё раз, и в теме появился бы дубль
+      acceptVisitorMessage.mockResolvedValue({ record, reopened: true });
+      mockCtx.reply.mockRejectedValueOnce(new Error('Telegram unavailable'));
+
+      await privateMessageHandler(mockCtx as unknown as Context);
+
+      expect(mockCtx.reply).not.toHaveBeenCalledWith(messages.deliveryFailed);
+    });
+
     it('should not ask to confirm the phone when nothing was reopened', async () => {
       await privateMessageHandler(mockCtx as unknown as Context);
 
