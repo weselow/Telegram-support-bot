@@ -47,7 +47,7 @@ vi.mock('../../../db/repositories/message.repository.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
   project: ProjectScope;
@@ -218,7 +218,7 @@ describe('support', () => {
 
       await supportMessageHandler(mockCtx as unknown as BotContext);
 
-      expect(findUserByTopicId).toHaveBeenCalledWith(100);
+      expect(findUserByTopicId).toHaveBeenCalledWith(PROJECT.projectId, 100);
     });
 
     it('should not deliver if user not found', async () => {

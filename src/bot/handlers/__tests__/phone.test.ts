@@ -20,7 +20,7 @@ vi.mock('../../../utils/logger.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
 
 describe('phone', () => {
   let findById: Mock;

@@ -61,7 +61,7 @@ export async function handleOnboarding(ctx: BotContext): Promise<boolean> {
   }
 
   const tgUserId = BigInt(ctx.from.id);
-  const state = await getOnboardingState(tgUserId);
+  const state = await getOnboardingState(ctx.project.projectId, tgUserId);
 
   if (!state) {
     return false;
@@ -90,7 +90,7 @@ async function handlePhoneSkip(ctx: BotContext, tgUserId: bigint): Promise<void>
   await ctx.reply(messages.onboarding.phoneSkipped, {
     reply_markup: { remove_keyboard: true },
   });
-  await clearOnboardingState(tgUserId);
+  await clearOnboardingState(ctx.project.projectId, tgUserId);
   logger.info({ tgUserId: String(tgUserId) }, 'Phone skipped during onboarding');
 }
 
@@ -145,9 +145,10 @@ async function openTelegramTicket(
     visitorKey: `tg:${String(from.id)}`,
     topicName: `${from.first_name} (${String(from.id)})`,
     card: { sourceUrl: state.sourceUrl, sourceCity: state.sourceCity, sourceIp: state.ip },
-    findVisitor: () => findUserByTgId(tgUserId),
+    findVisitor: () => findUserByTgId(ctx.project.projectId, tgUserId),
     saveTopic: (topicId) =>
       createTicket({
+        projectId: ctx.project.projectId,
         tgUserId,
         tgUsername: from.username ?? null,
         tgFirstName: from.first_name,
@@ -171,7 +172,7 @@ async function refuseWithoutSupportGroup(ctx: BotContext, tgUserId: bigint): Pro
     'Project has no support group, ticket not opened'
   );
   await ctx.reply(messages.ticketCreateError);
-  await clearOnboardingState(tgUserId);
+  await clearOnboardingState(ctx.project.projectId, tgUserId);
 }
 
 async function handleAwaitingQuestion(
@@ -192,7 +193,7 @@ async function handleAwaitingQuestion(
   }
 
   // Check if user already exists
-  const user = await findUserByTgId(tgUserId);
+  const user = await findUserByTgId(ctx.project.projectId, tgUserId);
 
   try {
     let currentUser: User;
@@ -218,13 +219,13 @@ async function handleAwaitingQuestion(
 
     if (hasPhone && currentUser.phone) {
       // Ask to confirm existing phone
-      await setOnboardingState(tgUserId, { ...state, step: 'confirming_phone' });
+      await setOnboardingState(ctx.project.projectId, tgUserId, { ...state, step: 'confirming_phone' });
       await ctx.reply(formatMessage(messages.onboarding.askPhoneExisting, { phone: currentUser.phone }), {
         reply_markup: buildPhoneRequestKeyboard(true),
       });
     } else {
       // Ask for new phone with contact button + skip option
-      await setOnboardingState(tgUserId, { ...state, step: 'awaiting_phone' });
+      await setOnboardingState(ctx.project.projectId, tgUserId, { ...state, step: 'awaiting_phone' });
       await ctx.reply(messages.onboarding.askPhoneNew, {
         reply_markup: buildContactKeyboard(),
       });
@@ -233,7 +234,7 @@ async function handleAwaitingQuestion(
     captureError(error, { tgUserId: String(from.id), action: 'onboardingCreateTicket' });
     logger.error({ error, tgUserId: from.id }, 'Failed to create ticket during onboarding');
     await ctx.reply(messages.ticketCreateError);
-    await clearOnboardingState(tgUserId);
+    await clearOnboardingState(ctx.project.projectId, tgUserId);
   }
 }
 
@@ -246,7 +247,7 @@ export async function handleOnboardingContact(ctx: BotContext): Promise<boolean>
   }
 
   const tgUserId = BigInt(ctx.from.id);
-  const state = await getOnboardingState(tgUserId);
+  const state = await getOnboardingState(ctx.project.projectId, tgUserId);
 
   if (!state || (state.step !== 'awaiting_phone' && state.step !== 'confirming_phone')) {
     return false;
@@ -260,10 +261,10 @@ export async function handleOnboardingContact(ctx: BotContext): Promise<boolean>
     return true;
   }
 
-  const user = await userRepository.findByTgUserId(tgUserId);
+  const user = await userRepository.findByTgUserId(ctx.project.projectId, tgUserId);
   if (!user) {
     logger.warn({ tgUserId: ctx.from.id }, 'Onboarding contact received but user not found');
-    await clearOnboardingState(tgUserId);
+    await clearOnboardingState(ctx.project.projectId, tgUserId);
     return true;
   }
 
@@ -284,7 +285,7 @@ export async function handleOnboardingContact(ctx: BotContext): Promise<boolean>
     reply_markup: { remove_keyboard: true },
   });
 
-  await clearOnboardingState(tgUserId);
+  await clearOnboardingState(ctx.project.projectId, tgUserId);
   logger.info({ userId: user.id, phone: newPhone }, 'Phone saved during onboarding');
 
   return true;
@@ -305,14 +306,14 @@ export async function handleOnboardingCallback(ctx: BotContext): Promise<boolean
   }
 
   const tgUserId = BigInt(ctx.from.id);
-  const state = await getOnboardingState(tgUserId);
+  const state = await getOnboardingState(ctx.project.projectId, tgUserId);
 
   if (!state) {
     await ctx.answerCallbackQuery();
     return true;
   }
 
-  const user = await userRepository.findByTgUserId(tgUserId);
+  const user = await userRepository.findByTgUserId(ctx.project.projectId, tgUserId);
   if (!user) {
     await ctx.answerCallbackQuery({ text: messages.callbacks.userNotFound });
     return true;
@@ -325,7 +326,7 @@ export async function handleOnboardingCallback(ctx: BotContext): Promise<boolean
     await ctx.reply(messages.onboarding.phoneSkipped, {
       reply_markup: { remove_keyboard: true },
     });
-    await clearOnboardingState(tgUserId);
+    await clearOnboardingState(ctx.project.projectId, tgUserId);
     logger.info({ userId: user.id }, 'Phone skipped during onboarding');
     return true;
   }
@@ -335,7 +336,7 @@ export async function handleOnboardingCallback(ctx: BotContext): Promise<boolean
     await ctx.answerCallbackQuery();
     await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } });
     await ctx.reply(messages.onboarding.phoneConfirmed);
-    await clearOnboardingState(tgUserId);
+    await clearOnboardingState(ctx.project.projectId, tgUserId);
     logger.info({ userId: user.id, phone: user.phone }, 'Phone confirmed during onboarding');
     return true;
   }
@@ -345,7 +346,7 @@ export async function handleOnboardingCallback(ctx: BotContext): Promise<boolean
     await ctx.answerCallbackQuery();
     await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } });
 
-    await setOnboardingState(tgUserId, { ...state, step: 'awaiting_phone' });
+    await setOnboardingState(ctx.project.projectId, tgUserId, { ...state, step: 'awaiting_phone' });
 
     await ctx.reply(messages.onboarding.askPhoneChange, {
       reply_markup: buildContactKeyboard(),
@@ -363,7 +364,7 @@ export async function handleOnboardingCallback(ctx: BotContext): Promise<boolean
     await ctx.reply(messages.onboarding.phoneConfirmed, {
       reply_markup: { remove_keyboard: true },
     });
-    await clearOnboardingState(tgUserId);
+    await clearOnboardingState(ctx.project.projectId, tgUserId);
     logger.info({ userId: user.id, phone: user.phone }, 'Old phone kept during onboarding');
     return true;
   }

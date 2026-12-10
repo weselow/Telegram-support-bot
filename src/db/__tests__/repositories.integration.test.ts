@@ -37,7 +37,7 @@ describe('Repositories Integration Tests', () => {
         },
       });
 
-      const found = await userRepository.findByTgUserId(BigInt(123456789));
+      const found = await userRepository.findByTgUserId(DEFAULT_PROJECT_ID, BigInt(123456789));
 
       expect(found).not.toBeNull();
       expect(found?.id).toBe(user.id);
@@ -55,7 +55,7 @@ describe('Repositories Integration Tests', () => {
         },
       });
 
-      const found = await userRepository.findByTopicId(200);
+      const found = await userRepository.findByTopicId(DEFAULT_PROJECT_ID, 200);
 
       expect(found).not.toBeNull();
       expect(found?.tgFirstName).toBe('Jane');
@@ -113,7 +113,7 @@ describe('Repositories Integration Tests', () => {
         },
       });
 
-      const found = await userRepository.findByTgUserId(largeTgId);
+      const found = await userRepository.findByTgUserId(DEFAULT_PROJECT_ID, largeTgId);
 
       expect(found?.tgUserId).toBe(largeTgId);
     });
@@ -147,17 +147,22 @@ describe('Repositories Integration Tests', () => {
       return project.id;
     }
 
-    it('should create Telegram and web users in the default project', async () => {
+    it('should create Telegram and web users in the given project', async () => {
+      const otherProjectId = await createOtherProject();
       const tgUser = await userRepository.create({
+        projectId: otherProjectId,
         tgUserId: BigInt(202020),
         tgUsername: null,
         tgFirstName: 'Telegram',
         topicId: 900,
       });
-      const webUser = await userRepository.createWebUser({ webSessionId: 'web-session-1' });
+      const webUser = await userRepository.createWebUser({
+        projectId: otherProjectId,
+        webSessionId: 'web-session-1',
+      });
 
-      expect(tgUser.projectId).toBe(DEFAULT_PROJECT_ID);
-      expect(webUser.projectId).toBe(DEFAULT_PROJECT_ID);
+      expect(tgUser.projectId).toBe(otherProjectId);
+      expect(webUser.projectId).toBe(otherProjectId);
     });
 
     it('should allow the same tgUserId and topicId in different projects', async () => {
@@ -185,14 +190,31 @@ describe('Repositories Integration Tests', () => {
       ).rejects.toThrow();
     });
 
-    it('should find by tgUserId and topicId only in the default project', async () => {
+    it('should keep one tgUserId in two projects as two different visitors', async () => {
+      const otherProjectId = await createOtherProject();
+      const visitor = { tgUserId: BigInt(505050), tgUsername: null, tgFirstName: 'Двое', topicId: 960 };
+      const inDefault = await userRepository.create({ ...visitor, projectId: DEFAULT_PROJECT_ID });
+      const inOther = await userRepository.create({ ...visitor, projectId: otherProjectId });
+
+      expect(inOther.id).not.toBe(inDefault.id);
+      expect((await userRepository.findByTgUserId(DEFAULT_PROJECT_ID, BigInt(505050)))?.id).toBe(
+        inDefault.id
+      );
+      expect((await userRepository.findByTgUserId(otherProjectId, BigInt(505050)))?.id).toBe(
+        inOther.id
+      );
+      expect((await userRepository.findByTopicId(DEFAULT_PROJECT_ID, 960))?.id).toBe(inDefault.id);
+      expect((await userRepository.findByTopicId(otherProjectId, 960))?.id).toBe(inOther.id);
+    });
+
+    it('should not find a visitor of another project', async () => {
       const otherProjectId = await createOtherProject();
       await testPrisma.user.create({
-        data: { projectId: otherProjectId, tgUserId: BigInt(505050), topicId: 960 },
+        data: { projectId: otherProjectId, tgUserId: BigInt(515151), topicId: 970 },
       });
 
-      expect(await userRepository.findByTgUserId(BigInt(505050))).toBeNull();
-      expect(await userRepository.findByTopicId(960)).toBeNull();
+      expect(await userRepository.findByTgUserId(DEFAULT_PROJECT_ID, BigInt(515151))).toBeNull();
+      expect(await userRepository.findByTopicId(DEFAULT_PROJECT_ID, 970)).toBeNull();
     });
   });
 
@@ -201,6 +223,7 @@ describe('Repositories Integration Tests', () => {
 
     it('should set contactReceivedAt when a Telegram visitor is created', async () => {
       const user = await userRepository.create({
+        projectId: DEFAULT_PROJECT_ID,
         tgUserId: BigInt(212121),
         tgUsername: null,
         tgFirstName: 'Telegram',
@@ -211,13 +234,19 @@ describe('Repositories Integration Tests', () => {
     });
 
     it('should leave contactReceivedAt empty for a web visitor without contact', async () => {
-      const user = await userRepository.createWebUser({ webSessionId: 'web-no-contact' });
+      const user = await userRepository.createWebUser({
+        projectId: DEFAULT_PROJECT_ID,
+        webSessionId: 'web-no-contact',
+      });
 
       expect(user.contactReceivedAt).toBeNull();
     });
 
     it('should set contactReceivedAt when the first phone arrives', async () => {
-      const user = await userRepository.createWebUser({ webSessionId: 'web-phone' });
+      const user = await userRepository.createWebUser({
+        projectId: DEFAULT_PROJECT_ID,
+        webSessionId: 'web-phone',
+      });
 
       const updated = await userRepository.updatePhone(user.id, '+79001234567');
 
@@ -240,7 +269,10 @@ describe('Repositories Integration Tests', () => {
     });
 
     it('should set contactReceivedAt when Telegram is linked to a web visitor', async () => {
-      const user = await userRepository.createWebUser({ webSessionId: 'web-link' });
+      const user = await userRepository.createWebUser({
+        projectId: DEFAULT_PROJECT_ID,
+        webSessionId: 'web-link',
+      });
 
       const linked = await userRepository.linkTelegramAccount(
         user.id,

@@ -200,7 +200,7 @@ export async function supportMessageHandler(ctx: BotContext): Promise<void> {
   }
 
   // Find user by topic ID
-  const user = await findUserByTopicId(topicId);
+  const user = await findUserByTopicId(ctx.project.projectId, topicId);
   if (!user) {
     logger.warn({ topicId }, 'No user found for topic');
     return;

@@ -45,13 +45,13 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
   }
 
   // Get existing user
-  const user = await findUserByTgId(tgUserId);
+  const user = await findUserByTgId(ctx.project.projectId, tgUserId);
 
   if (!user?.topicId) {
     // User has no ticket yet and is not in onboarding
     // This can happen if they skip /start and write directly
     // Start onboarding and send welcome
-    await setOnboardingState(tgUserId, { step: 'awaiting_question' });
+    await setOnboardingState(ctx.project.projectId, tgUserId, { step: 'awaiting_question' });
     await ctx.reply(formatMessage(messages.welcome, { site: DEFAULT_PROJECT_SITE_NAME }));
     return;
   }

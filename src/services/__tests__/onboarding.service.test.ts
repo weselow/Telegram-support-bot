@@ -18,6 +18,8 @@ vi.mock('../../config/redis-client.js', () => ({
   getRedisClient: () => mockRedis,
 }));
 
+const PROJECT_ID = 7;
+
 describe('onboarding.service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -27,10 +29,10 @@ describe('onboarding.service', () => {
     it('should return null when no state exists', async () => {
       mockRedis.get.mockResolvedValue(null);
 
-      const result = await getOnboardingState(BigInt(123456));
+      const result = await getOnboardingState(PROJECT_ID, BigInt(123456));
 
       expect(result).toBeNull();
-      expect(mockRedis.get).toHaveBeenCalledWith('onboarding:123456');
+      expect(mockRedis.get).toHaveBeenCalledWith('onboarding:7:123456');
     });
 
     it('should return parsed state when exists', async () => {
@@ -40,7 +42,7 @@ describe('onboarding.service', () => {
       };
       mockRedis.get.mockResolvedValue(JSON.stringify(state));
 
-      const result = await getOnboardingState(BigInt(123456));
+      const result = await getOnboardingState(PROJECT_ID, BigInt(123456));
 
       expect(result).toEqual(state);
     });
@@ -48,7 +50,7 @@ describe('onboarding.service', () => {
     it('should return null on Redis error', async () => {
       mockRedis.get.mockRejectedValue(new Error('Redis error'));
 
-      const result = await getOnboardingState(BigInt(123456));
+      const result = await getOnboardingState(PROJECT_ID, BigInt(123456));
 
       expect(result).toBeNull();
     });
@@ -63,10 +65,10 @@ describe('onboarding.service', () => {
         sourceUrl: 'https://example.com',
       };
 
-      await setOnboardingState(BigInt(123456), state);
+      await setOnboardingState(PROJECT_ID, BigInt(123456), state);
 
       expect(mockRedis.setex).toHaveBeenCalledWith(
-        'onboarding:123456',
+        'onboarding:7:123456',
         3600,
         JSON.stringify(state)
       );
@@ -77,7 +79,7 @@ describe('onboarding.service', () => {
 
       const state: OnboardingState = { step: 'awaiting_question' };
 
-      await expect(setOnboardingState(BigInt(123456), state)).rejects.toThrow('Redis error');
+      await expect(setOnboardingState(PROJECT_ID, BigInt(123456), state)).rejects.toThrow('Redis error');
     });
   });
 
@@ -85,15 +87,34 @@ describe('onboarding.service', () => {
     it('should delete state from Redis', async () => {
       mockRedis.del.mockResolvedValue(1);
 
-      await clearOnboardingState(BigInt(123456));
+      await clearOnboardingState(PROJECT_ID, BigInt(123456));
 
-      expect(mockRedis.del).toHaveBeenCalledWith('onboarding:123456');
+      expect(mockRedis.del).toHaveBeenCalledWith('onboarding:7:123456');
     });
 
     it('should not throw on Redis error', async () => {
       mockRedis.del.mockRejectedValue(new Error('Redis error'));
 
-      await expect(clearOnboardingState(BigInt(123456))).resolves.not.toThrow();
+      await expect(clearOnboardingState(PROJECT_ID, BigInt(123456))).resolves.not.toThrow();
+    });
+  });
+
+  describe('project scope', () => {
+    it('should keep the states of one person in two projects apart', async () => {
+      const store = new Map<string, string>();
+      mockRedis.setex.mockImplementation((key: string, _ttl: number, value: string) => {
+        store.set(key, value);
+        return Promise.resolve('OK');
+      });
+      mockRedis.get.mockImplementation((key: string) => Promise.resolve(store.get(key) ?? null));
+      mockRedis.del.mockImplementation((key: string) => Promise.resolve(store.delete(key) ? 1 : 0));
+
+      await setOnboardingState(7, BigInt(123456), { step: 'awaiting_phone' });
+      await setOnboardingState(8, BigInt(123456), { step: 'awaiting_question' });
+      await clearOnboardingState(7, BigInt(123456));
+
+      expect(await getOnboardingState(7, BigInt(123456))).toBeNull();
+      expect(await getOnboardingState(8, BigInt(123456))).toEqual({ step: 'awaiting_question' });
     });
   });
 
@@ -106,10 +127,10 @@ describe('onboarding.service', () => {
       mockRedis.get.mockResolvedValue(JSON.stringify(state));
       mockRedis.setex.mockResolvedValue('OK');
 
-      await updateOnboardingStep(BigInt(123456), 'awaiting_phone');
+      await updateOnboardingStep(PROJECT_ID, BigInt(123456), 'awaiting_phone');
 
       expect(mockRedis.setex).toHaveBeenCalledWith(
-        'onboarding:123456',
+        'onboarding:7:123456',
         3600,
         JSON.stringify({
           step: 'awaiting_phone',
@@ -121,7 +142,7 @@ describe('onboarding.service', () => {
     it('should do nothing if no state exists', async () => {
       mockRedis.get.mockResolvedValue(null);
 
-      await updateOnboardingStep(BigInt(123456), 'awaiting_phone');
+      await updateOnboardingStep(PROJECT_ID, BigInt(123456), 'awaiting_phone');
 
       expect(mockRedis.setex).not.toHaveBeenCalled();
     });

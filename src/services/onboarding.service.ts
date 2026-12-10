@@ -13,13 +13,17 @@ export interface OnboardingState {
 const ONBOARDING_PREFIX = 'onboarding:';
 const ONBOARDING_TTL_SECONDS = 3600; // 1 hour
 
-function getKey(tgUserId: bigint): string {
-  return `${ONBOARDING_PREFIX}${String(tgUserId)}`;
+/** Один человек может писать ботам разных проектов — у каждого проекта своё состояние */
+function getKey(projectId: number, tgUserId: bigint): string {
+  return `${ONBOARDING_PREFIX}${String(projectId)}:${String(tgUserId)}`;
 }
 
-export async function getOnboardingState(tgUserId: bigint): Promise<OnboardingState | null> {
+export async function getOnboardingState(
+  projectId: number,
+  tgUserId: bigint
+): Promise<OnboardingState | null> {
   const redis = getRedisClient();
-  const key = getKey(tgUserId);
+  const key = getKey(projectId, tgUserId);
 
   try {
     const data = await redis.get(key);
@@ -28,40 +32,48 @@ export async function getOnboardingState(tgUserId: bigint): Promise<OnboardingSt
     }
     return JSON.parse(data) as OnboardingState;
   } catch (error) {
-    logger.error({ error, tgUserId: String(tgUserId) }, 'Failed to get onboarding state');
+    logger.error({ error, projectId, tgUserId: String(tgUserId) }, 'Failed to get onboarding state');
     return null;
   }
 }
 
-export async function setOnboardingState(tgUserId: bigint, state: OnboardingState): Promise<void> {
+export async function setOnboardingState(
+  projectId: number,
+  tgUserId: bigint,
+  state: OnboardingState
+): Promise<void> {
   const redis = getRedisClient();
-  const key = getKey(tgUserId);
+  const key = getKey(projectId, tgUserId);
 
   try {
     await redis.setex(key, ONBOARDING_TTL_SECONDS, JSON.stringify(state));
-    logger.debug({ tgUserId: String(tgUserId), step: state.step }, 'Onboarding state set');
+    logger.debug({ projectId, tgUserId: String(tgUserId), step: state.step }, 'Onboarding state set');
   } catch (error) {
-    logger.error({ error, tgUserId: String(tgUserId) }, 'Failed to set onboarding state');
+    logger.error({ error, projectId, tgUserId: String(tgUserId) }, 'Failed to set onboarding state');
     throw error;
   }
 }
 
-export async function clearOnboardingState(tgUserId: bigint): Promise<void> {
+export async function clearOnboardingState(projectId: number, tgUserId: bigint): Promise<void> {
   const redis = getRedisClient();
-  const key = getKey(tgUserId);
+  const key = getKey(projectId, tgUserId);
 
   try {
     await redis.del(key);
-    logger.debug({ tgUserId: String(tgUserId) }, 'Onboarding state cleared');
+    logger.debug({ projectId, tgUserId: String(tgUserId) }, 'Onboarding state cleared');
   } catch (error) {
-    logger.error({ error, tgUserId: String(tgUserId) }, 'Failed to clear onboarding state');
+    logger.error({ error, projectId, tgUserId: String(tgUserId) }, 'Failed to clear onboarding state');
   }
 }
 
-export async function updateOnboardingStep(tgUserId: bigint, step: OnboardingStep): Promise<void> {
-  const state = await getOnboardingState(tgUserId);
+export async function updateOnboardingStep(
+  projectId: number,
+  tgUserId: bigint,
+  step: OnboardingStep
+): Promise<void> {
+  const state = await getOnboardingState(projectId, tgUserId);
   if (state) {
     state.step = step;
-    await setOnboardingState(tgUserId, state);
+    await setOnboardingState(projectId, tgUserId, state);
   }
 }

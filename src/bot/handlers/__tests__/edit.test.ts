@@ -27,7 +27,7 @@ vi.mock('../../../config/sentry.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
   project: ProjectScope;
@@ -97,6 +97,12 @@ describe('edit', () => {
         'user-1',
         PROJECT.groupId
       );
+    });
+
+    it('should look the visitor up in the bot project', async () => {
+      await privateEditHandler(ctx as unknown as BotContext);
+
+      expect(findUserByTgId.mock.calls[0]?.[0]).toBe(PROJECT.projectId);
     });
 
     it('should mirror nothing when the project has no support group', async () => {

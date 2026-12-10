@@ -1,8 +1,8 @@
 import type { Prisma, User, TicketStatus } from '../../generated/prisma/client.js';
 import { prisma } from '../client.js';
-import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 
 export interface CreateUserData {
+  projectId: number;
   tgUserId: bigint;
   tgUsername: string | null;
   tgFirstName: string;
@@ -12,6 +12,7 @@ export interface CreateUserData {
 }
 
 export interface CreateWebUserData {
+  projectId: number;
   webSessionId: string;
   sourceUrl?: string | undefined;
   sourceCity?: string | undefined;
@@ -34,16 +35,16 @@ async function updateWithContact(id: string, data: Prisma.UserUpdateInput): Prom
 }
 
 export const userRepository = {
-  async findByTgUserId(tgUserId: bigint): Promise<User | null> {
+  async findByTgUserId(projectId: number, tgUserId: bigint): Promise<User | null> {
     return prisma.user.findUnique({
-      where: { projectId_tgUserId: { projectId: DEFAULT_PROJECT_ID, tgUserId } },
+      where: { projectId_tgUserId: { projectId, tgUserId } },
     });
   },
 
   async create(data: CreateUserData): Promise<User> {
     return prisma.user.create({
       data: {
-        projectId: DEFAULT_PROJECT_ID,
+        projectId: data.projectId,
         tgUserId: data.tgUserId,
         tgUsername: data.tgUsername,
         tgFirstName: data.tgFirstName,
@@ -75,9 +76,9 @@ export const userRepository = {
     });
   },
 
-  async findByTopicId(topicId: number): Promise<User | null> {
+  async findByTopicId(projectId: number, topicId: number): Promise<User | null> {
     return prisma.user.findUnique({
-      where: { projectId_topicId: { projectId: DEFAULT_PROJECT_ID, topicId } },
+      where: { projectId_topicId: { projectId, topicId } },
     });
   },
 
@@ -102,7 +103,7 @@ export const userRepository = {
   async createWebUser(data: CreateWebUserData): Promise<User> {
     return prisma.user.create({
       data: {
-        projectId: DEFAULT_PROJECT_ID,
+        projectId: data.projectId,
         webSessionId: data.webSessionId,
         sourceUrl: data.sourceUrl ?? null,
         sourceCity: data.sourceCity ?? null,

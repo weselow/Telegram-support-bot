@@ -9,6 +9,7 @@ import { sendToUser } from '../http/ws/connection-manager.js';
 import { messages } from '../config/messages.js';
 import { bot } from '../bot/bot.js';
 import { env } from '../config/env.js';
+import { DEFAULT_PROJECT_ID } from '../constants/project.js';
 import { logger } from '../utils/logger.js';
 import { buildMediaUrls } from '../utils/media.js';
 import type { FileCategory } from '../utils/file-validation.js';
@@ -234,6 +235,8 @@ export async function initSession(
 
   if (!user) {
     user = await userRepository.createWebUser({
+      // до 9u9.5.5: проект виджета пока не известен, посетитель — в проекте №1
+      projectId: DEFAULT_PROJECT_ID,
       webSessionId: sessionId,
       sourceUrl,
       sourceCity,

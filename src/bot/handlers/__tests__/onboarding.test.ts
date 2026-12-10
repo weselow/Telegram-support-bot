@@ -58,7 +58,7 @@ vi.mock('../../../utils/logger.js', () => ({
 }));
 
 /** Проект бота, принявшего обновление */
-const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
 
 type MockContext = {
   project: ProjectScope;
@@ -147,7 +147,7 @@ describe('onboarding', () => {
       expect(acceptVisitorMessage).not.toHaveBeenCalled();
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.ticketCreateError);
       expect(mockCtx.reply).toHaveBeenCalledTimes(1);
-      expect(clearOnboardingState).toHaveBeenCalledWith(BigInt(123456));
+      expect(clearOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({ projectId: PROJECT.projectId }),
         'Project has no support group, ticket not opened'
@@ -211,6 +211,7 @@ describe('onboarding', () => {
 
       expect(saved).toBe(newUser);
       expect(createTicket).toHaveBeenCalledWith({
+        projectId: PROJECT.projectId,
         tgUserId: BigInt(123456),
         tgUsername: 'testuser',
         tgFirstName: 'TestUser',
@@ -230,7 +231,7 @@ describe('onboarding', () => {
 
       await options.findVisitor();
 
-      expect(findUserByTgId).toHaveBeenCalledWith(BigInt(123456));
+      expect(findUserByTgId).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
     });
 
     it('should go on with the ticket a parallel message has already opened', async () => {
@@ -253,6 +254,7 @@ describe('onboarding', () => {
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.onboarding.ticketCreated);
       expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
         BigInt(123456),
         expect.objectContaining({ step: 'awaiting_phone' }),
       );
@@ -368,6 +370,7 @@ describe('onboarding', () => {
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.deliveryFailed);
       expect(mockCtx.reply).not.toHaveBeenCalledWith(messages.ticketCreateError);
       expect(setOnboardingState).toHaveBeenCalledWith(
+        PROJECT.projectId,
         BigInt(123456),
         expect.objectContaining({ step: 'awaiting_phone' }),
       );
