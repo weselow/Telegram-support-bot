@@ -691,10 +691,6 @@ export type NullableEnumDeliveryStatusFieldUpdateOperationsInput = {
   set?: $Enums.DeliveryStatus | null
 }
 
-export type BoolFieldUpdateOperationsInput = {
-  set?: boolean
-}
-
 export type MessageMapCreateWithoutUserInput = {
   id?: string
   dmMessageId?: number | null

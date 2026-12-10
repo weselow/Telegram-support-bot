@@ -52,6 +52,7 @@ export type ProjectMinAggregateOutputType = {
   name: string | null
   publicKey: string | null
   timezone: string | null
+  allowAnyOrigin: boolean | null
   slaFirstReminderMinutes: number | null
   slaSecondReminderMinutes: number | null
   slaEscalationMinutes: number | null
@@ -67,6 +68,7 @@ export type ProjectMaxAggregateOutputType = {
   name: string | null
   publicKey: string | null
   timezone: string | null
+  allowAnyOrigin: boolean | null
   slaFirstReminderMinutes: number | null
   slaSecondReminderMinutes: number | null
   slaEscalationMinutes: number | null
@@ -82,6 +84,7 @@ export type ProjectCountAggregateOutputType = {
   name: number
   publicKey: number
   timezone: number
+  allowAnyOrigin: number
   slaFirstReminderMinutes: number
   slaSecondReminderMinutes: number
   slaEscalationMinutes: number
@@ -122,6 +125,7 @@ export type ProjectMinAggregateInputType = {
   name?: true
   publicKey?: true
   timezone?: true
+  allowAnyOrigin?: true
   slaFirstReminderMinutes?: true
   slaSecondReminderMinutes?: true
   slaEscalationMinutes?: true
@@ -137,6 +141,7 @@ export type ProjectMaxAggregateInputType = {
   name?: true
   publicKey?: true
   timezone?: true
+  allowAnyOrigin?: true
   slaFirstReminderMinutes?: true
   slaSecondReminderMinutes?: true
   slaEscalationMinutes?: true
@@ -152,6 +157,7 @@ export type ProjectCountAggregateInputType = {
   name?: true
   publicKey?: true
   timezone?: true
+  allowAnyOrigin?: true
   slaFirstReminderMinutes?: true
   slaSecondReminderMinutes?: true
   slaEscalationMinutes?: true
@@ -257,6 +263,7 @@ export type ProjectGroupByOutputType = {
   name: string
   publicKey: string
   timezone: string | null
+  allowAnyOrigin: boolean
   slaFirstReminderMinutes: number | null
   slaSecondReminderMinutes: number | null
   slaEscalationMinutes: number | null
@@ -298,6 +305,7 @@ export type ProjectWhereInput = {
   name?: Prisma.StringFilter<"Project"> | string
   publicKey?: Prisma.StringFilter<"Project"> | string
   timezone?: Prisma.StringNullableFilter<"Project"> | string | null
+  allowAnyOrigin?: Prisma.BoolFilter<"Project"> | boolean
   slaFirstReminderMinutes?: Prisma.IntNullableFilter<"Project"> | number | null
   slaSecondReminderMinutes?: Prisma.IntNullableFilter<"Project"> | number | null
   slaEscalationMinutes?: Prisma.IntNullableFilter<"Project"> | number | null
@@ -321,6 +329,7 @@ export type ProjectOrderByWithRelationInput = {
   name?: Prisma.SortOrder
   publicKey?: Prisma.SortOrder
   timezone?: Prisma.SortOrderInput | Prisma.SortOrder
+  allowAnyOrigin?: Prisma.SortOrder
   slaFirstReminderMinutes?: Prisma.SortOrderInput | Prisma.SortOrder
   slaSecondReminderMinutes?: Prisma.SortOrderInput | Prisma.SortOrder
   slaEscalationMinutes?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -347,6 +356,7 @@ export type ProjectWhereUniqueInput = Prisma.AtLeast<{
   accountId?: Prisma.IntFilter<"Project"> | number
   name?: Prisma.StringFilter<"Project"> | string
   timezone?: Prisma.StringNullableFilter<"Project"> | string | null
+  allowAnyOrigin?: Prisma.BoolFilter<"Project"> | boolean
   slaFirstReminderMinutes?: Prisma.IntNullableFilter<"Project"> | number | null
   slaSecondReminderMinutes?: Prisma.IntNullableFilter<"Project"> | number | null
   slaEscalationMinutes?: Prisma.IntNullableFilter<"Project"> | number | null
@@ -370,6 +380,7 @@ export type ProjectOrderByWithAggregationInput = {
   name?: Prisma.SortOrder
   publicKey?: Prisma.SortOrder
   timezone?: Prisma.SortOrderInput | Prisma.SortOrder
+  allowAnyOrigin?: Prisma.SortOrder
   slaFirstReminderMinutes?: Prisma.SortOrderInput | Prisma.SortOrder
   slaSecondReminderMinutes?: Prisma.SortOrderInput | Prisma.SortOrder
   slaEscalationMinutes?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -396,6 +407,7 @@ export type ProjectScalarWhereWithAggregatesInput = {
   name?: Prisma.StringWithAggregatesFilter<"Project"> | string
   publicKey?: Prisma.StringWithAggregatesFilter<"Project"> | string
   timezone?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
+  allowAnyOrigin?: Prisma.BoolWithAggregatesFilter<"Project"> | boolean
   slaFirstReminderMinutes?: Prisma.IntNullableWithAggregatesFilter<"Project"> | number | null
   slaSecondReminderMinutes?: Prisma.IntNullableWithAggregatesFilter<"Project"> | number | null
   slaEscalationMinutes?: Prisma.IntNullableWithAggregatesFilter<"Project"> | number | null
@@ -412,6 +424,7 @@ export type ProjectCreateInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -435,6 +448,7 @@ export type ProjectUncheckedCreateInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -455,6 +469,7 @@ export type ProjectUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -478,6 +493,7 @@ export type ProjectUncheckedUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -500,6 +516,7 @@ export type ProjectCreateManyInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -516,6 +533,7 @@ export type ProjectUpdateManyMutationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -534,6 +552,7 @@ export type ProjectUncheckedUpdateManyInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -562,6 +581,7 @@ export type ProjectCountOrderByAggregateInput = {
   name?: Prisma.SortOrder
   publicKey?: Prisma.SortOrder
   timezone?: Prisma.SortOrder
+  allowAnyOrigin?: Prisma.SortOrder
   slaFirstReminderMinutes?: Prisma.SortOrder
   slaSecondReminderMinutes?: Prisma.SortOrder
   slaEscalationMinutes?: Prisma.SortOrder
@@ -590,6 +610,7 @@ export type ProjectMaxOrderByAggregateInput = {
   name?: Prisma.SortOrder
   publicKey?: Prisma.SortOrder
   timezone?: Prisma.SortOrder
+  allowAnyOrigin?: Prisma.SortOrder
   slaFirstReminderMinutes?: Prisma.SortOrder
   slaSecondReminderMinutes?: Prisma.SortOrder
   slaEscalationMinutes?: Prisma.SortOrder
@@ -605,6 +626,7 @@ export type ProjectMinOrderByAggregateInput = {
   name?: Prisma.SortOrder
   publicKey?: Prisma.SortOrder
   timezone?: Prisma.SortOrder
+  allowAnyOrigin?: Prisma.SortOrder
   slaFirstReminderMinutes?: Prisma.SortOrder
   slaSecondReminderMinutes?: Prisma.SortOrder
   slaEscalationMinutes?: Prisma.SortOrder
@@ -675,6 +697,10 @@ export type StringFieldUpdateOperationsInput = {
   set?: string
 }
 
+export type BoolFieldUpdateOperationsInput = {
+  set?: boolean
+}
+
 export type ProjectCreateNestedOneWithoutDomainsInput = {
   create?: Prisma.XOR<Prisma.ProjectCreateWithoutDomainsInput, Prisma.ProjectUncheckedCreateWithoutDomainsInput>
   connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutDomainsInput
@@ -735,6 +761,7 @@ export type ProjectCreateWithoutAccountInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -756,6 +783,7 @@ export type ProjectUncheckedCreateWithoutAccountInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -807,6 +835,7 @@ export type ProjectScalarWhereInput = {
   name?: Prisma.StringFilter<"Project"> | string
   publicKey?: Prisma.StringFilter<"Project"> | string
   timezone?: Prisma.StringNullableFilter<"Project"> | string | null
+  allowAnyOrigin?: Prisma.BoolFilter<"Project"> | boolean
   slaFirstReminderMinutes?: Prisma.IntNullableFilter<"Project"> | number | null
   slaSecondReminderMinutes?: Prisma.IntNullableFilter<"Project"> | number | null
   slaEscalationMinutes?: Prisma.IntNullableFilter<"Project"> | number | null
@@ -823,6 +852,7 @@ export type ProjectCreateWithoutDomainsInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -845,6 +875,7 @@ export type ProjectUncheckedCreateWithoutDomainsInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -880,6 +911,7 @@ export type ProjectUpdateWithoutDomainsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -902,6 +934,7 @@ export type ProjectUncheckedUpdateWithoutDomainsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -921,6 +954,7 @@ export type ProjectCreateWithoutTelegramConnectionInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -943,6 +977,7 @@ export type ProjectUncheckedCreateWithoutTelegramConnectionInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -978,6 +1013,7 @@ export type ProjectUpdateWithoutTelegramConnectionInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1000,6 +1036,7 @@ export type ProjectUncheckedUpdateWithoutTelegramConnectionInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1019,6 +1056,7 @@ export type ProjectCreateWithoutEventsInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -1041,6 +1079,7 @@ export type ProjectUncheckedCreateWithoutEventsInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -1076,6 +1115,7 @@ export type ProjectUpdateWithoutEventsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1098,6 +1138,7 @@ export type ProjectUncheckedUpdateWithoutEventsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1117,6 +1158,7 @@ export type ProjectCreateWithoutUsersInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -1139,6 +1181,7 @@ export type ProjectUncheckedCreateWithoutUsersInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -1174,6 +1217,7 @@ export type ProjectUpdateWithoutUsersInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1196,6 +1240,7 @@ export type ProjectUncheckedUpdateWithoutUsersInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1216,6 +1261,7 @@ export type ProjectCreateManyAccountInput = {
   name: string
   publicKey: string
   timezone?: string | null
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: number | null
   slaSecondReminderMinutes?: number | null
   slaEscalationMinutes?: number | null
@@ -1232,6 +1278,7 @@ export type ProjectUpdateWithoutAccountInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1253,6 +1300,7 @@ export type ProjectUncheckedUpdateWithoutAccountInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1274,6 +1322,7 @@ export type ProjectUncheckedUpdateManyWithoutAccountInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   publicKey?: Prisma.StringFieldUpdateOperationsInput | string
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  allowAnyOrigin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   slaFirstReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaSecondReminderMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   slaEscalationMinutes?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1341,6 +1390,7 @@ export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   name?: boolean
   publicKey?: boolean
   timezone?: boolean
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: boolean
   slaSecondReminderMinutes?: boolean
   slaEscalationMinutes?: boolean
@@ -1365,6 +1415,7 @@ export type ProjectSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   name?: boolean
   publicKey?: boolean
   timezone?: boolean
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: boolean
   slaSecondReminderMinutes?: boolean
   slaEscalationMinutes?: boolean
@@ -1384,6 +1435,7 @@ export type ProjectSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   name?: boolean
   publicKey?: boolean
   timezone?: boolean
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: boolean
   slaSecondReminderMinutes?: boolean
   slaEscalationMinutes?: boolean
@@ -1403,6 +1455,7 @@ export type ProjectSelectScalar = {
   name?: boolean
   publicKey?: boolean
   timezone?: boolean
+  allowAnyOrigin?: boolean
   slaFirstReminderMinutes?: boolean
   slaSecondReminderMinutes?: boolean
   slaEscalationMinutes?: boolean
@@ -1415,7 +1468,7 @@ export type ProjectSelectScalar = {
   updatedAt?: boolean
 }
 
-export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "accountId" | "name" | "publicKey" | "timezone" | "slaFirstReminderMinutes" | "slaSecondReminderMinutes" | "slaEscalationMinutes" | "autocloseDays" | "escalationTgUserId" | "widgetSettings" | "texts" | "wizardSteps" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
+export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "accountId" | "name" | "publicKey" | "timezone" | "allowAnyOrigin" | "slaFirstReminderMinutes" | "slaSecondReminderMinutes" | "slaEscalationMinutes" | "autocloseDays" | "escalationTgUserId" | "widgetSettings" | "texts" | "wizardSteps" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
 export type ProjectInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   account?: boolean | Prisma.AccountDefaultArgs<ExtArgs>
   domains?: boolean | Prisma.Project$domainsArgs<ExtArgs>
@@ -1446,6 +1499,7 @@ export type $ProjectPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     name: string
     publicKey: string
     timezone: string | null
+    allowAnyOrigin: boolean
     slaFirstReminderMinutes: number | null
     slaSecondReminderMinutes: number | null
     slaEscalationMinutes: number | null
@@ -1889,6 +1943,7 @@ export interface ProjectFieldRefs {
   readonly name: Prisma.FieldRef<"Project", 'String'>
   readonly publicKey: Prisma.FieldRef<"Project", 'String'>
   readonly timezone: Prisma.FieldRef<"Project", 'String'>
+  readonly allowAnyOrigin: Prisma.FieldRef<"Project", 'Boolean'>
   readonly slaFirstReminderMinutes: Prisma.FieldRef<"Project", 'Int'>
   readonly slaSecondReminderMinutes: Prisma.FieldRef<"Project", 'Int'>
   readonly slaEscalationMinutes: Prisma.FieldRef<"Project", 'Int'>

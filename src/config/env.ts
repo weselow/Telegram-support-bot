@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { z } from 'zod';
+import { decodeEncryptionKey } from '../utils/encryption-key.js';
 
 config();
 
@@ -17,7 +18,17 @@ function isValidTimeZone(value: string): boolean {
   }
 }
 
-const envSchema = z.object({
+const TELEGRAM_ID_PATTERN = /^\d+$/;
+
+/** Список Telegram-номеров через запятую; пробелы вокруг номеров допустимы */
+function splitTelegramIds(value: string): string[] {
+  return value
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
+export const envSchema = z.object({
   BOT_TOKEN: z.string().min(1, 'BOT_TOKEN is required'),
   BOT_USERNAME: z.string().min(1, 'BOT_USERNAME is required'),
   SUPPORT_GROUP_ID: z.string().min(1, 'SUPPORT_GROUP_ID is required'),
@@ -48,6 +59,29 @@ const envSchema = z.object({
   // Домены сайтов, на которых стоит виджет, через запятую (кроме SUPPORT_DOMAIN)
   ALLOWED_ORIGINS: z.string().optional(),
   DADATA_API_KEY: z.string().optional(),
+
+  // Ключ, которым шифруются токены ботов проектов в базе (AES-256-GCM).
+  // 32 случайных байта в base64: openssl rand -base64 32. Потеря ключа —
+  // потеря всех сохранённых токенов, смена ключа требует перешифровки.
+  TOKEN_ENCRYPTION_KEY: z
+    .string()
+    .refine(
+      (value) => decodeEncryptionKey(value) !== null,
+      'TOKEN_ENCRYPTION_KEY must be 32 bytes encoded in base64'
+    ),
+
+  // Служебный бот сервиса: вход владельцев в админку и их уведомления
+  SERVICE_BOT_TOKEN: z.string().min(1, 'SERVICE_BOT_TOKEN is required'),
+  SERVICE_BOT_USERNAME: z.string().min(1, 'SERVICE_BOT_USERNAME is required'),
+
+  // Telegram-номера владельцев сервиса через запятую: 123456789,987654321
+  SERVICE_OWNER_TG_IDS: z
+    .string()
+    .refine((value) => {
+      const ids = splitTelegramIds(value);
+      return ids.length > 0 && ids.every((id) => TELEGRAM_ID_PATTERN.test(id));
+    }, 'SERVICE_OWNER_TG_IDS must be a comma separated list of Telegram user ids')
+    .transform((value) => splitTelegramIds(value).map((id) => BigInt(id))),
 });
 
 const parsed = envSchema.safeParse(process.env);

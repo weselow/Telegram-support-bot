@@ -124,6 +124,9 @@ model Project {
   // Часовой пояс (IANA) для времени в карточке и сообщениях
   timezone String?
 
+  // Приём обращений с любых сайтов, без проверки домена (запись * в ALLOWED_ORIGINS до переезда)
+  allowAnyOrigin Boolean @default(false) @map("allow_any_origin")
+
   // Сроки: напоминания SLA (минуты) и автозакрытие (дни)
   slaFirstReminderMinutes  Int? @map("sla_first_reminder_minutes")
   slaSecondReminderMinutes Int? @map("sla_second_reminder_minutes")
