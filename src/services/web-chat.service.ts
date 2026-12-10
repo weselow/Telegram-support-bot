@@ -7,9 +7,8 @@ import { autoChangeStatus } from './status.service.js';
 import { acceptVisitorMessage, type VisitorMessage } from './visitor-message.service.js';
 import { sendToUser } from '../http/ws/connection-manager.js';
 import { messages } from '../config/messages.js';
-import { getSupportDesk } from '../bot/bot-registry.js';
+import { getProjectBot, getSupportDesk } from '../bot/bot-registry.js';
 import type { SupportDesk } from './support-desk.js';
-import { env } from '../config/env.js';
 import { DEFAULT_PROJECT_ID } from '../constants/project.js';
 import { logger } from '../utils/logger.js';
 import { buildMediaUrls } from '../utils/media.js';
@@ -115,10 +114,7 @@ function getDeskForVisitor(user: User): SupportDesk {
  * Messages are saved to database and sent via WebSocket.
  */
 async function sendWebOnboardingMessages(userId: string, topicId: number): Promise<void> {
-  const onboardingTexts = [
-    messages.webOnboarding.ticketCreated,
-    messages.webOnboarding.askPhone,
-  ];
+  const onboardingTexts = [messages.webOnboarding.ticketCreated, messages.webOnboarding.askPhone];
 
   for (const text of onboardingTexts) {
     // Save to database
@@ -288,7 +284,11 @@ export async function initSession(
  */
 export async function getHistory(
   sessionId: string,
-  options: { limit?: number | undefined; before?: string | undefined; after?: string | undefined } = {}
+  options: {
+    limit?: number | undefined;
+    before?: string | undefined;
+    after?: string | undefined;
+  } = {}
 ): Promise<HistoryResult> {
   const user = await requireWebUser(sessionId);
 
@@ -337,7 +337,11 @@ export async function getStatus(sessionId: string): Promise<ChatStatus> {
 /**
  * Send a message from web chat
  */
-export async function sendMessage(sessionId: string, text: string, replyTo?: string): Promise<ChatMessage> {
+export async function sendMessage(
+  sessionId: string,
+  text: string,
+  replyTo?: string
+): Promise<ChatMessage> {
   const user = await requireWebUser(sessionId);
   const replyTarget = await findReplyTarget(replyTo, user.id);
 
@@ -358,8 +362,17 @@ export async function sendMessage(sessionId: string, text: string, replyTo?: str
 export async function linkTelegram(sessionId: string): Promise<LinkTelegramResult> {
   const user = await requireWebUser(sessionId);
 
+  // Ссылку примет только бот проекта посетителя (processLinkToken) — на него и ведём
+  const botUsername = getProjectBot(user.projectId)?.botInfo.username;
+  if (!botUsername) {
+    logger.warn(
+      { projectId: user.projectId, userId: user.id },
+      'Project bot is not running, Telegram link not created'
+    );
+    throw new Error('Project bot is not running');
+  }
+
   const linkToken = await webLinkTokenRepository.create(user.id);
-  const botUsername = env.BOT_USERNAME;
   const telegramUrl = `https://t.me/${botUsername}?start=${linkToken.token}`;
 
   logger.info({ userId: user.id, token: linkToken.token }, 'Created Telegram link token');
@@ -413,17 +426,39 @@ export async function closeTicket(
   };
 }
 
+/** Аккаунт Telegram, который открыл ссылку привязки */
+export interface TelegramAccount {
+  tgUserId: bigint;
+  tgUsername: string | null;
+  tgFirstName: string;
+}
+
 /**
- * Process link token from Telegram /start command
+ * Привязать аккаунт Telegram к посетителю виджета по ссылке из /start.
+ * botProjectId — проект бота, в котором открыли ссылку. Посетитель другого
+ * проекта — ссылка недействительна для этого бота: null и предупреждение, ссылка
+ * не гасится (её ещё можно открыть в боте своего проекта).
  */
 export async function processLinkToken(
   token: string,
-  tgUserId: bigint,
-  tgUsername: string | null,
-  tgFirstName: string
+  botProjectId: number,
+  account: TelegramAccount
 ): Promise<User | null> {
+  const { tgUserId, tgUsername, tgFirstName } = account;
   const linkToken = await webLinkTokenRepository.findValidByToken(token);
   if (!linkToken) {
+    return null;
+  }
+
+  const visitor = await userRepository.findById(linkToken.userId);
+  if (!visitor) {
+    return null;
+  }
+  if (visitor.projectId !== botProjectId) {
+    logger.warn(
+      { botProjectId, visitorProjectId: visitor.projectId, userId: visitor.id },
+      'Link token opened in a bot of another project'
+    );
     return null;
   }
 
@@ -468,7 +503,10 @@ export async function sendFile(
     },
   });
 
-  logger.info({ userId: user.id, messageId: message.id, fileName, category }, 'Web file sent to topic');
+  logger.info(
+    { userId: user.id, messageId: message.id, fileName, category },
+    'Web file sent to topic'
+  );
 
   return {
     messageId: message.id,

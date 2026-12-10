@@ -55,11 +55,11 @@ vi.mock('../../../bot/bot-registry.js', async (importOriginal) => {
   const { bot: projectBot } = await import('../../../bot/bot.js');
   return {
     ...actual,
-    getSupportDesk: (projectId: number) => ({
+    getSupportDesk: vi.fn((projectId: number) => ({
       api: projectBot.api,
       projectId,
       groupId: -1001234567890,
-    }),
+    })),
   };
 });
 
@@ -80,6 +80,7 @@ vi.mock('../../../services/rate-limit.service.js', () => ({
 import { registerWebSocket } from '../websocket.js';
 import { sendToUser } from '../connection-manager.js';
 import { bot } from '../../../bot/bot.js';
+import { getSupportDesk } from '../../../bot/bot-registry.js';
 import { checkKeyRateLimit } from '../../../services/rate-limit.service.js';
 
 describe('WebSocket Integration', () => {
@@ -487,14 +488,43 @@ describe('WebSocket Integration', () => {
         // Wait a bit for async processing
         await new Promise((r) => setTimeout(r, 100));
 
+        expect(vi.mocked(getSupportDesk)).toHaveBeenCalledWith(DEFAULT_PROJECT_ID);
         expect(vi.mocked(bot.api.sendChatAction)).toHaveBeenCalledWith(
-          '-1001234567890',
+          -1001234567890,
           'typing',
           { message_thread_id: 116 }
         );
 
         await closeClient(ws);
       } finally {
+        await prisma.user.delete({ where: { id: testUser.id } }).catch(() => {});
+      }
+    });
+
+    it('should skip typing when the project has no support desk', async () => {
+      const testUser = await createUserWithHistory({
+        webSessionId: '550e8400-e29b-41d4-a716-446655440090',
+        status: 'NEW',
+        topicId: 118,
+      });
+      const deskOfProject = vi.mocked(getSupportDesk).getMockImplementation();
+      vi.mocked(getSupportDesk).mockReturnValue(null);
+
+      try {
+        const ws = await createClient(testUser.webSessionId!);
+        await waitForMessage(ws); // connected
+
+        ws.send(JSON.stringify({ type: 'typing', data: { isTyping: true } }));
+
+        await new Promise((r) => setTimeout(r, 100));
+
+        expect(vi.mocked(bot.api.sendChatAction)).not.toHaveBeenCalled();
+
+        await closeClient(ws);
+      } finally {
+        if (deskOfProject) {
+          vi.mocked(getSupportDesk).mockImplementation(deskOfProject);
+        }
         await prisma.user.delete({ where: { id: testUser.id } }).catch(() => {});
       }
     });

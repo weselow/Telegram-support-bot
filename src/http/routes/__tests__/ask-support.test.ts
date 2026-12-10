@@ -48,124 +48,90 @@ describe('ask-support', () => {
   });
 
   describe('getRedirectData', () => {
-    it('should return data and delete from Redis atomically', async () => {
-      const redirectData: RedirectData = {
-        ip: '8.8.8.8',
-        sourceUrl: 'https://example.com',
-        city: 'Москва',
-        geoipResponse: null,
-        createdAt: '2025-12-27T12:00:00.000Z',
-      };
+    const redirectData: RedirectData = {
+      projectId: 1,
+      ip: '8.8.8.8',
+      sourceUrl: 'https://example.com',
+      city: 'Москва',
+      geoipResponse: null,
+      createdAt: '2025-12-27T12:00:00.000Z',
+    };
 
+    /** Redis с одной записью короткой ссылки; getdel забирает её */
+    function redisWith(stored: string | null) {
       const mockRedis = {
-        getdel: vi.fn().mockResolvedValue(JSON.stringify(redirectData)),
+        get: vi.fn().mockResolvedValue(stored),
+        getdel: vi.fn().mockResolvedValue(stored),
         setex: vi.fn(),
       };
       vi.mocked(getRedisClient).mockReturnValue(mockRedis as never);
+      return mockRedis;
+    }
 
-      const result = await getRedirectData('abc12345');
+    it('should return data and delete it from Redis in the bot of its project', async () => {
+      const mockRedis = redisWith(JSON.stringify(redirectData));
 
-      expect(result).toEqual(redirectData);
+      const result = await getRedirectData('abc12345', 1);
+
+      expect(result).toEqual({ status: 'found', data: redirectData });
       expect(mockRedis.getdel).toHaveBeenCalledWith('redirect:abc12345');
     });
 
-    it('should return null when data not found', async () => {
-      const mockRedis = {
-        getdel: vi.fn().mockResolvedValue(null),
-        setex: vi.fn(),
-      };
-      vi.mocked(getRedisClient).mockReturnValue(mockRedis as never);
+    it('should refuse the link of project 1 in the bot of project 2 and keep it', async () => {
+      const mockRedis = redisWith(JSON.stringify(redirectData));
 
-      const result = await getRedirectData('nonexistent');
+      const result = await getRedirectData('abc12345', 2);
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ status: 'otherProject' });
+      expect(mockRedis.getdel).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        { shortId: 'abc12345', botProjectId: 2, linkProjectId: 1 },
+        'Support link opened in a bot of another project',
+      );
     });
 
-    it('should return null and log error on Redis failure', async () => {
-      const mockRedis = {
-        getdel: vi.fn().mockRejectedValue(new Error('Redis error')),
-        setex: vi.fn(),
-      };
-      vi.mocked(getRedisClient).mockReturnValue(mockRedis as never);
+    it('should accept an old link without a project in any bot', async () => {
+      const { projectId: _projectId, ...oldLink } = redirectData;
+      redisWith(JSON.stringify(oldLink));
 
-      const result = await getRedirectData('abc12345');
+      const result = await getRedirectData('abc12345', 2);
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ status: 'found', data: oldLink });
+    });
+
+    it('should report not found when data not found', async () => {
+      redisWith(null);
+
+      expect(await getRedirectData('nonexistent', 1)).toEqual({ status: 'notFound' });
+    });
+
+    it('should report not found when another bot claimed the link first', async () => {
+      const mockRedis = redisWith(JSON.stringify(redirectData));
+      mockRedis.getdel.mockResolvedValue(null);
+
+      expect(await getRedirectData('abc12345', 1)).toEqual({ status: 'notFound' });
+    });
+
+    it('should report not found and log error on Redis failure', async () => {
+      const mockRedis = redisWith(null);
+      mockRedis.get.mockRejectedValue(new Error('Redis error'));
+
+      const result = await getRedirectData('abc12345', 1);
+
+      expect(result).toEqual({ status: 'notFound' });
       expect(logger.error).toHaveBeenCalledWith(
         expect.objectContaining({ shortId: 'abc12345' }),
         'Failed to get redirect data',
       );
     });
 
-    it('should return null on invalid JSON', async () => {
-      const mockRedis = {
-        getdel: vi.fn().mockResolvedValue('not valid json'),
-        setex: vi.fn(),
-      };
-      vi.mocked(getRedisClient).mockReturnValue(mockRedis as never);
+    it('should report not found on invalid JSON', async () => {
+      redisWith('not valid json');
 
-      const result = await getRedirectData('abc12345');
+      const result = await getRedirectData('abc12345', 1);
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ status: 'notFound' });
       expect(logger.error).toHaveBeenCalled();
-    });
-
-    it('should handle redirect data with null optional fields', async () => {
-      const redirectData: RedirectData = {
-        ip: '1.2.3.4',
-        sourceUrl: null,
-        city: null,
-        geoipResponse: null,
-        createdAt: '2025-12-27T12:00:00.000Z',
-      };
-
-      const mockRedis = {
-        getdel: vi.fn().mockResolvedValue(JSON.stringify(redirectData)),
-        setex: vi.fn(),
-      };
-      vi.mocked(getRedisClient).mockReturnValue(mockRedis as never);
-
-      const result = await getRedirectData('abc12345');
-
-      expect(result).toEqual(redirectData);
-      expect(result?.sourceUrl).toBeNull();
-      expect(result?.city).toBeNull();
-    });
-
-    it('should handle redirect data with full geoipResponse', async () => {
-      const redirectData: RedirectData = {
-        ip: '8.8.8.8',
-        sourceUrl: 'https://example.com/page',
-        city: 'Москва',
-        geoipResponse: {
-          value: 'Москва',
-          unrestricted_value: 'Москва',
-          data: {
-            country: 'Россия',
-            country_iso_code: 'RU',
-            federal_district: 'Центральный',
-            region_with_type: 'г Москва',
-            region: 'Москва',
-            city_with_type: 'г Москва',
-            city: 'Москва',
-            settlement_with_type: null,
-            settlement: null,
-            postal_code: '101000',
-          },
-        },
-        createdAt: '2025-12-27T12:00:00.000Z',
-      };
-
-      const mockRedis = {
-        getdel: vi.fn().mockResolvedValue(JSON.stringify(redirectData)),
-        setex: vi.fn(),
-      };
-      vi.mocked(getRedisClient).mockReturnValue(mockRedis as never);
-
-      const result = await getRedirectData('abc12345');
-
-      expect(result).toEqual(redirectData);
-      expect(result?.geoipResponse?.data.city).toBe('Москва');
     });
   });
 
@@ -200,7 +166,11 @@ describe('ask-support', () => {
 
       expect(response.statusCode).toBe(302);
       expect(response.headers.location).toMatch(/^https:\/\/t\.me\/test_bot\?start=[0-9a-f]{8}$/);
-      expect(mockRedis.setex).toHaveBeenCalled();
+      expect(mockRedis.setex).toHaveBeenCalledWith(
+        expect.any(String),
+        3600,
+        expect.stringContaining('"projectId":1'),
+      );
       expect(logger.info).toHaveBeenCalledWith(
         expect.objectContaining({ shortId: expect.any(String) }),
         'Created redirect entry',

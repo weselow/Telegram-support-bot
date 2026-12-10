@@ -74,6 +74,8 @@ const getSupportDesk = vi.fn();
 
 vi.mock('../../bot/bot-registry.js', () => ({
   getSupportDesk: (projectId: number) => getSupportDesk(projectId) as unknown,
+  // Личка посетителя пишет ботом проекта из реестра — той же заглушкой sendMessage
+  getProjectBot: () => ({ api: deskApi }),
 }));
 
 /** Группа поддержки проекта обращения — со стола поддержки из реестра, не из окружения */

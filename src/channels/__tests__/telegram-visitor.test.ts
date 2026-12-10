@@ -7,24 +7,9 @@ import { defaultSettings } from '../../config/settings.js';
 import type { SupportReply } from '../types.js';
 import { telegramVisitor } from '../telegram-visitor.js';
 
-vi.mock('../../bot/bot.js', () => ({
-  bot: {
-    api: {
-      sendMessage: vi.fn(),
-      sendPhoto: vi.fn(),
-      sendVideo: vi.fn(),
-      sendDocument: vi.fn(),
-      sendVoice: vi.fn(),
-      sendAudio: vi.fn(),
-      sendVideoNote: vi.fn(),
-      sendSticker: vi.fn(),
-      sendAnimation: vi.fn(),
-      sendContact: vi.fn(),
-      sendLocation: vi.fn(),
-      editMessageText: vi.fn(),
-      editMessageCaption: vi.fn(),
-    },
-  },
+// Бот проекта посетителя берётся из реестра; у каждого проекта свой
+vi.mock('../../bot/bot-registry.js', () => ({
+  getProjectBot: vi.fn(),
 }));
 
 // Число дней берётся из настроек проекта посетителя; сборка настроек — настоящая, заглушена база
@@ -247,8 +232,27 @@ const RECORD: MessageMap = {
   createdAt: new Date('2026-12-10T08:30:00Z'),
 };
 
+function createApi(): TelegramApi {
+  return {
+    sendMessage: vi.fn(),
+    sendPhoto: vi.fn(),
+    sendVideo: vi.fn(),
+    sendDocument: vi.fn(),
+    sendVoice: vi.fn(),
+    sendAudio: vi.fn(),
+    sendVideoNote: vi.fn(),
+    sendSticker: vi.fn(),
+    sendAnimation: vi.fn(),
+    sendContact: vi.fn(),
+    sendLocation: vi.fn(),
+    editMessageText: vi.fn(),
+    editMessageCaption: vi.fn(),
+  };
+}
+
 describe('telegram-visitor', () => {
   let api: TelegramApi;
+  let getProjectBot: Mock;
   let findProject: Mock;
   let warn: Mock;
   let error: Mock;
@@ -260,14 +264,52 @@ describe('telegram-visitor', () => {
       .findById as Mock;
     findProject.mockResolvedValue({ id: 1, autocloseDays: null, timezone: null });
 
-    const { bot } = await import('../../bot/bot.js');
-    api = bot.api as unknown as typeof api;
+    api = createApi();
+    getProjectBot = (await import('../../bot/bot-registry.js')).getProjectBot as Mock;
+    getProjectBot.mockReturnValue({ api });
     const { logger } = await import('../../utils/logger.js');
     warn = logger.warn as Mock;
     error = logger.error as Mock;
   });
 
   describe('deliverReply', () => {
+    describe('bot of the visitor project', () => {
+      it('should send the reply to a visitor of project 2 with the bot of project 2', async () => {
+        const projectTwoApi = createApi();
+        projectTwoApi.sendMessage.mockResolvedValue({ message_id: 7 });
+        getProjectBot.mockImplementation((projectId: number) =>
+          projectId === 2 ? { api: projectTwoApi } : { api }
+        );
+
+        const result = await telegramVisitor.deliverReply(
+          { ...VISITOR, projectId: 2 },
+          { text: 'Ответ' },
+          RECORD
+        );
+
+        expect(result).toEqual({ delivered: true, messageId: 7 });
+        expect(getProjectBot).toHaveBeenCalledWith(2);
+        expect(projectTwoApi.sendMessage).toHaveBeenCalledWith(123456, 'Ответ', RESOLVE_BUTTON);
+        expect(api.sendMessage).not.toHaveBeenCalled();
+      });
+
+      it('should report a failure without throwing when the project bot is not running', async () => {
+        getProjectBot.mockReturnValue(null);
+
+        const result = await telegramVisitor.deliverReply(
+          { ...VISITOR, projectId: 2 },
+          { text: 'Ответ' },
+          RECORD
+        );
+
+        expect(result).toEqual({ delivered: false, failure: 'bot_not_running' });
+        expect(warn).toHaveBeenCalledWith(
+          { projectId: 2, userId: 'user-1', action: 'deliverReply' },
+          'Project bot is not running, nothing sent to the visitor DM'
+        );
+      });
+    });
+
     describe('by the topic message', () => {
       it('should send the text with the resolve button and return the dm message id', async () => {
         api.sendMessage.mockResolvedValue({ message_id: 1 });
@@ -766,6 +808,32 @@ describe('telegram-visitor', () => {
         telegramVisitor.editReply?.({ ...VISITOR, tgUserId: null }, reply, RECORD)
       ).rejects.toThrow('Telegram account');
     });
+
+    it('should edit with the bot of the visitor project', async () => {
+      const projectTwoApi = createApi();
+      projectTwoApi.editMessageText.mockResolvedValue({});
+      getProjectBot.mockImplementation((projectId: number) =>
+        projectId === 2 ? { api: projectTwoApi } : { api }
+      );
+
+      await telegramVisitor.editReply?.({ ...VISITOR, projectId: 2 }, { text: 'Новый' }, RECORD);
+
+      expect(projectTwoApi.editMessageText).toHaveBeenCalledWith(123456, 999, 'Новый');
+      expect(api.editMessageText).not.toHaveBeenCalled();
+    });
+
+    it('should only warn when the project bot is not running', async () => {
+      getProjectBot.mockReturnValue(null);
+
+      await expect(
+        telegramVisitor.editReply?.(VISITOR, { text: 'Новый текст' }, RECORD)
+      ).resolves.toBeUndefined();
+
+      expect(warn).toHaveBeenCalledWith(
+        { projectId: 1, userId: 'user-1', action: 'editReply' },
+        'Project bot is not running, nothing sent to the visitor DM'
+      );
+    });
   });
 
   describe('notifyAutoclosed', () => {
@@ -804,6 +872,18 @@ describe('telegram-visitor', () => {
       const visitor = { ...VISITOR, tgUserId: null };
 
       await expect(telegramVisitor.notifyAutoclosed?.(visitor)).rejects.toThrow('Telegram account');
+    });
+
+    it('should only warn when the project bot is not running', async () => {
+      getProjectBot.mockReturnValue(null);
+
+      await expect(telegramVisitor.notifyAutoclosed?.(VISITOR)).resolves.toBeUndefined();
+
+      expect(api.sendMessage).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        { projectId: 1, userId: 'user-1', action: 'notifyAutoclosed' },
+        'Project bot is not running, nothing sent to the visitor DM'
+      );
     });
   });
 

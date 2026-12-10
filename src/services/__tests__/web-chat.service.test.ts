@@ -60,16 +60,11 @@ vi.mock('../autoclose.service.js', () => ({
 
 vi.mock('../../bot/bot-registry.js', () => ({
   getSupportDesk: vi.fn(),
+  getProjectBot: vi.fn(),
 }));
 
 /** Группа поддержки проекта посетителя — со стола поддержки из реестра, не из окружения */
 const PROJECT_GROUP_ID = -1009876543210;
-
-vi.mock('../../config/env.js', () => ({
-  env: {
-    BOT_USERNAME: 'test_bot',
-  },
-}));
 
 vi.mock('../../utils/logger.js', () => ({
   logger: {
@@ -104,6 +99,7 @@ describe('web-chat.service', () => {
   };
   let desk: { api: typeof bot.api; projectId: number; groupId: number };
   let getSupportDesk: Mock;
+  let getProjectBot: Mock;
   let openSupportTicket: Mock;
   let autoChangeStatus: Mock;
   let reopenTicket: Mock;
@@ -153,6 +149,10 @@ describe('web-chat.service', () => {
     desk = { api: bot.api, projectId: 1, groupId: PROJECT_GROUP_ID };
     getSupportDesk = registry.getSupportDesk as Mock;
     getSupportDesk.mockReturnValue(desk);
+    getProjectBot = registry.getProjectBot as Mock;
+    getProjectBot.mockImplementation((projectId: number) => ({
+      botInfo: { username: `project_${String(projectId)}_bot` },
+    }));
     openSupportTicket = topicService.openSupportTicket as Mock;
     autoChangeStatus = statusService.autoChangeStatus as Mock;
     reopenTicket = statusService.reopenTicket as Mock;
@@ -949,8 +949,30 @@ describe('web-chat.service', () => {
       const result = await linkTelegram('session-123');
 
       expect(result.token).toBe('abc123');
-      expect(result.telegramUrl).toBe('https://t.me/test_bot?start=abc123');
+      expect(result.telegramUrl).toBe('https://t.me/project_1_bot?start=abc123');
       expect(result.expiresAt).toBe('2025-01-01T01:00:00.000Z');
+    });
+
+    it('should lead to the bot of the visitor project', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, projectId: 2 });
+      webLinkTokenRepository.create.mockResolvedValue({
+        id: 'token-1',
+        token: 'abc123',
+        expiresAt: new Date('2025-01-01T01:00:00Z'),
+      });
+
+      const result = await linkTelegram('session-123');
+
+      expect(getProjectBot).toHaveBeenCalledWith(2);
+      expect(result.telegramUrl).toBe('https://t.me/project_2_bot?start=abc123');
+    });
+
+    it('should create no link when the project bot is not running', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue(mockUser);
+      getProjectBot.mockReturnValue(null);
+
+      await expect(linkTelegram('session-123')).rejects.toThrow('Project bot is not running');
+      expect(webLinkTokenRepository.create).not.toHaveBeenCalled();
     });
 
     it('should throw error when session not found', async () => {
@@ -1057,13 +1079,16 @@ describe('web-chat.service', () => {
   });
 
   describe('processLinkToken', () => {
+    const account = { tgUserId: BigInt(123456), tgUsername: 'johndoe', tgFirstName: 'John' };
+
     it('should link telegram account when token valid', async () => {
       const mockToken = { id: 'token-1', token: 'abc123', userId: 'user-1' };
       const linkedUser = { ...mockUser, tgUserId: BigInt(123456) };
       webLinkTokenRepository.findValidByToken.mockResolvedValue(mockToken);
+      userRepository.findById.mockResolvedValue(mockUser);
       userRepository.linkTelegramAccount.mockResolvedValue(linkedUser);
 
-      const result = await processLinkToken('abc123', BigInt(123456), 'johndoe', 'John');
+      const result = await processLinkToken('abc123', 1, account);
 
       expect(webLinkTokenRepository.markUsed).toHaveBeenCalledWith('token-1');
       expect(userRepository.linkTelegramAccount).toHaveBeenCalledWith(
@@ -1078,9 +1103,41 @@ describe('web-chat.service', () => {
     it('should return null when token not found', async () => {
       webLinkTokenRepository.findValidByToken.mockResolvedValue(null);
 
-      const result = await processLinkToken('invalid', BigInt(123456), null, 'John');
+      const result = await processLinkToken('invalid', 1, { ...account, tgUsername: null });
 
       expect(result).toBeNull();
+      expect(webLinkTokenRepository.markUsed).not.toHaveBeenCalled();
+    });
+
+    it('should refuse the link of project A opened in the bot of project B and keep it', async () => {
+      const { logger } = await import('../../utils/logger.js');
+      webLinkTokenRepository.findValidByToken.mockResolvedValue({
+        id: 'token-1',
+        token: 'abc123',
+        userId: 'user-1',
+      });
+      userRepository.findById.mockResolvedValue({ ...mockUser, projectId: 1 });
+
+      const result = await processLinkToken('abc123', 2, account);
+
+      expect(result).toBeNull();
+      expect(webLinkTokenRepository.markUsed).not.toHaveBeenCalled();
+      expect(userRepository.linkTelegramAccount).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        { botProjectId: 2, visitorProjectId: 1, userId: 'user-1' },
+        'Link token opened in a bot of another project'
+      );
+    });
+
+    it('should return null when the visitor of the link is gone', async () => {
+      webLinkTokenRepository.findValidByToken.mockResolvedValue({
+        id: 'token-1',
+        token: 'abc123',
+        userId: 'user-1',
+      });
+      userRepository.findById.mockResolvedValue(null);
+
+      expect(await processLinkToken('abc123', 1, account)).toBeNull();
       expect(webLinkTokenRepository.markUsed).not.toHaveBeenCalled();
     });
   });

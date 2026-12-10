@@ -4,8 +4,7 @@ import { sendToSession, updateConnectionActivity } from './connection-manager.js
 import { closeTicket, sendMessage } from '../../services/web-chat.service.js';
 import { checkKeyRateLimit } from '../../services/rate-limit.service.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
-import { bot } from '../../bot/bot.js';
-import { env } from '../../config/env.js';
+import { getSupportDesk } from '../../bot/bot-registry.js';
 import { logger } from '../../utils/logger.js';
 
 const MESSAGE_MAX_LENGTH = 4000;
@@ -86,7 +85,10 @@ async function handleMessage(
 
   // Rate limiting
   const rateLimitKey = `${WS_RATE_LIMIT_KEY_PREFIX}${session.userId}`;
-  const rateLimitResult = await checkKeyRateLimit(rateLimitKey, { maxRequests: 20, windowSeconds: 60 });
+  const rateLimitResult = await checkKeyRateLimit(rateLimitKey, {
+    maxRequests: 20,
+    windowSeconds: 60,
+  });
   if (!rateLimitResult.allowed) {
     sendError(ws, 'RATE_LIMITED', 'Too many messages');
     return;
@@ -109,10 +111,7 @@ async function handleMessage(
   }
 }
 
-async function handleTyping(
-  data: { isTyping: boolean },
-  session: SessionInfo
-): Promise<void> {
+async function handleTyping(data: { isTyping: boolean }, session: SessionInfo): Promise<void> {
   // Only forward when user starts typing
   if (!data.isTyping) {
     return;
@@ -125,12 +124,24 @@ async function handleTyping(
       return;
     }
 
-    // Send typing action to support topic
-    await bot.api.sendChatAction(env.SUPPORT_GROUP_ID, 'typing', {
+    // «Печатает» — в тему группы поддержки проекта посетителя; нет стола — некуда
+    const desk = getSupportDesk(user.projectId);
+    if (!desk) {
+      logger.debug(
+        { sessionId: session.sessionId, projectId: user.projectId },
+        'No support desk for typing indicator'
+      );
+      return;
+    }
+
+    await desk.api.sendChatAction(desk.groupId, 'typing', {
       message_thread_id: user.topicId,
     });
 
-    logger.debug({ sessionId: session.sessionId, topicId: user.topicId }, 'Typing indicator sent to topic');
+    logger.debug(
+      { sessionId: session.sessionId, topicId: user.topicId },
+      'Typing indicator sent to topic'
+    );
   } catch (error) {
     // Non-critical, just log
     logger.debug({ error, sessionId: session.sessionId }, 'Failed to send typing indicator');
@@ -143,11 +154,7 @@ async function handleClose(
   session: SessionInfo
 ): Promise<void> {
   try {
-    const result = await closeTicket(
-      session.sessionId,
-      data.resolved,
-      data.feedback
-    );
+    const result = await closeTicket(session.sessionId, data.resolved, data.feedback);
 
     sendToSession(session.sessionId, 'status', {
       status: result.status,
@@ -165,9 +172,11 @@ async function handleClose(
 
 function sendError(ws: WebSocket, code: string, message: string): void {
   if (ws.readyState === 1) {
-    ws.send(JSON.stringify({
-      type: 'error',
-      data: { code, message },
-    }));
+    ws.send(
+      JSON.stringify({
+        type: 'error',
+        data: { code, message },
+      })
+    );
   }
 }
