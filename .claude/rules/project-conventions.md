@@ -1,6 +1,6 @@
 # Project Conventions
 
-Извлечено из кода 2026-07-28. Два отдельных пакета: бэкенд (`src/`) и встраиваемый виджет чата (`chat-widget/`) — у них **разные** соглашения, не переносить одни на другой. Модули каналов посетителя (`src/channels/`) и их потоки сверены с кодом 2026-12-10.
+Извлечено из кода 2026-07-28. Три отдельных пакета: бэкенд (`src/`), встраиваемый виджет чата (`chat-widget/`) и кабинет (`admin/`, раздел «admin/» ниже) — у них **разные** соглашения, не переносить одни на другой. Модули каналов посетителя (`src/channels/`) и их потоки сверены с кодом 2026-12-10.
 
 ## Tech Stack
 
@@ -26,7 +26,7 @@
 ### Инфраструктура
 - docker-compose: только локальная разработка — `app` + postgres + redis; образ `ghcr.io/weselow/telegram-support-bot`
 - Production — Coolify: приложение, PostgreSQL и Redis отдельными ресурсами, HTTPS и домен на встроенном прокси. Подробности в `docs/deployment/README.md`
-- GitHub Actions: `test.yml` (линт+typecheck, юнит-тесты с покрытием, интеграционные тесты на postgres:5433/redis:6380), `deploy.yml` (сборка образа → webhook Coolify), `claude*.yml`
+- GitHub Actions: `test.yml` (линт+typecheck, юнит-тесты с покрытием, интеграционные тесты на postgres:5433/redis:6380, отдельная задача `admin` для кабинета), `deploy.yml` (сборка образа → webhook Coolify), `claude*.yml`
 
 ## Architecture
 
@@ -125,6 +125,21 @@ config/settings.json          сроки SLA и автозакрытия (про
 - **Структура:** Arrange-Act-Assert без комментариев-заголовков; тестовые данные — объектные литералы прямо в тесте, построителей и фабрик нет
 - **Интеграционные тесты:** отдельный `vitest.integration.config.ts`, **настоящая** PostgreSQL в Docker на порту 5433. Каждый запуск заводит собственную базу `support_bot_test_<метка>_<случайное>` (`globalSetup.ts` создаёт её, накатывает миграции и удаляет после прогона) — так два одновременных запуска не затирают данные друг другу. Адрес базы вычисляется в одном месте: `src/db/__tests__/test-database-url.ts`; если `DATABASE_URL_TEST` задана снаружи (CI), она используется как есть. Переменные окружения задаются в `integration-setup.ts`. Запуск: `pnpm run test:integration` (нужен `docker compose up -d postgres redis`)
 - **Покрытие:** порог 60% по всем метрикам; большой список исключений в `vitest.config.ts` — при добавлении тестов на файл из списка убрать его оттуда
+
+## admin/ (кабинет)
+
+Сделан 2026-12-10 (9u9.6.2). Отдельный пакет, как `chat-widget/`: свой `package.json` и свой `pnpm-lock.yaml`, рабочего пространства pnpm нет. Соглашения бэкенда сюда не переносятся.
+
+- **Стек:** React 19, Vite 8, TypeScript strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), react-router 7. Тесты — Vitest + jsdom + @testing-library/react, порог покрытия 60%. Наборов компонентов и CSS-библиотек нет
+- **Стиль кода:** как в виджете — без точек с запятой, импорты без расширения. Компоненты — функции, файл компонента `PascalCase.tsx`, остальное — kebab-case
+- **Сборка и раздача:** `base: '/admin/'`; Vite собирает в `admin/dist`, Dockerfile (этап `admin-builder`) кладёт её в `public/admin`, Fastify раздаёт модулем `src/http/admin-static.ts`: файл есть — он, иначе `index.html`; `assets/*` — на год, `index.html` — `no-cache`; на `/admin` строгая политика безопасности — встроенные скрипты, стили с чужих адресов и шрифты с чужих адресов не работают
+- **Разработка:** `pnpm dev` в `admin/` (порт 5174), запросы `/api` уходят на `http://localhost:3000`
+- **Запросы:** только через `src/api/client.ts` (`apiRequest`: разбор `{ success, data | error }`, ошибка — `ApiError`, ответ 401 переводит на экран входа; `describeError` — текст для человека). На раздел — свой файл `src/api/<раздел>.ts`
+- **Сессия:** `SessionProvider` держит ответ `GET /api/admin/me`; ворота `RequireSession` (нет входа → `/login`, заявка PENDING → экран ожидания) и `RequireServiceOwner` (разделы владельца сервиса)
+- **Адреса и меню:** все адреса — в `src/routes.tsx`, пункты меню, вкладки настроек и шаги мастера — в `src/layout/navigation.ts`. Разделы проекта — `/projects/:projectId/<раздел>`, мастер — `/projects/new` (шаг 1) и `/projects/:projectId/setup/<шаг>`. Каждая страница — свой файл в `src/pages/`; задача экрана правит свою страницу и свой файл запросов, а не список адресов
+- **Оформление:** переменные — `src/styles/tokens.css` (из `docs/saas-platform/mockups/mockup.css`), общие классы — `base.css`, каркас — `layout.css`. Разметка страниц — по макетам `docs/saas-platform/mockups/`. На экране уже 860px меню сворачивается под кнопку «Меню»
+- **Тесты:** рядом с кодом (`*.test.ts(x)`), внешний `describe` — имя модуля или компонента. Сервер подменяется `fakeServer` из `src/test/render-app.tsx`, приложение целиком — `renderApp(путь)`
+- **Тексты интерфейса** — на русском; у полей метки, фокус виден, действия — `<button>`, переходы — ссылки
 
 ## Do NOT Use
 
