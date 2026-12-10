@@ -1017,17 +1017,26 @@ describe('web-chat.service', () => {
       await expect(closeTicket('invalid-session', true)).rejects.toThrow('Session not found');
     });
 
-    it('should not close the ticket when the project of the visitor has no support desk', async () => {
+    it('should still close the ticket when the project of the visitor has no support desk', async () => {
+      const { logger } = await import('../../utils/logger.js');
       getSupportDesk.mockReturnValue(null);
-      userRepository.findByWebSessionId.mockResolvedValue({
-        ...mockUser,
-        topicId: 100,
-        status: 'IN_PROGRESS',
+      const userWithTopic = { ...mockUser, topicId: 100, status: 'IN_PROGRESS' };
+      userRepository.findByWebSessionId.mockResolvedValue(userWithTopic);
+      autoChangeStatus.mockResolvedValue({
+        changed: true,
+        oldStatus: 'IN_PROGRESS',
+        newStatus: 'CLOSED',
       });
 
-      await expect(closeTicket('session-123', true)).rejects.toThrow('Support desk unavailable');
-      expect(autoChangeStatus).not.toHaveBeenCalled();
+      const result = await closeTicket('session-123', true);
+
+      expect(autoChangeStatus).toHaveBeenCalledWith(null, userWithTopic, 'CLIENT_RESOLVED');
       expect(bot.api.sendMessage).not.toHaveBeenCalled();
+      expect(result.status).toBe('CLOSED');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: userWithTopic.projectId, userId: userWithTopic.id }),
+        'Project support desk unavailable, web close note not sent'
+      );
     });
 
     it('should throw error when ticket already closed', async () => {

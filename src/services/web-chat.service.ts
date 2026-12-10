@@ -97,7 +97,7 @@ async function requireWebUser(sessionId: string): Promise<User> {
  * Стол поддержки проекта посетителя. Бот проекта не запущен или группы нет — сообщение
  * некуда показать сотрудникам: посетитель получает ошибку, как при потерянной группе.
  */
-function requireSupportDesk(user: User): SupportDesk {
+function findDeskForVisitor(user: User): SupportDesk {
   const desk = getSupportDesk(user.projectId);
   if (desk === null) {
     logger.warn(
@@ -206,7 +206,7 @@ async function acceptWebMessage(
   sessionId: string,
   message: VisitorMessage
 ): Promise<MessageMap> {
-  const desk = requireSupportDesk(user);
+  const desk = findDeskForVisitor(user);
   const { visitor, topicId } = await ensureTopic(desk, user, sessionId);
   const { record } = await acceptVisitorMessage(desk, visitor, topicId, message);
   if (!record) {
@@ -385,14 +385,23 @@ export async function closeTicket(
     throw new Error('Ticket already closed');
   }
 
-  const desk = requireSupportDesk(user);
+  // Без стола обращение всё равно закрывается, как «вопрос решён» в личке:
+  // карточку и тему обновить негде
+  const desk = getSupportDesk(user.projectId);
   const result = await autoChangeStatus(desk, user, 'CLIENT_RESOLVED');
   if (!result.changed) {
     throw new Error('Failed to close ticket');
   }
 
   if (user.topicId) {
-    await notifyTopicAboutClose(desk, user.topicId, resolved, feedback);
+    if (desk === null) {
+      logger.warn(
+        { projectId: user.projectId, userId: user.id },
+        'Project support desk unavailable, web close note not sent'
+      );
+    } else {
+      await notifyTopicAboutClose(desk, user.topicId, resolved, feedback);
+    }
   }
 
   logger.info({ userId: user.id, resolved, feedback }, 'Web ticket closed');

@@ -38,10 +38,7 @@ function getEventType(trigger: StatusTrigger): 'CLOSED' | 'REOPENED' | 'STATUS_C
   return 'STATUS_CHANGED';
 }
 
-/**
- * Сменить статус по событию. desk null — у проекта нет группы поддержки (посетитель
- * закрывает обращение сам): статус меняется, карточку обновить негде.
- */
+/** Обновить карточку обращения; стола нет — карточку обновить негде, только warn */
 async function updateCardOnStatusChange(
   desk: SupportDesk | null,
   user: User,
@@ -63,6 +60,11 @@ async function updateCardOnStatusChange(
   }
 }
 
+/**
+ * Сменить статус по событию. desk null — у проекта нет бота или группы поддержки
+ * (посетитель закрывает обращение сам, автозакрытие): статус, события и уведомление
+ * посетителя идут как обычно, карточка не обновляется.
+ */
 export async function autoChangeStatus(
   desk: SupportDesk | null,
   user: User,

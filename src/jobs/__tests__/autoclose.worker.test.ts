@@ -274,18 +274,23 @@ describe('autoclose.worker', () => {
       expect(getSupportDesk).toHaveBeenCalledWith(2);
     });
 
-    it('should skip the job with a warning when the project has no support desk', async () => {
+    it('should still close the ticket and tell the visitor when the project has no support desk', async () => {
       const { logger } = await import('../../utils/logger.js');
+      const { updateTicketCard } = await import('../../services/topic.service.js');
       getSupportDesk.mockReturnValue(null);
-      findById.mockResolvedValue(buildVisitor({ tgUserId: 777n, cardMessageId: 700 }));
+      const user = buildVisitor({ tgUserId: 777n, cardMessageId: 700 });
+      findById.mockResolvedValue(user);
+      const notify = vi.spyOn(visitorChannels.TELEGRAM, 'notifyAutoclosed').mockResolvedValue();
 
       await runJob();
 
-      expect(updateStatus).not.toHaveBeenCalled();
+      expect(updateStatus).toHaveBeenCalledWith('user-1', 'CLOSED');
+      expect(notify).toHaveBeenCalledWith(user);
+      expect(updateTicketCard).not.toHaveBeenCalled();
       expect(sendMessage).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({ projectId: 1, userId: 'user-1', topicId: TOPIC_ID }),
-        'Autoclose job: project support desk unavailable, skipping'
+        'Autoclose job: project support desk unavailable, card and topic not updated'
       );
     });
 
