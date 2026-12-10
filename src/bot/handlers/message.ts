@@ -9,7 +9,8 @@ import { checkRateLimit } from '../../services/rate-limit.service.js';
 import { handleOnboarding } from './onboarding.js';
 import { setOnboardingState } from '../../services/onboarding.service.js';
 import { buildPhoneConfirmKeyboard, buildPhoneConfirmMessage } from './phone.js';
-import { messages } from '../../config/messages.js';
+import { messages, formatMessage } from '../../config/messages.js';
+import { DEFAULT_PROJECT_SITE_NAME } from '../../constants/project.js';
 import { logger } from '../../utils/logger.js';
 import { captureError, addBreadcrumb } from '../../config/sentry.js';
 
@@ -51,7 +52,7 @@ export async function privateMessageHandler(ctx: Context): Promise<void> {
     // This can happen if they skip /start and write directly
     // Start onboarding and send welcome
     await setOnboardingState(tgUserId, { step: 'awaiting_question' });
-    await ctx.reply(messages.welcome);
+    await ctx.reply(formatMessage(messages.welcome, { site: DEFAULT_PROJECT_SITE_NAME }));
     return;
   }
 
