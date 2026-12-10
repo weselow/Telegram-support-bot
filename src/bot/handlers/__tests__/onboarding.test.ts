@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { BotContext, ProjectScope } from '../../context.js';
+import type { Project } from '../../../generated/prisma/client.js';
 import {
   handleOnboarding,
   handleOnboardingCallback,
@@ -50,6 +51,15 @@ vi.mock('../../../db/repositories/event.repository.js', () => ({
   },
 }));
 
+// Тексты посетителю читает настоящий visitor-texts.service: подменена только база
+vi.mock('../../../db/repositories/project.repository.js', () => ({
+  projectRepository: { findById: vi.fn() },
+}));
+
+vi.mock('../../../db/repositories/service-settings.repository.js', () => ({
+  serviceSettingsRepository: { get: vi.fn() },
+}));
+
 vi.mock('../../../config/sentry.js', () => ({
   captureError: vi.fn(),
 }));
@@ -65,6 +75,41 @@ vi.mock('../../../utils/logger.js', () => ({
 
 /** Проект бота, принявшего обновление */
 const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1007000000007 };
+
+/** Проект бота без своих текстов: посетитель видит тексты из config/messages.json */
+const PROJECT_ROW: Project = {
+  id: 7,
+  accountId: 3,
+  name: 'Магазин',
+  publicKey: 'pk_00000000000000000000000000000007',
+  timezone: null,
+  allowAnyOrigin: false,
+  slaFirstReminderMinutes: null,
+  slaSecondReminderMinutes: null,
+  slaEscalationMinutes: null,
+  autocloseDays: null,
+  escalationTgUserId: null,
+  widgetSettings: null,
+  texts: null,
+  wizardSteps: null,
+  createdAt: new Date('2026-12-01T10:00:00Z'),
+  updatedAt: new Date('2026-12-01T10:00:00Z'),
+};
+
+/** Свои тексты проекта: по ним видно, что каждое место отправки берёт свой ключ */
+const PROJECT_TEXTS = {
+  'onboarding.ticketCreated': 'Проект принял вопрос',
+  'onboarding.askPhoneNew': 'Проект просит телефон',
+  'onboarding.askPhoneExisting': 'Проект помнит номер {phone}',
+  'onboarding.askPhoneChange': 'Проект ждёт новый номер',
+  'onboarding.phoneSaved': 'Проект сохранил номер',
+  'onboarding.phoneSkipped': 'Проект понял: не сейчас',
+  'onboarding.phoneConfirmed': 'Проект рад старому номеру',
+  'phone.wrongContact': 'Проект ждёт свой контакт',
+  'ticketCreateError': 'Проект не открыл обращение',
+  'deliveryFailed': 'Проект не доставил',
+  'unsupportedMessageType': 'Проект не понял сообщение',
+};
 
 type MockContext = {
   project: ProjectScope;
@@ -83,6 +128,7 @@ describe('onboarding', () => {
   let openSupportTicket: Mock;
   let acceptVisitorMessage: Mock;
   let updateSourceUrl: Mock;
+  let findProject: Mock;
   let mockCtx: MockContext;
 
   const closedUser = {
@@ -121,6 +167,12 @@ describe('onboarding', () => {
 
     const userRepo = await import('../../../db/repositories/user.repository.js');
     updateSourceUrl = userRepo.userRepository.updateSourceUrl as Mock;
+
+    findProject = (await import('../../../db/repositories/project.repository.js'))
+      .projectRepository.findById as Mock;
+    findProject.mockResolvedValue(PROJECT_ROW);
+    const settingsRepo = await import('../../../db/repositories/service-settings.repository.js');
+    (settingsRepo.serviceSettingsRepository.get as Mock).mockResolvedValue(null);
 
     getOnboardingState.mockResolvedValue({ step: 'awaiting_question' });
     findUserByTgId.mockResolvedValue(null);
@@ -297,6 +349,69 @@ describe('onboarding', () => {
       );
     });
 
+    it('should confirm the question and ask for the phone with the texts of the project of the bot', async () => {
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply.mock.calls.map((call) => call[0])).toEqual([
+        'Проект принял вопрос',
+        'Проект просит телефон',
+      ]);
+      expect(findProject).toHaveBeenCalledWith(PROJECT.projectId);
+    });
+
+    it('should put the phone into the text of the project', async () => {
+      findUserByTgId.mockResolvedValue({ ...closedUser, phone: '+79001234567' });
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply).toHaveBeenCalledWith(
+        'Проект помнит номер +79001234567',
+        expect.anything()
+      );
+    });
+
+    it('should skip the phone by text with the text of the project', async () => {
+      getOnboardingState.mockResolvedValue({ step: 'awaiting_phone' });
+      mockCtx.message.text = messages.buttons.onboardingSkipPhone;
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply).toHaveBeenCalledWith('Проект понял: не сейчас', expect.anything());
+    });
+
+    it('should report a failed opening with the text of the project', async () => {
+      openSupportTicket.mockRejectedValue(new Error('Telegram unavailable'));
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply.mock.calls.map((call) => call[0])).toEqual([
+        'Проект не открыл обращение',
+      ]);
+    });
+
+    it('should report a failed delivery with the text of the project', async () => {
+      acceptVisitorMessage.mockRejectedValue(new Error('Topic deleted'));
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply.mock.calls.map((call) => call[0])).toContain('Проект не доставил');
+    });
+
+    it('should report an unsupported message with the text of the project', async () => {
+      acceptVisitorMessage.mockResolvedValue({ record: null, reopened: false });
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await handleOnboarding(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply.mock.calls.map((call) => call[0])).toContain('Проект не понял сообщение');
+    });
+
     it('should accept the question for an existing user', async () => {
       const existingUser = {
         id: 'user-2',
@@ -448,6 +563,24 @@ describe('onboarding', () => {
       expect(contactCtx.reply).not.toHaveBeenCalled();
       expect(clearOnboardingState).toHaveBeenCalledWith(PROJECT.projectId, BigInt(123456));
     });
+
+    it('should refuse a foreign contact with the text of the project', async () => {
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+      contactCtx.message.contact.user_id = 999;
+
+      const handled = await handleOnboardingContact(contactCtx as unknown as BotContext);
+
+      expect(handled).toBe(true);
+      expect(contactCtx.reply).toHaveBeenCalledWith('Проект ждёт свой контакт');
+    });
+
+    it('should save the phone with the text of the project', async () => {
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await handleOnboardingContact(contactCtx as unknown as BotContext);
+
+      expect(contactCtx.reply).toHaveBeenCalledWith('Проект сохранил номер', expect.anything());
+    });
   });
 
   describe('handleOnboardingCallback', () => {
@@ -495,6 +628,20 @@ describe('onboarding', () => {
         BigInt(123456),
         expect.objectContaining({ step: 'awaiting_phone' }),
       );
+    });
+
+    it.each([
+      ['onboard_phone_skip', 'Проект понял: не сейчас'],
+      ['onboard_phone_yes', 'Проект рад старому номеру'],
+      ['onboard_phone_change', 'Проект ждёт новый номер'],
+      ['onboard_phone_keep', 'Проект рад старому номеру'],
+    ])('should answer %s with the text of the project', async (data, text) => {
+      callbackCtx.callbackQuery.data = data;
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await handleOnboardingCallback(callbackCtx as unknown as BotContext);
+
+      expect(callbackCtx.reply.mock.calls.map((call) => call[0])).toContain(text);
     });
   });
 });

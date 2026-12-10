@@ -1,5 +1,5 @@
 import type { Account, AccountStatus } from '../generated/prisma/client.js';
-import { projectLimitOf } from '../constants/project.js';
+import { DEFAULT_PROJECT_LIMIT, projectLimitOf } from '../constants/project.js';
 import { accountRepository, normalizeTgUsername } from '../db/repositories/account.repository.js';
 import { logger } from '../utils/logger.js';
 import { isServiceOwner } from './admin-account.service.js';
@@ -69,14 +69,25 @@ export interface AccountView {
   status: AccountStatus;
   isServiceOwner: boolean;
   projectCount: number;
+  /** Действующий предел: своё число или общий */
   projectLimit: number;
+  /** Своё число, заданное владельцем сервиса; null — действует общий */
+  customProjectLimit: number | null;
   lastLoginAt: string | null;
+}
+
+/** Предел проектов аккаунта после правки владельцем сервиса */
+export interface ProjectLimitResult {
+  accountId: number;
+  projectLimit: number;
+  customProjectLimit: number | null;
 }
 
 /** Заявки, ждущие решения, и аккаунты с доступом или закрытым доступом */
 export async function listServiceAccounts(): Promise<{
   applications: ApplicationView[];
   accounts: AccountView[];
+  defaultProjectLimit: number;
 }> {
   const [applications, accounts] = await Promise.all([
     accountRepository.findApplications(),
@@ -99,8 +110,10 @@ export async function listServiceAccounts(): Promise<{
       isServiceOwner: isServiceOwner(account.tgUserId),
       projectCount: account._count.projects,
       projectLimit: projectLimitOf(account),
+      customProjectLimit: account.projectLimit,
       lastLoginAt: account.lastLoginAt?.toISOString() ?? null,
     })),
+    defaultProjectLimit: DEFAULT_PROJECT_LIMIT,
   };
 }
 
@@ -144,6 +157,30 @@ export async function decideAccess(
 }
 
 /**
+ * Своё число проектов аккаунта (null — общий предел). Проекты, созданные сверх
+ * нового числа, остаются: предел мешает только заводить новые. null — аккаунта нет.
+ */
+export async function setProjectLimit(
+  actorAccountId: number,
+  accountId: number,
+  projectLimit: number | null
+): Promise<ProjectLimitResult | null> {
+  const account = await accountRepository.findById(accountId);
+  if (!account || !(await accountRepository.updateProjectLimit(accountId, projectLimit))) {
+    return null;
+  }
+  logger.info(
+    { actorAccountId, accountId, from: account.projectLimit, to: projectLimit },
+    'Account project limit changed'
+  );
+  return {
+    accountId,
+    projectLimit: projectLimitOf({ projectLimit }),
+    customProjectLimit: projectLimit,
+  };
+}
+
+/**
  * Приглашение по @имени — только когда ни у кого с Telegram-номером этого
  * имени нет. Входивший аккаунт приглашением не допускается: записанное имя
  * могло устареть и принадлежать уже другому человеку, решать — по строке
@@ -160,7 +197,11 @@ export async function inviteByUsername(
   }
   const signedIn = await accountRepository.findLatestSignedInByTgUsername(username);
   if (signedIn) {
-    return { status: 'username_has_account', accountId: signedIn.id, accountStatus: signedIn.status };
+    return {
+      status: 'username_has_account',
+      accountId: signedIn.id,
+      accountStatus: signedIn.status,
+    };
   }
   const invitation = await accountRepository.findInvitationByTgUsername(username);
   if (invitation) {

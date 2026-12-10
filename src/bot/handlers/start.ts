@@ -1,9 +1,8 @@
 import type { BotContext } from '../context.js';
-import { messages, formatMessage } from '../../config/messages.js';
-import { DEFAULT_PROJECT_SITE_NAME } from '../../constants/project.js';
 import { getRedirectData } from '../../http/routes/ask-support.js';
 import { setOnboardingState, type OnboardingState } from '../../services/onboarding.service.js';
 import { processLinkToken } from '../../services/web-chat.service.js';
+import { getVisitorText } from '../../services/visitor-texts.service.js';
 import { notifyVisitorChannels } from '../../channels/notify.js';
 import { logger } from '../../utils/logger.js';
 
@@ -37,7 +36,8 @@ export async function startHandler(ctx: BotContext): Promise<void> {
   // Start onboarding flow
   await setOnboardingState(ctx.project.projectId, BigInt(tgUserId), onboardingState);
 
-  await ctx.reply(formatMessage(messages.welcome, { site: DEFAULT_PROJECT_SITE_NAME }));
+  // Посетителя в базе ещё нет: приветствие — из текстов проекта этого бота
+  await ctx.reply(await getVisitorText(ctx.project.projectId, 'welcome'));
 }
 
 /**
@@ -55,7 +55,7 @@ async function redirectOnboardingState(
   const lookup = await getRedirectData(payload, ctx.project.projectId);
   if (lookup.status === 'otherProject') {
     // Посетитель пришёл с кнопки на сайте, а не из виджета — совет про веб-чат его запутает
-    await ctx.reply(messages.startLink.siteInvalid);
+    await ctx.reply(await getVisitorText(ctx.project.projectId, 'startLink.siteInvalid'));
     return null;
   }
   if (lookup.status === 'notFound') {
@@ -94,7 +94,7 @@ async function handleLinkToken(ctx: BotContext, token: string): Promise<void> {
 
   if (!user) {
     logger.warn({ tgUserId, token }, 'Invalid or expired link token');
-    await ctx.reply(messages.startLink.webChatInvalid);
+    await ctx.reply(await getVisitorText(ctx.project.projectId, 'startLink.webChatInvalid'));
     return;
   }
 
@@ -106,8 +106,8 @@ async function handleLinkToken(ctx: BotContext, token: string): Promise<void> {
   logger.info({ tgUserId, userId: user.id }, 'Telegram account linked to web session');
 
   // Send welcome message for web→telegram transition
-  await ctx.reply(messages.webToTelegram.welcome);
+  await ctx.reply(await getVisitorText(ctx.project.projectId, 'webToTelegram.welcome'));
 
   // Send phone request message
-  await ctx.reply(messages.webToTelegram.askPhone);
+  await ctx.reply(await getVisitorText(ctx.project.projectId, 'webToTelegram.askPhone'));
 }

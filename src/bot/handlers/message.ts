@@ -1,5 +1,6 @@
 import { supportDeskOf, type BotContext } from '../context.js';
 import { GrammyError } from 'grammy';
+import type { User } from '../../generated/prisma/client.js';
 import { findUserByTgId } from '../../services/ticket.service.js';
 import {
   acceptVisitorMessage,
@@ -9,8 +10,7 @@ import { checkRateLimit } from '../../services/rate-limit.service.js';
 import { handleOnboarding } from './onboarding.js';
 import { setOnboardingState } from '../../services/onboarding.service.js';
 import { buildPhoneConfirmKeyboard, buildPhoneConfirmMessage } from './phone.js';
-import { messages, formatMessage } from '../../config/messages.js';
-import { DEFAULT_PROJECT_SITE_NAME } from '../../constants/project.js';
+import { getVisitorText } from '../../services/visitor-texts.service.js';
 import { logger } from '../../utils/logger.js';
 import { captureError, addBreadcrumb } from '../../config/sentry.js';
 
@@ -34,7 +34,7 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
   // Check rate limit before processing
   const rateLimitResult = await checkRateLimit(tgUserId);
   if (!rateLimitResult.allowed) {
-    await ctx.reply(messages.rateLimitError);
+    await ctx.reply(await getVisitorText(ctx.project.projectId, 'rateLimitError'));
     return;
   }
 
@@ -52,7 +52,7 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
     // This can happen if they skip /start and write directly
     // Start onboarding and send welcome
     await setOnboardingState(ctx.project.projectId, tgUserId, { step: 'awaiting_question' });
-    await ctx.reply(formatMessage(messages.welcome, { site: DEFAULT_PROJECT_SITE_NAME }));
+    await ctx.reply(await getVisitorText(ctx.project.projectId, 'welcome'));
     return;
   }
 
@@ -76,7 +76,7 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
     }
 
     if (record === null) {
-      await ctx.reply(messages.unsupportedMessageType);
+      await ctx.reply(await getVisitorText(ctx.project.projectId, 'unsupportedMessageType'));
     }
   } catch (error) {
     captureError(error, { tgUserId: String(ctx.from.id), userId: user.id, action: 'mirrorMessage' });
@@ -85,18 +85,18 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
       if (error.error_code === 429) {
         const retryAfter = error.parameters.retry_after ?? 'unknown';
         logger.warn({ tgUserId: ctx.from.id, retryAfter }, 'Telegram rate limit hit (429)');
-        await ctx.reply(messages.rateLimitError);
+        await ctx.reply(await getVisitorText(ctx.project.projectId, 'rateLimitError'));
         return;
       }
       if (error.error_code === 403) {
         logger.error({ topicId: user.topicId }, 'Bot removed from support group or topic deleted');
-        await ctx.reply(messages.technicalError);
+        await ctx.reply(await getVisitorText(ctx.project.projectId, 'technicalError'));
         return;
       }
     }
 
     logger.error({ error, tgUserId: ctx.from.id }, 'Failed to mirror message');
-    await ctx.reply(messages.deliveryFailed);
+    await ctx.reply(await getVisitorText(ctx.project.projectId, 'deliveryFailed'));
   }
 }
 
@@ -110,7 +110,7 @@ async function refuseWithoutSupportGroup(ctx: BotContext, userId: string): Promi
     { projectId: ctx.project.projectId, userId },
     'Project has no support group, visitor message not accepted'
   );
-  await ctx.reply(messages.technicalError);
+  await ctx.reply(await getVisitorText(ctx.project.projectId, 'technicalError'));
 }
 
 /**
@@ -120,10 +120,10 @@ async function refuseWithoutSupportGroup(ctx: BotContext, userId: string): Promi
  */
 async function askPhoneConfirmation(
   ctx: BotContext,
-  user: { id: string; phone: string | null }
+  user: Pick<User, 'id' | 'projectId' | 'phone'>
 ): Promise<void> {
   try {
-    await ctx.reply(buildPhoneConfirmMessage(user.phone), {
+    await ctx.reply(await buildPhoneConfirmMessage(user.projectId, user.phone), {
       reply_markup: buildPhoneConfirmKeyboard(user.id, !!user.phone),
     });
   } catch (error) {

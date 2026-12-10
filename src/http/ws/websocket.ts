@@ -11,7 +11,7 @@ import {
   sendToSession,
 } from './connection-manager.js';
 import { handleWebSocketMessage } from './handler.js';
-import { messages } from '../../config/messages.js';
+import { getVisitorText } from '../../services/visitor-texts.service.js';
 import { logger } from '../../utils/logger.js';
 import { isOriginAllowedForProject, isOriginCheckEnabled } from '../../utils/cors.js';
 import { captureError } from '../../config/sentry.js';
@@ -185,18 +185,24 @@ function subscribe(socket: WebSocket, queue: FrameQueue, session: SocketSession)
   });
 }
 
-async function sendWelcomeMessage(sessionId: string, userId: string): Promise<void> {
+/** Приветствие нового посетителя: текст — из текстов проекта посетителя */
+async function sendWelcomeMessage(
+  sessionId: string,
+  userId: string,
+  projectId: number
+): Promise<void> {
+  const text = await getVisitorText(projectId, 'webOnboarding.welcome');
   const welcomeMessage = await messageRepository.createWebMessage({
     userId,
     topicMessageId: undefined,
     direction: 'SUPPORT_TO_USER',
     channel: 'WEB',
-    text: messages.webOnboarding.welcome,
+    text,
   });
 
   sendToSession(sessionId, 'message', {
     id: welcomeMessage.id,
-    text: messages.webOnboarding.welcome,
+    text,
     from: 'support',
     channel: 'web',
     timestamp: welcomeMessage.createdAt.toISOString(),
@@ -279,7 +285,7 @@ export async function registerWebSocket(fastify: FastifyInstance): Promise<void>
 
     // Приветствие — только новым пользователям, у которых ещё нет переписки
     if (history.length === 0) {
-      await sendWelcomeMessage(sessionId, user.id);
+      await sendWelcomeMessage(sessionId, user.id, user.projectId);
     }
 
     logger.info({ sessionId, userId: user.id }, 'WebSocket client connected');

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { BotContext, ProjectScope } from '../../context.js';
+import type { Project } from '../../../generated/prisma/client.js';
 import { GrammyError } from 'grammy';
 import { privateMessageHandler } from '../message.js';
 import { messages } from '../../../config/messages.js';
@@ -30,8 +31,17 @@ vi.mock('../onboarding.js', () => ({
 }));
 
 vi.mock('../phone.js', () => ({
-  buildPhoneConfirmMessage: vi.fn(() => 'phone-confirm-text'),
+  buildPhoneConfirmMessage: vi.fn(async () => 'phone-confirm-text'),
   buildPhoneConfirmKeyboard: vi.fn(() => ({ inline_keyboard: [] })),
+}));
+
+// Тексты посетителю читает настоящий visitor-texts.service: подменена только база
+vi.mock('../../../db/repositories/project.repository.js', () => ({
+  projectRepository: { findById: vi.fn() },
+}));
+
+vi.mock('../../../db/repositories/service-settings.repository.js', () => ({
+  serviceSettingsRepository: { get: vi.fn() },
 }));
 
 vi.mock('../../../config/sentry.js', () => ({
@@ -51,6 +61,26 @@ vi.mock('../../../utils/logger.js', () => ({
 /** Проект бота, принявшего обновление */
 const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1007000000007 };
 
+/** Проект бота без своих текстов: посетитель видит тексты из config/messages.json */
+const PROJECT_ROW: Project = {
+  id: 7,
+  accountId: 3,
+  name: 'Dellshop.ru',
+  publicKey: 'pk_00000000000000000000000000000007',
+  timezone: null,
+  allowAnyOrigin: false,
+  slaFirstReminderMinutes: null,
+  slaSecondReminderMinutes: null,
+  slaEscalationMinutes: null,
+  autocloseDays: null,
+  escalationTgUserId: null,
+  widgetSettings: null,
+  texts: null,
+  wizardSteps: null,
+  createdAt: new Date('2026-12-01T10:00:00Z'),
+  updatedAt: new Date('2026-12-01T10:00:00Z'),
+};
+
 type MockContext = {
   project: ProjectScope;
   from: { id: number; is_bot: boolean; first_name: string };
@@ -64,6 +94,7 @@ describe('message', () => {
   let acceptVisitorMessage: Mock;
   let checkRateLimit: Mock;
   let handleOnboarding: Mock;
+  let findProject: Mock;
   let mockCtx: MockContext;
 
   const user = {
@@ -90,6 +121,12 @@ describe('message', () => {
 
     const onboardingHandler = await import('../onboarding.js');
     handleOnboarding = onboardingHandler.handleOnboarding as Mock;
+
+    findProject = (await import('../../../db/repositories/project.repository.js'))
+      .projectRepository.findById as Mock;
+    findProject.mockResolvedValue(PROJECT_ROW);
+    const settingsRepo = await import('../../../db/repositories/service-settings.repository.js');
+    (settingsRepo.serviceSettingsRepository.get as Mock).mockResolvedValue(null);
 
     checkRateLimit.mockResolvedValue({ allowed: true });
     handleOnboarding.mockResolvedValue(false);
@@ -222,13 +259,47 @@ describe('message', () => {
         BigInt(123456),
         { step: 'awaiting_question' }
       );
-      // До 9u9.5.8 название магазина в приветствие подставляет константа проекта: посетитель
-      // должен видеть тот же текст, что и раньше
+      // Название проекта в приветствии — из проекта этого бота: посетитель видит
+      // тот же текст, что и раньше
       expect(mockCtx.reply).toHaveBeenCalledWith(
         'Здравствуйте! Это поддержка Dellshop.ru. Напишите вопрос — обычно отвечаем за 15 минут. ' +
           'Можно отправить фото, видео или голосовое сообщение.'
       );
       expect(acceptVisitorMessage).not.toHaveBeenCalled();
+    });
+
+    it('should greet with the welcome text of the project of the bot', async () => {
+      findUserByTgId.mockResolvedValue(null);
+      findProject.mockResolvedValue({
+        ...PROJECT_ROW,
+        texts: { welcome: 'Привет от проекта {site}' },
+      });
+
+      await privateMessageHandler(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply).toHaveBeenCalledWith('Привет от проекта Dellshop.ru');
+      expect(findProject).toHaveBeenCalledWith(PROJECT.projectId);
+    });
+
+    it('should refuse the message with the text of the project when it has no support group', async () => {
+      mockCtx.project = { ...PROJECT, groupId: null };
+      findProject.mockResolvedValue({
+        ...PROJECT_ROW,
+        texts: { technicalError: 'Проект временно не принимает сообщения' },
+      });
+
+      await privateMessageHandler(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply).toHaveBeenCalledWith('Проект временно не принимает сообщения');
+    });
+
+    it('should ask to wait with the text of the project when the rate limit is hit', async () => {
+      checkRateLimit.mockResolvedValue({ allowed: false });
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: { rateLimitError: 'Проект просит подождать' } });
+
+      await privateMessageHandler(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply).toHaveBeenCalledWith('Проект просит подождать');
     });
 
     it('should leave the message to the onboarding flow when it is active', async () => {

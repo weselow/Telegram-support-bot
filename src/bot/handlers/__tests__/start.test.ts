@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import type { BotContext, ProjectScope } from '../../context.js';
-import type { User } from '../../../generated/prisma/client.js';
+import type { Project, User } from '../../../generated/prisma/client.js';
 import { startHandler } from '../start.js';
 import { visitorChannels } from '../../../channels/index.js';
 import { messages } from '../../../config/messages.js';
@@ -18,6 +18,15 @@ vi.mock('../../../http/routes/ask-support.js', () => ({
 
 vi.mock('../../../services/web-chat.service.js', () => ({
   processLinkToken: vi.fn(),
+}));
+
+// Тексты посетителя читает настоящий visitor-texts.service: подменена только база
+vi.mock('../../../db/repositories/project.repository.js', () => ({
+  projectRepository: { findById: vi.fn() },
+}));
+
+vi.mock('../../../db/repositories/service-settings.repository.js', () => ({
+  serviceSettingsRepository: { get: vi.fn() },
 }));
 
 vi.mock('../../../http/ws/connection-manager.js', () => ({
@@ -44,6 +53,31 @@ vi.mock('../../../utils/logger.js', () => ({
 /** Проект бота, принявшего обновление */
 const PROJECT = { projectId: 7, connectionId: 'connection-1', groupId: -1001234567890 };
 
+/** Проект бота без своих текстов: посетитель видит тексты из config/messages.json */
+const PROJECT_ROW: Project = {
+  id: 7,
+  accountId: 3,
+  name: 'Dellshop.ru',
+  publicKey: 'pk_00000000000000000000000000000007',
+  timezone: null,
+  allowAnyOrigin: false,
+  slaFirstReminderMinutes: null,
+  slaSecondReminderMinutes: null,
+  slaEscalationMinutes: null,
+  autocloseDays: null,
+  escalationTgUserId: null,
+  widgetSettings: null,
+  texts: null,
+  wizardSteps: null,
+  createdAt: new Date('2026-12-01T10:00:00Z'),
+  updatedAt: new Date('2026-12-01T10:00:00Z'),
+};
+
+/** Приветствие из config/messages.json с названием проекта на месте {site} */
+function defaultWelcome(site: string): string {
+  return messages.welcome.replace('{site}', site);
+}
+
 type MockContext = {
   project: ProjectScope;
   reply: Mock;
@@ -57,8 +91,9 @@ type MockContext = {
 
 describe('startHandler', () => {
   let mockCtx: MockContext;
+  let findProject: Mock;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     mockCtx = {
       project: PROJECT,
@@ -69,6 +104,11 @@ describe('startHandler', () => {
         is_bot: false,
       },
     };
+    const projectRepo = await import('../../../db/repositories/project.repository.js');
+    findProject = projectRepo.projectRepository.findById as Mock;
+    findProject.mockResolvedValue(PROJECT_ROW);
+    const settingsRepo = await import('../../../db/repositories/service-settings.repository.js');
+    (settingsRepo.serviceSettingsRepository.get as Mock).mockResolvedValue(null);
   });
 
   it('should send welcome message', async () => {
@@ -80,10 +120,37 @@ describe('startHandler', () => {
     );
   });
 
-  it('should name the store of the default project in welcome', async () => {
+  it('should name the project of the bot in the default welcome', async () => {
     await startHandler(mockCtx as unknown as BotContext);
 
-    expect(mockCtx.reply).toHaveBeenCalledWith(expect.stringContaining('поддержка Dellshop.ru.'));
+    expect(mockCtx.reply).toHaveBeenCalledWith(defaultWelcome('Dellshop.ru'));
+    expect(findProject).toHaveBeenCalledWith(PROJECT.projectId);
+  });
+
+  it('should greet with the welcome text of the project of the bot', async () => {
+    findProject.mockResolvedValue({
+      ...PROJECT_ROW,
+      texts: { welcome: 'Привет от проекта {site}!' },
+    });
+
+    await startHandler(mockCtx as unknown as BotContext);
+
+    expect(mockCtx.reply).toHaveBeenCalledWith('Привет от проекта Dellshop.ru!');
+  });
+
+  it('should greet another project with the default welcome and its own name', async () => {
+    mockCtx.project = { ...PROJECT, projectId: 8 };
+    findProject.mockResolvedValue({
+      ...PROJECT_ROW,
+      id: 8,
+      name: 'Другой магазин',
+      publicKey: 'pk_00000000000000000000000000000008',
+    });
+
+    await startHandler(mockCtx as unknown as BotContext);
+
+    expect(mockCtx.reply).toHaveBeenCalledWith(defaultWelcome('Другой магазин'));
+    expect(findProject).toHaveBeenCalledWith(8);
   });
 
   it('should start onboarding', async () => {
@@ -201,6 +268,20 @@ describe('startHandler', () => {
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.startLink.siteInvalid);
       expect(messages.startLink.siteInvalid).not.toContain('веб-чат');
       expect(setOnboardingState).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a site link of another project with the text of the project', async () => {
+      const { getRedirectData } = await import('../../../http/routes/ask-support.js');
+      vi.mocked(getRedirectData).mockResolvedValueOnce({ status: 'otherProject' });
+      mockCtx.match = 'abc12345';
+      findProject.mockResolvedValue({
+        ...PROJECT_ROW,
+        texts: { 'startLink.siteInvalid': 'Ссылка с сайта не работает' },
+      });
+
+      await startHandler(mockCtx as unknown as BotContext);
+
+      expect(mockCtx.reply).toHaveBeenCalledWith('Ссылка с сайта не работает');
     });
 
     it('should skip lookup for invalid payload format', async () => {
@@ -405,6 +486,36 @@ describe('startHandler', () => {
       expect(linkCtx.reply).toHaveBeenCalledTimes(1);
       expect(linkCtx.reply).toHaveBeenCalledWith(messages.startLink.webChatInvalid);
       expect(sendToUser).not.toHaveBeenCalled();
+    });
+
+    it('should refuse an invalid link with the text of the project', async () => {
+      const { processLinkToken } = await import('../../../services/web-chat.service.js');
+      vi.mocked(processLinkToken).mockResolvedValue(null);
+      findProject.mockResolvedValue({
+        ...PROJECT_ROW,
+        texts: { 'startLink.webChatInvalid': 'Ссылка для привязки не работает' },
+      });
+
+      await startHandler(linkCtx as unknown as BotContext);
+
+      expect(linkCtx.reply).toHaveBeenCalledWith('Ссылка для привязки не работает');
+    });
+
+    it('should welcome the linked visitor with the texts of the project', async () => {
+      findProject.mockResolvedValue({
+        ...PROJECT_ROW,
+        texts: {
+          'webToTelegram.welcome': 'Добро пожаловать в {site}',
+          'webToTelegram.askPhone': 'Оставьте телефон проекта',
+        },
+      });
+
+      await startHandler(linkCtx as unknown as BotContext);
+
+      expect(linkCtx.reply.mock.calls.map((call) => call[0])).toEqual([
+        'Добро пожаловать в Dellshop.ru',
+        'Оставьте телефон проекта',
+      ]);
     });
 
     it('should keep talking to the user when the notification fails', async () => {
