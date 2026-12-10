@@ -10,6 +10,8 @@ import { chatRoutes } from './routes/chat.js';
 import { mediaRoutes } from './routes/media.routes.js';
 import { widgetErrorsRoutes } from './routes/widget-errors.js';
 import { telegramWebhookRoute } from './routes/telegram-webhook.js';
+import { adminRoutes } from './routes/admin/index.js';
+import { httpServerOptions } from './server-options.js';
 import { securityHeadersHook } from './middleware/security-headers.js';
 import { registerWebSocket } from './ws/websocket.js';
 import { warnAboutOriginConfig } from '../utils/cors.js';
@@ -23,10 +25,7 @@ export async function startHttpServer(): Promise<FastifyInstance> {
   // Origin config is only used by HTTP and WebSocket, so it is checked here, once per start
   warnAboutOriginConfig();
 
-  server = Fastify({
-    logger: false, // We use our own logger
-    trustProxy: true, // Trust X-Forwarded-For from the reverse proxy
-  });
+  server = Fastify(httpServerOptions());
 
   // Security headers on every response (proxy-independent)
   server.addHook('onRequest', securityHeadersHook);
@@ -47,6 +46,7 @@ export async function startHttpServer(): Promise<FastifyInstance> {
   await server.register(mediaRoutes);
   await server.register(widgetErrorsRoutes);
   await server.register(telegramWebhookRoute);
+  await server.register(adminRoutes);
 
   // Register WebSocket
   await registerWebSocket(server);
