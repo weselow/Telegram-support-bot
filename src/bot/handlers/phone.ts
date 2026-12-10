@@ -1,5 +1,5 @@
 import { InlineKeyboard, Keyboard } from 'grammy';
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import type { InlineKeyboardMarkup, ReplyKeyboardMarkup } from 'grammy/types';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
@@ -26,7 +26,7 @@ export function buildPhoneConfirmMessage(phone: string | null): string {
   return messages.phone.requestWithoutPhone;
 }
 
-export async function phoneConfirmHandler(ctx: Context): Promise<void> {
+export async function phoneConfirmHandler(ctx: BotContext): Promise<void> {
   if (!ctx.callbackQuery?.data || !ctx.from) {
     return;
   }
@@ -60,7 +60,7 @@ export async function phoneConfirmHandler(ctx: Context): Promise<void> {
   logger.info({ userId, phone: user.phone }, 'Phone confirmed by user');
 }
 
-export async function phoneChangeHandler(ctx: Context): Promise<void> {
+export async function phoneChangeHandler(ctx: BotContext): Promise<void> {
   if (!ctx.callbackQuery?.data || !ctx.from) {
     return;
   }
@@ -97,7 +97,7 @@ export async function phoneChangeHandler(ctx: Context): Promise<void> {
   });
 }
 
-export async function contactHandler(ctx: Context): Promise<void> {
+export async function contactHandler(ctx: BotContext): Promise<void> {
   if (!ctx.message?.contact || !ctx.from) {
     return;
   }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import type { Context } from 'grammy';
+import type { BotContext } from '../../context.js';
 import { handleOnboarding } from '../onboarding.js';
 import { messages } from '../../../config/messages.js';
 
@@ -63,7 +63,11 @@ vi.mock('../../../utils/logger.js', () => ({
   },
 }));
 
+/** Проект бота, принявшего обновление */
+const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+
 type MockContext = {
+  project: typeof PROJECT;
   from: { id: number; is_bot: boolean; first_name: string; username?: string };
   message: { message_id: number; text?: string };
   api: Record<string, Mock>;
@@ -124,6 +128,7 @@ describe('onboarding', () => {
     setOnboardingState.mockResolvedValue(undefined);
 
     mockCtx = {
+      project: PROJECT,
       from: { id: 123456, is_bot: false, first_name: 'TestUser', username: 'testuser' },
       message: { message_id: 42, text: 'просто тестовый вопрос' },
       api: { sendMessage: vi.fn<() => Promise<unknown>>().mockResolvedValue({ message_id: 900 }) },
@@ -133,7 +138,7 @@ describe('onboarding', () => {
 
   describe('handleOnboarding', () => {
     it('should accept the first question through the core for a new user', async () => {
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(acceptVisitorMessage).toHaveBeenCalledWith(mockCtx.api, newUser, 501, {
         channel: 'TELEGRAM',
@@ -143,7 +148,7 @@ describe('onboarding', () => {
     });
 
     it('should open the ticket for support before accepting the question', async () => {
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       const openOrder = openSupportTicket.mock.invocationCallOrder[0] ?? 0;
       const acceptOrder = acceptVisitorMessage.mock.invocationCallOrder[0] ?? 0;
@@ -158,7 +163,7 @@ describe('onboarding', () => {
         ip: '95.104.176.112',
       });
 
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(openSupportTicket).toHaveBeenCalledWith(
         mockCtx.api,
@@ -180,7 +185,7 @@ describe('onboarding', () => {
         sourceUrl: 'https://example.com/page',
         sourceCity: 'Саратов',
       });
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
       const options = openSupportTicket.mock.calls[0]?.[1] as {
         saveTopic: (topicId: number) => Promise<unknown>;
       };
@@ -200,7 +205,7 @@ describe('onboarding', () => {
     });
 
     it('should look the visitor up by the Telegram id when re-reading under the lock', async () => {
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
       const options = openSupportTicket.mock.calls[0]?.[1] as {
         findVisitor: () => Promise<unknown>;
       };
@@ -215,7 +220,7 @@ describe('onboarding', () => {
       const parallelUser = { ...newUser, topicId: 777 };
       openSupportTicket.mockResolvedValue({ visitor: parallelUser, topicId: 777, created: false });
 
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(acceptVisitorMessage).toHaveBeenCalledWith(
         mockCtx.api,
@@ -227,7 +232,7 @@ describe('onboarding', () => {
     });
 
     it('should keep asking for the phone after accepting the question', async () => {
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.onboarding.ticketCreated);
       expect(setOnboardingState).toHaveBeenCalledWith(
@@ -246,7 +251,7 @@ describe('onboarding', () => {
       };
       findUserByTgId.mockResolvedValue(existingUser);
 
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(openSupportTicket).not.toHaveBeenCalled();
       expect(acceptVisitorMessage).toHaveBeenCalledWith(
@@ -262,7 +267,7 @@ describe('onboarding', () => {
       findUserByTgId.mockResolvedValue(closedUser);
       acceptVisitorMessage.mockResolvedValue({ record: { id: 'map-1' }, reopened: true });
 
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(acceptVisitorMessage).toHaveBeenCalledTimes(1);
       expect(acceptVisitorMessage).toHaveBeenCalledWith(
@@ -288,7 +293,7 @@ describe('onboarding', () => {
         webSessionId: null,
       });
 
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(updateSourceUrl).toHaveBeenCalledWith('user-2', 'https://example.com/page');
       const updateOrder = updateSourceUrl.mock.invocationCallOrder[0] ?? 0;
@@ -305,7 +310,7 @@ describe('onboarding', () => {
         webSessionId: 'web-session-2',
       });
 
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(acceptVisitorMessage).not.toHaveBeenCalled();
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.onboarding.ticketCreated);
@@ -314,7 +319,7 @@ describe('onboarding', () => {
     it('should notify the user when the message type is not supported', async () => {
       acceptVisitorMessage.mockResolvedValue({ record: null, reopened: false });
 
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.unsupportedMessageType);
     });
@@ -322,7 +327,7 @@ describe('onboarding', () => {
     it('should report an error and skip the question when the topic cannot be created', async () => {
       openSupportTicket.mockRejectedValue(new Error('Telegram unavailable'));
 
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(acceptVisitorMessage).not.toHaveBeenCalled();
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.ticketCreateError);
@@ -331,7 +336,7 @@ describe('onboarding', () => {
     it('should ignore messages when onboarding is not started', async () => {
       getOnboardingState.mockResolvedValue(null);
 
-      const handled = await handleOnboarding(mockCtx as unknown as Context);
+      const handled = await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(handled).toBe(false);
       expect(acceptVisitorMessage).not.toHaveBeenCalled();
@@ -341,7 +346,7 @@ describe('onboarding', () => {
       findUserByTgId.mockResolvedValue(closedUser);
       acceptVisitorMessage.mockRejectedValue(new Error('Topic deleted'));
 
-      await handleOnboarding(mockCtx as unknown as Context);
+      await handleOnboarding(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.deliveryFailed);
       expect(mockCtx.reply).not.toHaveBeenCalledWith(messages.ticketCreateError);

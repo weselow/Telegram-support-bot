@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import type { Context } from 'grammy';
+import type { BotContext } from '../../context.js';
 import { supportEditHandler } from '../edit.js';
 
 vi.mock('../../../services/ticket.service.js', () => ({
@@ -26,7 +26,11 @@ vi.mock('../../../config/sentry.js', () => ({
   captureError: vi.fn(),
 }));
 
+/** Проект бота, принявшего обновление */
+const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+
 type MockContext = {
+  project: typeof PROJECT;
   from?: { id: number; is_bot: boolean };
   editedMessage?: {
     message_id: number;
@@ -65,6 +69,7 @@ describe('edit', () => {
     findByTopicMessageId.mockResolvedValue(record);
 
     ctx = {
+      project: PROJECT,
       from: { id: 42, is_bot: false },
       editedMessage: { message_id: 7, message_thread_id: 100, text: 'Edited reply' },
     };
@@ -75,7 +80,7 @@ describe('edit', () => {
       const user = { id: 'user-1', tgUserId: BigInt(999), webSessionId: null };
       findUserByTopicId.mockResolvedValue(user);
 
-      await supportEditHandler(ctx as unknown as Context);
+      await supportEditHandler(ctx as unknown as BotContext);
 
       expect(findByTopicMessageId).toHaveBeenCalledWith('user-1', 7);
       expect(supportReplyFromTopic).toHaveBeenCalledWith(ctx.editedMessage);
@@ -86,7 +91,7 @@ describe('edit', () => {
       const user = { id: 'user-1', tgUserId: null, webSessionId: 'session-1' };
       findUserByTopicId.mockResolvedValue(user);
 
-      await supportEditHandler(ctx as unknown as Context);
+      await supportEditHandler(ctx as unknown as BotContext);
 
       expect(editSupportReply).toHaveBeenCalledWith(user, neutralReply, record);
     });
@@ -95,7 +100,7 @@ describe('edit', () => {
       findUserByTopicId.mockResolvedValue({ id: 'user-1', tgUserId: BigInt(999) });
       findByTopicMessageId.mockResolvedValue(null);
 
-      await supportEditHandler(ctx as unknown as Context);
+      await supportEditHandler(ctx as unknown as BotContext);
 
       expect(editSupportReply).not.toHaveBeenCalled();
     });
@@ -103,7 +108,7 @@ describe('edit', () => {
     it('should skip a topic without a user', async () => {
       findUserByTopicId.mockResolvedValue(null);
 
-      await supportEditHandler(ctx as unknown as Context);
+      await supportEditHandler(ctx as unknown as BotContext);
 
       expect(findByTopicMessageId).not.toHaveBeenCalled();
       expect(editSupportReply).not.toHaveBeenCalled();
@@ -114,7 +119,7 @@ describe('edit', () => {
       async (text) => {
         ctx.editedMessage = { message_id: 7, message_thread_id: 100, text };
 
-        await supportEditHandler(ctx as unknown as Context);
+        await supportEditHandler(ctx as unknown as BotContext);
 
         expect(findUserByTopicId).not.toHaveBeenCalled();
       }
@@ -123,7 +128,7 @@ describe('edit', () => {
     it('should ignore edits made by bots', async () => {
       ctx.from = { id: 1, is_bot: true };
 
-      await supportEditHandler(ctx as unknown as Context);
+      await supportEditHandler(ctx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -131,7 +136,7 @@ describe('edit', () => {
     it('should ignore messages outside a topic', async () => {
       ctx.editedMessage = { message_id: 7, text: 'Edited' };
 
-      await supportEditHandler(ctx as unknown as Context);
+      await supportEditHandler(ctx as unknown as BotContext);
 
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
@@ -141,7 +146,7 @@ describe('edit', () => {
       findUserByTopicId.mockResolvedValue({ id: 'user-1', tgUserId: BigInt(999) });
       editSupportReply.mockRejectedValue(error);
 
-      await expect(supportEditHandler(ctx as unknown as Context)).resolves.toBeUndefined();
+      await expect(supportEditHandler(ctx as unknown as BotContext)).resolves.toBeUndefined();
 
       expect(captureError).toHaveBeenCalledWith(
         error,

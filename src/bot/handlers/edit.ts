@@ -1,4 +1,4 @@
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import { findUserByTgId, findUserByTopicId } from '../../services/ticket.service.js';
 import { editMirroredUserMessage } from '../../services/message.service.js';
 import { editSupportReply, supportReplyFromTopic } from '../../services/reply.service.js';
@@ -7,7 +7,7 @@ import { env } from '../../config/env.js';
 import { captureError } from '../../config/sentry.js';
 import { logger } from '../../utils/logger.js';
 
-export async function privateEditHandler(ctx: Context): Promise<void> {
+export async function privateEditHandler(ctx: BotContext): Promise<void> {
   if (!ctx.from || !ctx.editedMessage) {
     return;
   }
@@ -28,7 +28,7 @@ export async function privateEditHandler(ctx: Context): Promise<void> {
   }
 }
 
-export async function supportEditHandler(ctx: Context): Promise<void> {
+export async function supportEditHandler(ctx: BotContext): Promise<void> {
   if (!ctx.from || !ctx.editedMessage) {
     return;
   }

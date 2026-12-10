@@ -322,7 +322,7 @@ function startPolling(entry: ProjectBot): void {
  * bot.catch. Если и он отказал, ошибка уходит в журнал и Sentry отсюда. В
  * журнал идёт исходная ошибка, не BotError: в той лежит контекст с токеном бота.
  */
-function isBotError(error: unknown): error is BotError {
+function isBotError(error: unknown): error is BotError<BotContext> {
   return error instanceof BotError;
 }
 

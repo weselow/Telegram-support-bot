@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import type { Context } from 'grammy';
+import type { BotContext } from '../../context.js';
 import { GrammyError } from 'grammy';
 import { privateMessageHandler } from '../message.js';
 import { messages } from '../../../config/messages.js';
@@ -48,7 +48,11 @@ vi.mock('../../../utils/logger.js', () => ({
   },
 }));
 
+/** Проект бота, принявшего обновление */
+const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+
 type MockContext = {
+  project: typeof PROJECT;
   from: { id: number; is_bot: boolean; first_name: string };
   message: { message_id: number; text?: string };
   api: { sendMessage: Mock };
@@ -93,6 +97,7 @@ describe('message', () => {
     acceptVisitorMessage.mockResolvedValue({ record, reopened: false });
 
     mockCtx = {
+      project: PROJECT,
       from: { id: 123456, is_bot: false, first_name: 'TestUser' },
       message: { message_id: 42, text: 'второе сообщение клиента' },
       api: { sendMessage: vi.fn<() => Promise<unknown>>().mockResolvedValue({ message_id: 900 }) },
@@ -102,7 +107,7 @@ describe('message', () => {
 
   describe('privateMessageHandler', () => {
     it('should accept the message through the core in the ticket topic', async () => {
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(acceptVisitorMessage).toHaveBeenCalledWith(mockCtx.api, user, 342, {
         channel: 'TELEGRAM',
@@ -114,7 +119,7 @@ describe('message', () => {
     it('should ask to confirm the phone after a reopen', async () => {
       acceptVisitorMessage.mockResolvedValue({ record, reopened: true });
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith('phone-confirm-text', {
         reply_markup: { inline_keyboard: [] },
@@ -127,13 +132,13 @@ describe('message', () => {
       acceptVisitorMessage.mockResolvedValue({ record, reopened: true });
       mockCtx.reply.mockRejectedValueOnce(new Error('Telegram unavailable'));
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).not.toHaveBeenCalledWith(messages.deliveryFailed);
     });
 
     it('should not ask to confirm the phone when nothing was reopened', async () => {
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).not.toHaveBeenCalled();
     });
@@ -141,7 +146,7 @@ describe('message', () => {
     it('should notify the user when the message type is not supported', async () => {
       acceptVisitorMessage.mockResolvedValue({ record: null, reopened: false });
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.unsupportedMessageType);
     });
@@ -149,7 +154,7 @@ describe('message', () => {
     it('should still ask for the phone when a reopened ticket got an unsupported message', async () => {
       acceptVisitorMessage.mockResolvedValue({ record: null, reopened: true });
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenNthCalledWith(1, 'phone-confirm-text', {
         reply_markup: { inline_keyboard: [] },
@@ -160,7 +165,7 @@ describe('message', () => {
     it('should report a delivery failure when accepting throws', async () => {
       acceptVisitorMessage.mockRejectedValue(new Error('Telegram unavailable'));
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.deliveryFailed);
     });
@@ -175,7 +180,7 @@ describe('message', () => {
         })
       );
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.rateLimitError);
     });
@@ -185,7 +190,7 @@ describe('message', () => {
         new GrammyError('Forbidden', { ok: false, error_code: 403, description: 'Forbidden' })
       );
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.technicalError);
     });
@@ -194,7 +199,7 @@ describe('message', () => {
       const onboardingService = await import('../../../services/onboarding.service.js');
       findUserByTgId.mockResolvedValue(null);
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(onboardingService.setOnboardingState).toHaveBeenCalledWith(BigInt(123456), {
         step: 'awaiting_question',
@@ -211,7 +216,7 @@ describe('message', () => {
     it('should leave the message to the onboarding flow when it is active', async () => {
       handleOnboarding.mockResolvedValue(true);
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(findUserByTgId).not.toHaveBeenCalled();
       expect(acceptVisitorMessage).not.toHaveBeenCalled();
@@ -220,7 +225,7 @@ describe('message', () => {
     it('should refuse the message when the rate limit is hit', async () => {
       checkRateLimit.mockResolvedValue({ allowed: false });
 
-      await privateMessageHandler(mockCtx as unknown as Context);
+      await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.rateLimitError);
       expect(acceptVisitorMessage).not.toHaveBeenCalled();

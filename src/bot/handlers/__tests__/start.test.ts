@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import type { Context } from 'grammy';
+import type { BotContext } from '../../context.js';
 import type { User } from '../../../generated/prisma/client.js';
 import { startHandler } from '../start.js';
 import { visitorChannels } from '../../../channels/index.js';
@@ -41,7 +41,11 @@ vi.mock('../../../utils/logger.js', () => ({
   },
 }));
 
+/** Проект бота, принявшего обновление */
+const PROJECT = { projectId: 1, connectionId: 'connection-1', groupId: -1001234567890 };
+
 type MockContext = {
+  project: typeof PROJECT;
   reply: Mock;
   match?: string;
   from?: {
@@ -57,6 +61,7 @@ describe('startHandler', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCtx = {
+      project: PROJECT,
       reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
       from: {
         id: 123456,
@@ -67,7 +72,7 @@ describe('startHandler', () => {
   });
 
   it('should send welcome message', async () => {
-    await startHandler(mockCtx as unknown as Context);
+    await startHandler(mockCtx as unknown as BotContext);
 
     expect(mockCtx.reply).toHaveBeenCalledTimes(1);
     expect(mockCtx.reply).toHaveBeenCalledWith(
@@ -76,7 +81,7 @@ describe('startHandler', () => {
   });
 
   it('should name the store of the default project in welcome', async () => {
-    await startHandler(mockCtx as unknown as Context);
+    await startHandler(mockCtx as unknown as BotContext);
 
     expect(mockCtx.reply).toHaveBeenCalledWith(expect.stringContaining('поддержка Dellshop.ru.'));
   });
@@ -84,7 +89,7 @@ describe('startHandler', () => {
   it('should start onboarding', async () => {
     const { setOnboardingState } = await import('../../../services/onboarding.service.js');
 
-    await startHandler(mockCtx as unknown as Context);
+    await startHandler(mockCtx as unknown as BotContext);
 
     expect(setOnboardingState).toHaveBeenCalledWith(
       BigInt(123456),
@@ -94,10 +99,11 @@ describe('startHandler', () => {
 
   it('should not reply when from is undefined', async () => {
     const ctxWithoutFrom: MockContext = {
+      project: PROJECT,
       reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
     };
 
-    await startHandler(ctxWithoutFrom as unknown as Context);
+    await startHandler(ctxWithoutFrom as unknown as BotContext);
 
     expect(ctxWithoutFrom.reply).not.toHaveBeenCalled();
   });
@@ -117,6 +123,7 @@ describe('startHandler', () => {
       });
 
       const ctxWithPayload: MockContext = {
+        project: PROJECT,
         reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
         match: 'abc12345', // Valid 8-char hex
         from: {
@@ -126,7 +133,7 @@ describe('startHandler', () => {
         },
       };
 
-      await startHandler(ctxWithPayload as unknown as Context);
+      await startHandler(ctxWithPayload as unknown as BotContext);
 
       expect(getRedirectData).toHaveBeenCalledWith('abc12345');
       expect(logger.info).toHaveBeenCalledWith(
@@ -152,6 +159,7 @@ describe('startHandler', () => {
       vi.mocked(getRedirectData).mockResolvedValueOnce(null);
 
       const ctxWithPayload: MockContext = {
+        project: PROJECT,
         reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
         match: 'deadbeef', // Valid 8-char hex
         from: {
@@ -161,7 +169,7 @@ describe('startHandler', () => {
         },
       };
 
-      await startHandler(ctxWithPayload as unknown as Context);
+      await startHandler(ctxWithPayload as unknown as BotContext);
 
       expect(getRedirectData).toHaveBeenCalledWith('deadbeef');
       expect(logger.debug).toHaveBeenCalledWith(
@@ -181,6 +189,7 @@ describe('startHandler', () => {
       vi.mocked(getRedirectData).mockClear();
 
       const ctxWithInvalidPayload: MockContext = {
+        project: PROJECT,
         reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
         match: 'not-valid-hex!', // Not 8-char hex
         from: {
@@ -190,7 +199,7 @@ describe('startHandler', () => {
         },
       };
 
-      await startHandler(ctxWithInvalidPayload as unknown as Context);
+      await startHandler(ctxWithInvalidPayload as unknown as BotContext);
 
       expect(getRedirectData).not.toHaveBeenCalled();
       expect(setOnboardingState).toHaveBeenCalledWith(
@@ -205,6 +214,7 @@ describe('startHandler', () => {
       vi.mocked(getRedirectData).mockClear();
 
       const ctxWithShortPayload: MockContext = {
+        project: PROJECT,
         reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
         match: 'abc', // Too short
         from: {
@@ -214,7 +224,7 @@ describe('startHandler', () => {
         },
       };
 
-      await startHandler(ctxWithShortPayload as unknown as Context);
+      await startHandler(ctxWithShortPayload as unknown as BotContext);
 
       expect(getRedirectData).not.toHaveBeenCalled();
     });
@@ -226,6 +236,7 @@ describe('startHandler', () => {
       vi.mocked(getRedirectData).mockClear();
 
       const ctxWithEmptyPayload: MockContext = {
+        project: PROJECT,
         reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
         match: '',
         from: {
@@ -235,7 +246,7 @@ describe('startHandler', () => {
         },
       };
 
-      await startHandler(ctxWithEmptyPayload as unknown as Context);
+      await startHandler(ctxWithEmptyPayload as unknown as BotContext);
 
       expect(getRedirectData).not.toHaveBeenCalled();
       expect(setOnboardingState).toHaveBeenCalledWith(
@@ -257,6 +268,7 @@ describe('startHandler', () => {
       });
 
       const ctxWithPayload: MockContext = {
+        project: PROJECT,
         reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
         match: 'abc12345',
         from: {
@@ -266,7 +278,7 @@ describe('startHandler', () => {
         },
       };
 
-      await startHandler(ctxWithPayload as unknown as Context);
+      await startHandler(ctxWithPayload as unknown as BotContext);
 
       // Only ip should be set, not sourceUrl or sourceCity
       expect(setOnboardingState).toHaveBeenCalledWith(
@@ -303,6 +315,7 @@ describe('startHandler', () => {
       const { processLinkToken } = await import('../../../services/web-chat.service.js');
       vi.mocked(processLinkToken).mockResolvedValue(linkedUser);
       linkCtx = {
+        project: PROJECT,
         reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
         match: LINK_TOKEN,
         from: { id: 123456, first_name: 'Иван', username: 'ivan', is_bot: false } as never,
@@ -316,13 +329,13 @@ describe('startHandler', () => {
     it('should tell the visitor channels about the linked account through the channel module', async () => {
       const notify = vi.spyOn(visitorChannels.WEB, 'notifyChannelLinked').mockResolvedValue();
 
-      await startHandler(linkCtx as unknown as Context);
+      await startHandler(linkCtx as unknown as BotContext);
 
       expect(notify).toHaveBeenCalledWith(linkedUser, '@ivan');
     });
 
     it('should send the linked event to the widget with the username', async () => {
-      await startHandler(linkCtx as unknown as Context);
+      await startHandler(linkCtx as unknown as BotContext);
 
       expect(sendToUser).toHaveBeenCalledWith('user-1', 'channel_linked', { telegram: '@ivan' });
     });
@@ -331,7 +344,7 @@ describe('startHandler', () => {
       linkedUser.tgUsername = null;
       linkCtx.from = { id: 123456, first_name: 'Иван', is_bot: false };
 
-      await startHandler(linkCtx as unknown as Context);
+      await startHandler(linkCtx as unknown as BotContext);
 
       expect(sendToUser).toHaveBeenCalledWith('user-1', 'channel_linked', { telegram: 'Иван' });
     });
@@ -339,7 +352,7 @@ describe('startHandler', () => {
     it('should send nothing to the widget when the visitor has no web session', async () => {
       linkedUser.webSessionId = null;
 
-      await startHandler(linkCtx as unknown as Context);
+      await startHandler(linkCtx as unknown as BotContext);
 
       expect(sendToUser).not.toHaveBeenCalled();
     });
@@ -348,7 +361,7 @@ describe('startHandler', () => {
       const failure = new Error('Socket closed');
       vi.spyOn(visitorChannels.WEB, 'notifyChannelLinked').mockRejectedValue(failure);
 
-      await startHandler(linkCtx as unknown as Context);
+      await startHandler(linkCtx as unknown as BotContext);
 
       expect(captureError).toHaveBeenCalledWith(
         failure,

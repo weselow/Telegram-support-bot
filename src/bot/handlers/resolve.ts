@@ -1,4 +1,4 @@
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { autoChangeStatus } from '../../services/status.service.js';
 import { env } from '../../config/env.js';
@@ -13,7 +13,7 @@ function parseResolveCallback(data: string): string | null {
   return parts[1] ?? null;
 }
 
-export async function resolveCallbackHandler(ctx: Context): Promise<void> {
+export async function resolveCallbackHandler(ctx: BotContext): Promise<void> {
   if (!ctx.callbackQuery?.data || !ctx.from) {
     return;
   }

@@ -1,4 +1,4 @@
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import { GrammyError } from 'grammy';
 import { findUserByTgId } from '../../services/ticket.service.js';
 import {
@@ -14,7 +14,7 @@ import { DEFAULT_PROJECT_SITE_NAME } from '../../constants/project.js';
 import { logger } from '../../utils/logger.js';
 import { captureError, addBreadcrumb } from '../../config/sentry.js';
 
-export async function privateMessageHandler(ctx: Context): Promise<void> {
+export async function privateMessageHandler(ctx: BotContext): Promise<void> {
   if (!ctx.from || !ctx.message) {
     return;
   }
@@ -100,7 +100,7 @@ export async function privateMessageHandler(ctx: Context): Promise<void> {
  * превращаться в «не доставлено»: посетитель отправил бы его ещё раз.
  */
 async function askPhoneConfirmation(
-  ctx: Context,
+  ctx: BotContext,
   user: { id: string; phone: string | null }
 ): Promise<void> {
   try {

@@ -1,4 +1,4 @@
-import type { Context } from 'grammy';
+import type { BotContext } from '../context.js';
 import type { TicketStatus } from '../../generated/prisma/client.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
@@ -28,7 +28,7 @@ function parseCallbackData(data: string): { status: TicketStatus; userId: string
   return { status, userId };
 }
 
-export async function callbackHandler(ctx: Context): Promise<void> {
+export async function callbackHandler(ctx: BotContext): Promise<void> {
   if (!ctx.callbackQuery?.data) {
     return;
   }
