@@ -5,11 +5,12 @@ import {
   deleteAccountProject,
   getProjectView,
   listAccountProjects,
-  parseProjectName,
+  parseSiteForm,
 } from '../../../services/admin-project.service.js';
 import { logger } from '../../../utils/logger.js';
 import { getAdminSession } from '../../utils/admin-session.js';
 import { getAdminProject, requireAdminProject } from '../../utils/admin-project.js';
+import { adminWizardRoutes, sendSiteFormRefusal } from './wizard.js';
 
 const PROJECTS_PATH = '/api/admin/projects';
 
@@ -33,18 +34,18 @@ async function listProjects(request: FastifyRequest, reply: FastifyReply) {
   }
 }
 
-/** POST /api/admin/projects { name } — новый проект в пределах предела аккаунта */
+/**
+ * POST /api/admin/projects { name, domains } — новый проект из первого шага
+ * мастера, в пределах предела аккаунта
+ */
 async function createProject(request: FastifyRequest, reply: FastifyReply) {
   const { account } = getAdminSession(request);
-  const name = parseProjectName(request.body);
-  if (name === null) {
-    return reply.code(400).send({
-      success: false,
-      error: { code: 'INVALID_NAME', message: 'Name must be 1 to 100 characters' },
-    });
+  const site = parseSiteForm(request.body);
+  if ('error' in site) {
+    return sendSiteFormRefusal(reply, site.error);
   }
   try {
-    const project = await createAccountProject(account.id, name);
+    const project = await createAccountProject(account.id, site);
     if (!project) {
       return await reply.code(409).send({
         success: false,
@@ -116,6 +117,7 @@ function projectScope(scope: FastifyInstance): void {
   scope.addHook('preHandler', requireAdminProject);
   scope.get(`${PROJECTS_PATH}/:projectId`, getProject);
   scope.delete(`${PROJECTS_PATH}/:projectId`, deleteProject);
+  adminWizardRoutes(scope);
 }
 
 /** Проекты аккаунта; регистрируется в закрытой части админки (за requireAdminSession) */

@@ -9,6 +9,29 @@ export interface CreateProjectData {
   accountId: number;
   name: string;
   timezone?: string | null | undefined;
+  /** Домены сайта в хранимом виде: нижний регистр, punycode */
+  domains?: readonly string[] | undefined;
+  /** Отметки шагов мастера подключения */
+  wizardSteps?: Prisma.InputJsonValue | undefined;
+}
+
+/** Данные нового проекта для Prisma: ключ, домены и отметки мастера — если заданы */
+function toCreateInput(data: CreateProjectData): Prisma.ProjectUncheckedCreateInput {
+  return {
+    accountId: data.accountId,
+    name: data.name,
+    publicKey: generatePublicKey(),
+    timezone: data.timezone ?? null,
+    ...(data.domains ? { domains: { create: data.domains.map((domain) => ({ domain })) } } : {}),
+    ...(data.wizardSteps === undefined ? {} : { wizardSteps: data.wizardSteps }),
+  };
+}
+
+/** Шаг «Сайт» мастера: название, домены в хранимом виде и новые отметки шагов */
+export interface UpdateSiteData {
+  name: string;
+  domains: readonly string[];
+  wizardSteps: Prisma.InputJsonValue;
 }
 
 /**
@@ -45,14 +68,7 @@ export const projectRepository = {
   },
 
   async create(data: CreateProjectData): Promise<Project> {
-    return prisma.project.create({
-      data: {
-        accountId: data.accountId,
-        name: data.name,
-        publicKey: generatePublicKey(),
-        timezone: data.timezone ?? null,
-      },
-    });
+    return prisma.project.create({ data: toCreateInput(data) });
   },
 
   /** Проекты аккаунта с первым доменом и связкой, по порядку создания */
@@ -89,14 +105,7 @@ export const projectRepository = {
       if (used >= limitOf({ projectLimit: account.project_limit })) {
         return null;
       }
-      return tx.project.create({
-        data: {
-          accountId: data.accountId,
-          name: data.name,
-          publicKey: generatePublicKey(),
-          timezone: data.timezone ?? null,
-        },
-      });
+      return tx.project.create({ data: toCreateInput(data) });
     });
   },
 
@@ -110,6 +119,27 @@ export const projectRepository = {
       prisma.project.deleteMany({ where: { id } }),
     ]);
     return deleted.count === 0 ? null : users;
+  },
+
+  /**
+   * Название, домены и отметки мастера одной транзакцией: домены становятся
+   * ровно присланными — лишние удаляются, новые добавляются.
+   */
+  async updateSite(id: number, data: UpdateSiteData): Promise<Project> {
+    const [, , project] = await prisma.$transaction([
+      prisma.projectDomain.deleteMany({
+        where: { projectId: id, domain: { notIn: [...data.domains] } },
+      }),
+      prisma.projectDomain.createMany({
+        data: data.domains.map((domain) => ({ projectId: id, domain })),
+        skipDuplicates: true,
+      }),
+      prisma.project.update({
+        where: { id },
+        data: { name: data.name, wizardSteps: data.wizardSteps },
+      }),
+    ]);
+    return project;
   },
 
   /** true — принимать обращения с любых сайтов, без проверки домена */

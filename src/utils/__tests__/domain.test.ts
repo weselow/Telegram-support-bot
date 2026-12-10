@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeDomain, toAsciiHost, toProjectDomain } from '../domain.js';
+import { normalizeDomain, toAsciiHost, toProjectDomain, toUnicodeHost } from '../domain.js';
 
 describe('domain', () => {
   describe('normalizeDomain', () => {
@@ -45,6 +45,16 @@ describe('domain', () => {
       ['the * entry with a scheme', 'https://*'],
     ])('should return null for %s', (_name, entry) => {
       expect(toProjectDomain(entry)).toBeNull();
+    });
+  });
+
+  describe('toUnicodeHost', () => {
+    it.each([
+      ['punycode back in cyrillic', 'xn----1-eddldb4czbcgk3p.xn--p1ai', 'сервер-для-1с.рф'],
+      ['an ascii domain as is', 'example.org', 'example.org'],
+      ['not a domain as written', 'мебель дом', 'мебель дом'],
+    ])('should give %s', (_name, host, expected) => {
+      expect(toUnicodeHost(host)).toBe(expected);
     });
   });
 

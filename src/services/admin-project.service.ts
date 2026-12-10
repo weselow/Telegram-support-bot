@@ -5,6 +5,8 @@ import { projectRepository, type ProjectWithLinks } from '../db/repositories/pro
 import { userRepository } from '../db/repositories/user.repository.js';
 import { forgetWidgetProject } from '../http/utils/widget-project.js';
 import { forgetProjectBotInfo } from './bot-info.service.js';
+import { markStepDone, parseSiteDomains, type SiteForm } from './wizard.service.js';
+import { toUnicodeHost } from '../utils/domain.js';
 import { hasHiddenChars } from '../utils/hidden-chars.js';
 import { logger } from '../utils/logger.js';
 
@@ -23,7 +25,7 @@ export interface ProjectConnectionView {
 export interface ProjectView {
   id: number;
   name: string;
-  /** Первый домен проекта; null — доменов нет */
+  /** Первый домен проекта для показа (кириллица — кириллицей); null — доменов нет */
   domain: string | null;
   /** Связка с Telegram; null — бот ещё не подключён */
   connection: ProjectConnectionView | null;
@@ -56,12 +58,29 @@ export function parseProjectName(body: unknown): string | null {
   return name;
 }
 
+/** Почему форма сайта не принята */
+export type SiteFormError = 'INVALID_NAME' | 'INVALID_DOMAIN';
+
+/** Тело { name, domains } формы сайта (мастер, шаг 1); иначе — код отказа */
+export function parseSiteForm(body: unknown): SiteForm | { error: SiteFormError } {
+  const name = parseProjectName(body);
+  if (name === null) {
+    return { error: 'INVALID_NAME' };
+  }
+  const domains =
+    typeof body === 'object' && body !== null && 'domains' in body
+      ? parseSiteDomains(body.domains)
+      : null;
+  return domains === null ? { error: 'INVALID_DOMAIN' } : { name, domains };
+}
+
 function toView(project: ProjectWithLinks, openTickets: number): ProjectView {
   const connection = project.telegramConnection;
+  const firstDomain = project.domains[0]?.domain;
   return {
     id: project.id,
     name: project.name,
-    domain: project.domains[0]?.domain ?? null,
+    domain: firstDomain === undefined ? null : toUnicodeHost(firstDomain),
     connection: connection
       ? {
           status: connection.status,
@@ -93,21 +112,31 @@ export async function getProjectView(projectId: number): Promise<ProjectView | n
   return toView(project, open.get(project.id) ?? 0);
 }
 
-/** Новый проект аккаунта; null — предел числа проектов достигнут */
+/**
+ * Новый проект аккаунта из первого шага мастера: название и домены, шаг
+ * «Сайт» сразу отмечен пройденным. null — предел числа проектов достигнут.
+ */
 export async function createAccountProject(
   accountId: number,
-  name: string
+  site: SiteForm
 ): Promise<ProjectView | null> {
-  const project = await projectRepository.createWithinLimit({ accountId, name }, projectLimitOf);
+  const project = await projectRepository.createWithinLimit(
+    { accountId, ...site, wizardSteps: markStepDone({}, 'site') },
+    projectLimitOf
+  );
   if (!project) {
     logger.info({ accountId }, 'Project not created: limit reached');
     return null;
   }
-  logger.info({ accountId, projectId: project.id }, 'Project created');
+  logger.info(
+    { accountId, projectId: project.id, domains: site.domains.length },
+    'Project created'
+  );
+  const firstDomain = [...site.domains].sort()[0];
   return {
     id: project.id,
     name: project.name,
-    domain: null,
+    domain: firstDomain === undefined ? null : toUnicodeHost(firstDomain),
     connection: null,
     openTickets: 0,
     deletable: project.id !== DEFAULT_PROJECT_ID,
