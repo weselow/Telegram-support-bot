@@ -145,7 +145,7 @@ export async function deleteAccountProject(
     return 'not-found';
   }
   forgetProjectBotInfo(project.id);
-  forgetWidgetProject(project.publicKey);
+  forgetWidgetProject(project.publicKey, project.id);
   logger.info({ ...context, users }, 'Project deleted');
   return 'deleted';
 }

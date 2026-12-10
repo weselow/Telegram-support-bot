@@ -194,12 +194,21 @@ describe('widget-project', () => {
         key === KEY_A ? null : (PROJECTS[3] as never)
       );
 
-      forgetWidgetProject(KEY_A);
+      forgetWidgetProject(KEY_A, 3);
 
       expect(await resolveWidgetProject(requestWith({ key: KEY_A }))).toBeNull();
       expect((await resolveWidgetProject(requestWith({ key: KEY_B })))?.id).toBe(3);
       expect(projectRepository.findByPublicKey).toHaveBeenCalledTimes(1);
       expect(projectRepository.findByPublicKey).toHaveBeenCalledWith(KEY_A);
+    });
+
+    it('should log the project whose key is forgotten', () => {
+      forgetWidgetProject(KEY_A, 3);
+
+      expect(logger.info).toHaveBeenCalledWith(
+        { projectId: 3, reason: 'project deleted' },
+        'Widget project cache entry dropped'
+      );
     });
   });
 

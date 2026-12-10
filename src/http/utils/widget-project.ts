@@ -133,9 +133,9 @@ export async function isSessionOfOtherProject(
  * Забыть проект ключа — при удалении проекта: виджет удалённого проекта
  * получает отказ сразу, а не через 30 секунд срока записи.
  */
-export function forgetWidgetProject(publicKey: string): void {
+export function forgetWidgetProject(publicKey: string, projectId: number): void {
   cache.delete(publicKey);
-  logger.info({ reason: 'project deleted' }, 'Widget project cache entry dropped');
+  logger.info({ projectId, reason: 'project deleted' }, 'Widget project cache entry dropped');
 }
 
 /** Сбросить кэш проектов (для тестов) */

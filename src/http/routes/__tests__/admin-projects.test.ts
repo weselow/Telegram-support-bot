@@ -438,7 +438,7 @@ describe('admin-projects', () => {
       expect(stopProjectBot).toHaveBeenCalledWith(10);
       expect(projectRepository.deleteWithTickets).toHaveBeenCalledWith(10);
       expect(forgetProjectBotInfo).toHaveBeenCalledWith(10);
-      expect(forgetWidgetProject).toHaveBeenCalledWith(KEY);
+      expect(forgetWidgetProject).toHaveBeenCalledWith(KEY, 10);
       expect(logger.info).toHaveBeenCalledWith(
         { accountId: 4, projectId: 10, users: 3 },
         'Project deleted'
