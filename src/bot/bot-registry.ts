@@ -199,11 +199,48 @@ export async function ensureWebhook(projectId: number): Promise<void> {
   );
 }
 
-/** Снимает webhook бота проекта — при удалении проекта */
-export async function removeWebhook(projectId: number): Promise<void> {
-  const entry = requireProjectBot(projectId);
-  await entry.bot.api.deleteWebhook();
-  logger.info(entry.context, 'Webhook removed');
+/**
+ * Снимает webhook остановленного бота. Отказ (токен отозван, сеть) — warn:
+ * проект всё равно удаляется, а снять webhook отозванного токена нельзя.
+ */
+async function removeWebhook(entry: RegisteredBot): Promise<void> {
+  try {
+    await withDeadline((signal) => entry.bot.api.deleteWebhook(undefined, signal));
+    logger.info(entry.context, 'Webhook removed');
+  } catch (error) {
+    logger.warn(
+      { ...entry.context, ...telegramErrorFields(error) },
+      'Could not remove webhook of the stopped bot'
+    );
+  }
+}
+
+/**
+ * Останавливает бота проекта — при удалении проекта: убирает его из реестра
+ * (новые обновления по webhook больше не принимаются), ждёт, пока очередь
+ * доработает принятые, останавливает опрос и снимает webhook. Бот не
+ * запущен — ничего не делает: повтор безвреден.
+ */
+export async function stopProjectBot(projectId: number): Promise<void> {
+  const entry = botsByProject.get(projectId);
+  if (!entry) {
+    logger.info({ projectId }, 'Project bot is not running, nothing to stop');
+    return;
+  }
+  botsByProject.delete(projectId);
+  botsByConnection.delete(entry.connectionId);
+  const dropped = await drainQueues([entry.queue]);
+  if (dropped > 0) {
+    logger.warn(
+      { ...entry.context, dropped },
+      'Project bot stopped before all updates were handled'
+    );
+  }
+  if (entry.bot.isRunning()) {
+    await entry.bot.stop();
+  }
+  await removeWebhook(entry);
+  logger.info(entry.context, 'Project bot stopped');
 }
 
 async function ensureWebhookAtStart(entry: RegisteredBot): Promise<void> {

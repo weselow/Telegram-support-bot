@@ -197,6 +197,16 @@ export async function getBotAvatar(projectId: number): Promise<BotAvatar> {
 }
 
 /**
+ * Забыть сведения и аватар бота проекта — при удалении проекта: иначе до
+ * часа отдавались бы сведения удалённого бота.
+ */
+export function forgetProjectBotInfo(projectId: number): void {
+  infoCache.delete(projectId);
+  avatarCache.delete(projectId);
+  logger.info({ projectId, reason: 'project deleted' }, 'Bot info cache dropped');
+}
+
+/**
  * Clear cached bot info and avatar of every project (for testing)
  */
 export function clearBotInfoCache(): void {

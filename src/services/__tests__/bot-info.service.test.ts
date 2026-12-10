@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import { getBotInfo, getBotAvatar, clearBotInfoCache } from '../bot-info.service.js';
+import {
+  getBotInfo,
+  getBotAvatar,
+  clearBotInfoCache,
+  forgetProjectBotInfo,
+} from '../bot-info.service.js';
 
 // Бот проекта берётся из реестра ботов
 vi.mock('../../bot/bot-registry.js', () => ({
@@ -9,6 +14,7 @@ vi.mock('../../bot/bot-registry.js', () => ({
 // Mock logger
 vi.mock('../../utils/logger.js', () => ({
   logger: {
+    info: vi.fn(),
     debug: vi.fn(),
     warn: vi.fn(),
     error: vi.fn(),
@@ -386,6 +392,33 @@ describe('bot-info.service', () => {
       expect(result.contentType).toBe('image/svg+xml');
       const logged = JSON.stringify([...warn.mock.calls, ...error.mock.calls]);
       expect(logged).not.toContain('test-bot-token');
+    });
+  });
+
+  describe('forgetProjectBotInfo', () => {
+    it('should drop the info and avatar of one project and keep the others', async () => {
+      bot.api.getMe.mockResolvedValue(mockBotUser);
+      bot.api.getUserProfilePhotos.mockResolvedValue(mockPhotos);
+      bot.api.getFile.mockResolvedValue(mockFile);
+      mockFetch.mockResolvedValue({
+        ok: true,
+        headers: { get: () => 'image/png' },
+        arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer),
+      });
+      await getBotInfo(1);
+      await getBotAvatar(1);
+      await getBotInfo(2);
+      getProjectBot.mockReturnValue(null);
+
+      forgetProjectBotInfo(1);
+
+      expect(await getBotInfo(1)).toEqual({
+        name: 'Поддержка',
+        username: '',
+        avatarUrl: '/api/chat/bot-avatar',
+      });
+      expect((await getBotAvatar(1)).contentType).toBe('image/svg+xml');
+      expect((await getBotInfo(2)).username).toBe('support_bot');
     });
   });
 

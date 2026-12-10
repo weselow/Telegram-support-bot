@@ -38,10 +38,10 @@ import {
   findWebhookTarget,
   getProjectBot,
   getSupportDesk,
-  removeWebhook,
   setWebhooks,
   startBots,
   stopBots,
+  stopProjectBot,
 } from '../bot-registry.js';
 import { telegramConnectionRepository } from '../../db/repositories/telegram-connection.repository.js';
 import { registerHandlers } from '../bot.js';
@@ -590,13 +590,100 @@ describe('bot-registry', () => {
     });
   });
 
-  describe('removeWebhook', () => {
-    it('should delete the webhook of the project bot', async () => {
+  describe('stopProjectBot', () => {
+    it('should forget the project bot, remove its webhook and keep the other bot', async () => {
       await startBots();
 
-      await removeWebhook(2);
+      await stopProjectBot(2);
 
+      expect(getProjectBot(2)).toBeNull();
+      expect(getSupportDesk(2)).toBeNull();
+      expect(findWebhookTarget(SECOND_ID)).toBeNull();
+      expect(enqueueUpdate(SECOND_ID, privateMessage(201))).toBe('stopped');
       expect(Api.prototype.deleteWebhook).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(Api.prototype.deleteWebhook).mock.contexts[0]).toMatchObject({
+        token: '2:token',
+      });
+      expect(getProjectBot(1)).not.toBeNull();
+      expect(findWebhookTarget(FIRST_ID)).not.toBeNull();
+      expect(logger.info).toHaveBeenCalledWith(
+        { projectId: 2, connectionId: SECOND_ID },
+        'Project bot stopped'
+      );
+    });
+
+    it('should wait for the queued updates of the bot before removing the webhook', async () => {
+      const slow = deferred();
+      let finished = false;
+      vi.mocked(registerHandlers).mockImplementation((instance) => {
+        instance.use(async () => {
+          await slow.promise;
+          finished = true;
+        });
+      });
+      await startBots();
+      enqueueUpdate(SECOND_ID, privateMessage(201));
+
+      const stopping = stopProjectBot(2);
+      await settle();
+      expect(finished).toBe(false);
+      expect(Api.prototype.deleteWebhook).not.toHaveBeenCalled();
+      slow.resolve();
+      await stopping;
+
+      expect(finished).toBe(true);
+      expect(Api.prototype.deleteWebhook).toHaveBeenCalledTimes(1);
+    });
+
+    it('should warn and go on when Telegram refuses to remove the webhook', async () => {
+      vi.mocked(Api.prototype.deleteWebhook).mockRejectedValue(apiError(401, 'Unauthorized'));
+      await startBots();
+
+      await expect(stopProjectBot(2)).resolves.toBeUndefined();
+
+      expect(getProjectBot(2)).toBeNull();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: 2, connectionId: SECOND_ID, code: 401 }),
+        'Could not remove webhook of the stopped bot'
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('should not write the bot token to the log when the network fails', async () => {
+      giveFirstBotRealToken();
+      vi.mocked(Api.prototype.deleteWebhook).mockRejectedValue(networkFailure('deleteWebhook'));
+      await startBots();
+
+      await stopProjectBot(1);
+
+      expect(loggedText()).not.toContain(REAL_TOKEN);
+    });
+
+    it('should do nothing for a project whose bot is not running, so a repeat is harmless', async () => {
+      await startBots();
+      await stopProjectBot(2);
+      vi.mocked(Api.prototype.deleteWebhook).mockClear();
+
+      await expect(stopProjectBot(2)).resolves.toBeUndefined();
+      await expect(stopProjectBot(99)).resolves.toBeUndefined();
+
+      expect(Api.prototype.deleteWebhook).not.toHaveBeenCalled();
+    });
+
+    it('should stop polling of the project bot', async () => {
+      env.BOT_UPDATES_MODE = 'polling';
+      vi.mocked(telegramConnectionRepository.findStartable).mockResolvedValue([
+        connection(1, FIRST_ID),
+      ]);
+      vi.spyOn(Bot.prototype, 'start').mockResolvedValue(undefined);
+      vi.spyOn(Bot.prototype, 'isRunning').mockReturnValue(true);
+      const stop = vi.spyOn(Bot.prototype, 'stop').mockResolvedValue(undefined);
+      await startBots();
+
+      await stopProjectBot(1);
+
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(getProjectBot(1)).toBeNull();
     });
   });
 

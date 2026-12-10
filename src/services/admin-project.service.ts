@@ -1,11 +1,14 @@
-import type { Account, TelegramConnectionStatus } from '../generated/prisma/client.js';
-import { projectLimitOf } from '../constants/project.js';
+import type { Account, Project, TelegramConnectionStatus } from '../generated/prisma/client.js';
+import { stopProjectBot } from '../bot/bot-registry.js';
+import { DEFAULT_PROJECT_ID, projectLimitOf } from '../constants/project.js';
 import { projectRepository, type ProjectWithLinks } from '../db/repositories/project.repository.js';
 import { userRepository } from '../db/repositories/user.repository.js';
+import { forgetWidgetProject } from '../http/utils/widget-project.js';
+import { forgetProjectBotInfo } from './bot-info.service.js';
 import { hasHiddenChars } from '../utils/hidden-chars.js';
 import { logger } from '../utils/logger.js';
 
-/** Проекты аккаунта для кабинета: список, один проект, создание с пределом */
+/** Проекты аккаунта для кабинета: список, один проект, создание с пределом, удаление */
 
 /** Самое длинное название проекта, в знаках */
 export const PROJECT_NAME_MAX_LENGTH = 100;
@@ -99,4 +102,50 @@ export async function createAccountProject(
   }
   logger.info({ accountId, projectId: project.id }, 'Project created');
   return { id: project.id, name: project.name, domain: null, connection: null, openTickets: 0 };
+}
+
+/** Исход удаления проекта */
+export type DeleteProjectResult = 'deleted' | 'protected' | 'name-mismatch' | 'not-found';
+
+/** Название-подтверждение из тела запроса { confirmName }, обрезанное; иначе null */
+function parseConfirmName(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || !('confirmName' in body)) {
+    return null;
+  }
+  const raw: unknown = body.confirmName;
+  return typeof raw === 'string' ? raw.trim() : null;
+}
+
+/**
+ * Удалить проект аккаунта (принадлежность проверяет хук маршрута). Порядок:
+ * остановить бота (снять webhook), удалить проект каскадом, забыть кэши
+ * проекта. Сбой базы после остановки бота пробрасывается: бот уже остановлен,
+ * повтор запроса доводит удаление. Темы в группе Telegram не трогаются.
+ *
+ * @param body - тело запроса: { confirmName } должно совпасть с названием проекта
+ */
+export async function deleteAccountProject(
+  project: Project,
+  body: unknown
+): Promise<DeleteProjectResult> {
+  const context = { accountId: project.accountId, projectId: project.id };
+  // Пока жива константа, на проекте №1 держатся старые сайты и боевой бот
+  if (project.id === DEFAULT_PROJECT_ID) {
+    logger.warn(context, 'Project not deleted: protected');
+    return 'protected';
+  }
+  if (parseConfirmName(body) !== project.name) {
+    logger.info(context, 'Project not deleted: confirm name mismatch');
+    return 'name-mismatch';
+  }
+  await stopProjectBot(project.id);
+  const users = await projectRepository.deleteWithTickets(project.id);
+  if (users === null) {
+    logger.info(context, 'Project not deleted: already gone');
+    return 'not-found';
+  }
+  forgetProjectBotInfo(project.id);
+  forgetWidgetProject(project.publicKey);
+  logger.info({ ...context, users }, 'Project deleted');
+  return 'deleted';
 }
