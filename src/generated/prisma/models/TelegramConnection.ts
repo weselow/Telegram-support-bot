@@ -30,12 +30,14 @@ export type TelegramConnectionAvgAggregateOutputType = {
   projectId: number | null
   botId: number | null
   groupId: number | null
+  groupLinkedByTgUserId: number | null
 }
 
 export type TelegramConnectionSumAggregateOutputType = {
   projectId: number | null
   botId: bigint | null
   groupId: bigint | null
+  groupLinkedByTgUserId: bigint | null
 }
 
 export type TelegramConnectionMinAggregateOutputType = {
@@ -43,10 +45,15 @@ export type TelegramConnectionMinAggregateOutputType = {
   projectId: number | null
   botId: bigint | null
   botUsername: string | null
+  botName: string | null
   botTokenEncrypted: string | null
   webhookSecret: string | null
   groupId: bigint | null
+  groupTitle: string | null
+  groupLinkedAt: Date | null
+  groupLinkedByTgUserId: bigint | null
   status: $Enums.TelegramConnectionStatus | null
+  statusChangedAt: Date | null
   linkCode: string | null
   linkCodeExpiresAt: Date | null
   createdAt: Date | null
@@ -58,10 +65,15 @@ export type TelegramConnectionMaxAggregateOutputType = {
   projectId: number | null
   botId: bigint | null
   botUsername: string | null
+  botName: string | null
   botTokenEncrypted: string | null
   webhookSecret: string | null
   groupId: bigint | null
+  groupTitle: string | null
+  groupLinkedAt: Date | null
+  groupLinkedByTgUserId: bigint | null
   status: $Enums.TelegramConnectionStatus | null
+  statusChangedAt: Date | null
   linkCode: string | null
   linkCodeExpiresAt: Date | null
   createdAt: Date | null
@@ -73,10 +85,15 @@ export type TelegramConnectionCountAggregateOutputType = {
   projectId: number
   botId: number
   botUsername: number
+  botName: number
   botTokenEncrypted: number
   webhookSecret: number
   groupId: number
+  groupTitle: number
+  groupLinkedAt: number
+  groupLinkedByTgUserId: number
   status: number
+  statusChangedAt: number
   linkCode: number
   linkCodeExpiresAt: number
   createdAt: number
@@ -89,12 +106,14 @@ export type TelegramConnectionAvgAggregateInputType = {
   projectId?: true
   botId?: true
   groupId?: true
+  groupLinkedByTgUserId?: true
 }
 
 export type TelegramConnectionSumAggregateInputType = {
   projectId?: true
   botId?: true
   groupId?: true
+  groupLinkedByTgUserId?: true
 }
 
 export type TelegramConnectionMinAggregateInputType = {
@@ -102,10 +121,15 @@ export type TelegramConnectionMinAggregateInputType = {
   projectId?: true
   botId?: true
   botUsername?: true
+  botName?: true
   botTokenEncrypted?: true
   webhookSecret?: true
   groupId?: true
+  groupTitle?: true
+  groupLinkedAt?: true
+  groupLinkedByTgUserId?: true
   status?: true
+  statusChangedAt?: true
   linkCode?: true
   linkCodeExpiresAt?: true
   createdAt?: true
@@ -117,10 +141,15 @@ export type TelegramConnectionMaxAggregateInputType = {
   projectId?: true
   botId?: true
   botUsername?: true
+  botName?: true
   botTokenEncrypted?: true
   webhookSecret?: true
   groupId?: true
+  groupTitle?: true
+  groupLinkedAt?: true
+  groupLinkedByTgUserId?: true
   status?: true
+  statusChangedAt?: true
   linkCode?: true
   linkCodeExpiresAt?: true
   createdAt?: true
@@ -132,10 +161,15 @@ export type TelegramConnectionCountAggregateInputType = {
   projectId?: true
   botId?: true
   botUsername?: true
+  botName?: true
   botTokenEncrypted?: true
   webhookSecret?: true
   groupId?: true
+  groupTitle?: true
+  groupLinkedAt?: true
+  groupLinkedByTgUserId?: true
   status?: true
+  statusChangedAt?: true
   linkCode?: true
   linkCodeExpiresAt?: true
   createdAt?: true
@@ -234,10 +268,15 @@ export type TelegramConnectionGroupByOutputType = {
   projectId: number
   botId: bigint
   botUsername: string
+  botName: string | null
   botTokenEncrypted: string
   webhookSecret: string
   groupId: bigint | null
+  groupTitle: string | null
+  groupLinkedAt: Date | null
+  groupLinkedByTgUserId: bigint | null
   status: $Enums.TelegramConnectionStatus
+  statusChangedAt: Date | null
   linkCode: string | null
   linkCodeExpiresAt: Date | null
   createdAt: Date
@@ -272,10 +311,15 @@ export type TelegramConnectionWhereInput = {
   projectId?: Prisma.IntFilter<"TelegramConnection"> | number
   botId?: Prisma.BigIntFilter<"TelegramConnection"> | bigint | number
   botUsername?: Prisma.StringFilter<"TelegramConnection"> | string
+  botName?: Prisma.StringNullableFilter<"TelegramConnection"> | string | null
   botTokenEncrypted?: Prisma.StringFilter<"TelegramConnection"> | string
   webhookSecret?: Prisma.StringFilter<"TelegramConnection"> | string
   groupId?: Prisma.BigIntNullableFilter<"TelegramConnection"> | bigint | number | null
+  groupTitle?: Prisma.StringNullableFilter<"TelegramConnection"> | string | null
+  groupLinkedAt?: Prisma.DateTimeNullableFilter<"TelegramConnection"> | Date | string | null
+  groupLinkedByTgUserId?: Prisma.BigIntNullableFilter<"TelegramConnection"> | bigint | number | null
   status?: Prisma.EnumTelegramConnectionStatusFilter<"TelegramConnection"> | $Enums.TelegramConnectionStatus
+  statusChangedAt?: Prisma.DateTimeNullableFilter<"TelegramConnection"> | Date | string | null
   linkCode?: Prisma.StringNullableFilter<"TelegramConnection"> | string | null
   linkCodeExpiresAt?: Prisma.DateTimeNullableFilter<"TelegramConnection"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"TelegramConnection"> | Date | string
@@ -288,10 +332,15 @@ export type TelegramConnectionOrderByWithRelationInput = {
   projectId?: Prisma.SortOrder
   botId?: Prisma.SortOrder
   botUsername?: Prisma.SortOrder
+  botName?: Prisma.SortOrderInput | Prisma.SortOrder
   botTokenEncrypted?: Prisma.SortOrder
   webhookSecret?: Prisma.SortOrder
   groupId?: Prisma.SortOrderInput | Prisma.SortOrder
+  groupTitle?: Prisma.SortOrderInput | Prisma.SortOrder
+  groupLinkedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  groupLinkedByTgUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  statusChangedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   linkCode?: Prisma.SortOrderInput | Prisma.SortOrder
   linkCodeExpiresAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -309,9 +358,14 @@ export type TelegramConnectionWhereUniqueInput = Prisma.AtLeast<{
   OR?: Prisma.TelegramConnectionWhereInput[]
   NOT?: Prisma.TelegramConnectionWhereInput | Prisma.TelegramConnectionWhereInput[]
   botUsername?: Prisma.StringFilter<"TelegramConnection"> | string
+  botName?: Prisma.StringNullableFilter<"TelegramConnection"> | string | null
   botTokenEncrypted?: Prisma.StringFilter<"TelegramConnection"> | string
   webhookSecret?: Prisma.StringFilter<"TelegramConnection"> | string
+  groupTitle?: Prisma.StringNullableFilter<"TelegramConnection"> | string | null
+  groupLinkedAt?: Prisma.DateTimeNullableFilter<"TelegramConnection"> | Date | string | null
+  groupLinkedByTgUserId?: Prisma.BigIntNullableFilter<"TelegramConnection"> | bigint | number | null
   status?: Prisma.EnumTelegramConnectionStatusFilter<"TelegramConnection"> | $Enums.TelegramConnectionStatus
+  statusChangedAt?: Prisma.DateTimeNullableFilter<"TelegramConnection"> | Date | string | null
   linkCodeExpiresAt?: Prisma.DateTimeNullableFilter<"TelegramConnection"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"TelegramConnection"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"TelegramConnection"> | Date | string
@@ -323,10 +377,15 @@ export type TelegramConnectionOrderByWithAggregationInput = {
   projectId?: Prisma.SortOrder
   botId?: Prisma.SortOrder
   botUsername?: Prisma.SortOrder
+  botName?: Prisma.SortOrderInput | Prisma.SortOrder
   botTokenEncrypted?: Prisma.SortOrder
   webhookSecret?: Prisma.SortOrder
   groupId?: Prisma.SortOrderInput | Prisma.SortOrder
+  groupTitle?: Prisma.SortOrderInput | Prisma.SortOrder
+  groupLinkedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  groupLinkedByTgUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  statusChangedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   linkCode?: Prisma.SortOrderInput | Prisma.SortOrder
   linkCodeExpiresAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -346,10 +405,15 @@ export type TelegramConnectionScalarWhereWithAggregatesInput = {
   projectId?: Prisma.IntWithAggregatesFilter<"TelegramConnection"> | number
   botId?: Prisma.BigIntWithAggregatesFilter<"TelegramConnection"> | bigint | number
   botUsername?: Prisma.StringWithAggregatesFilter<"TelegramConnection"> | string
+  botName?: Prisma.StringNullableWithAggregatesFilter<"TelegramConnection"> | string | null
   botTokenEncrypted?: Prisma.StringWithAggregatesFilter<"TelegramConnection"> | string
   webhookSecret?: Prisma.StringWithAggregatesFilter<"TelegramConnection"> | string
   groupId?: Prisma.BigIntNullableWithAggregatesFilter<"TelegramConnection"> | bigint | number | null
+  groupTitle?: Prisma.StringNullableWithAggregatesFilter<"TelegramConnection"> | string | null
+  groupLinkedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"TelegramConnection"> | Date | string | null
+  groupLinkedByTgUserId?: Prisma.BigIntNullableWithAggregatesFilter<"TelegramConnection"> | bigint | number | null
   status?: Prisma.EnumTelegramConnectionStatusWithAggregatesFilter<"TelegramConnection"> | $Enums.TelegramConnectionStatus
+  statusChangedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"TelegramConnection"> | Date | string | null
   linkCode?: Prisma.StringNullableWithAggregatesFilter<"TelegramConnection"> | string | null
   linkCodeExpiresAt?: Prisma.DateTimeNullableWithAggregatesFilter<"TelegramConnection"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"TelegramConnection"> | Date | string
@@ -360,10 +424,15 @@ export type TelegramConnectionCreateInput = {
   id?: string
   botId: bigint | number
   botUsername: string
+  botName?: string | null
   botTokenEncrypted: string
   webhookSecret: string
   groupId?: bigint | number | null
+  groupTitle?: string | null
+  groupLinkedAt?: Date | string | null
+  groupLinkedByTgUserId?: bigint | number | null
   status?: $Enums.TelegramConnectionStatus
+  statusChangedAt?: Date | string | null
   linkCode?: string | null
   linkCodeExpiresAt?: Date | string | null
   createdAt?: Date | string
@@ -376,10 +445,15 @@ export type TelegramConnectionUncheckedCreateInput = {
   projectId: number
   botId: bigint | number
   botUsername: string
+  botName?: string | null
   botTokenEncrypted: string
   webhookSecret: string
   groupId?: bigint | number | null
+  groupTitle?: string | null
+  groupLinkedAt?: Date | string | null
+  groupLinkedByTgUserId?: bigint | number | null
   status?: $Enums.TelegramConnectionStatus
+  statusChangedAt?: Date | string | null
   linkCode?: string | null
   linkCodeExpiresAt?: Date | string | null
   createdAt?: Date | string
@@ -390,10 +464,15 @@ export type TelegramConnectionUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   botId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   botUsername?: Prisma.StringFieldUpdateOperationsInput | string
+  botName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   botTokenEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   webhookSecret?: Prisma.StringFieldUpdateOperationsInput | string
   groupId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  groupTitle?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  groupLinkedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  groupLinkedByTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   status?: Prisma.EnumTelegramConnectionStatusFieldUpdateOperationsInput | $Enums.TelegramConnectionStatus
+  statusChangedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   linkCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   linkCodeExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -406,10 +485,15 @@ export type TelegramConnectionUncheckedUpdateInput = {
   projectId?: Prisma.IntFieldUpdateOperationsInput | number
   botId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   botUsername?: Prisma.StringFieldUpdateOperationsInput | string
+  botName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   botTokenEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   webhookSecret?: Prisma.StringFieldUpdateOperationsInput | string
   groupId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  groupTitle?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  groupLinkedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  groupLinkedByTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   status?: Prisma.EnumTelegramConnectionStatusFieldUpdateOperationsInput | $Enums.TelegramConnectionStatus
+  statusChangedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   linkCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   linkCodeExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -421,10 +505,15 @@ export type TelegramConnectionCreateManyInput = {
   projectId: number
   botId: bigint | number
   botUsername: string
+  botName?: string | null
   botTokenEncrypted: string
   webhookSecret: string
   groupId?: bigint | number | null
+  groupTitle?: string | null
+  groupLinkedAt?: Date | string | null
+  groupLinkedByTgUserId?: bigint | number | null
   status?: $Enums.TelegramConnectionStatus
+  statusChangedAt?: Date | string | null
   linkCode?: string | null
   linkCodeExpiresAt?: Date | string | null
   createdAt?: Date | string
@@ -435,10 +524,15 @@ export type TelegramConnectionUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   botId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   botUsername?: Prisma.StringFieldUpdateOperationsInput | string
+  botName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   botTokenEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   webhookSecret?: Prisma.StringFieldUpdateOperationsInput | string
   groupId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  groupTitle?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  groupLinkedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  groupLinkedByTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   status?: Prisma.EnumTelegramConnectionStatusFieldUpdateOperationsInput | $Enums.TelegramConnectionStatus
+  statusChangedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   linkCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   linkCodeExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -450,10 +544,15 @@ export type TelegramConnectionUncheckedUpdateManyInput = {
   projectId?: Prisma.IntFieldUpdateOperationsInput | number
   botId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   botUsername?: Prisma.StringFieldUpdateOperationsInput | string
+  botName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   botTokenEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   webhookSecret?: Prisma.StringFieldUpdateOperationsInput | string
   groupId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  groupTitle?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  groupLinkedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  groupLinkedByTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   status?: Prisma.EnumTelegramConnectionStatusFieldUpdateOperationsInput | $Enums.TelegramConnectionStatus
+  statusChangedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   linkCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   linkCodeExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -470,10 +569,15 @@ export type TelegramConnectionCountOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   botId?: Prisma.SortOrder
   botUsername?: Prisma.SortOrder
+  botName?: Prisma.SortOrder
   botTokenEncrypted?: Prisma.SortOrder
   webhookSecret?: Prisma.SortOrder
   groupId?: Prisma.SortOrder
+  groupTitle?: Prisma.SortOrder
+  groupLinkedAt?: Prisma.SortOrder
+  groupLinkedByTgUserId?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  statusChangedAt?: Prisma.SortOrder
   linkCode?: Prisma.SortOrder
   linkCodeExpiresAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -484,6 +588,7 @@ export type TelegramConnectionAvgOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   botId?: Prisma.SortOrder
   groupId?: Prisma.SortOrder
+  groupLinkedByTgUserId?: Prisma.SortOrder
 }
 
 export type TelegramConnectionMaxOrderByAggregateInput = {
@@ -491,10 +596,15 @@ export type TelegramConnectionMaxOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   botId?: Prisma.SortOrder
   botUsername?: Prisma.SortOrder
+  botName?: Prisma.SortOrder
   botTokenEncrypted?: Prisma.SortOrder
   webhookSecret?: Prisma.SortOrder
   groupId?: Prisma.SortOrder
+  groupTitle?: Prisma.SortOrder
+  groupLinkedAt?: Prisma.SortOrder
+  groupLinkedByTgUserId?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  statusChangedAt?: Prisma.SortOrder
   linkCode?: Prisma.SortOrder
   linkCodeExpiresAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -506,10 +616,15 @@ export type TelegramConnectionMinOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   botId?: Prisma.SortOrder
   botUsername?: Prisma.SortOrder
+  botName?: Prisma.SortOrder
   botTokenEncrypted?: Prisma.SortOrder
   webhookSecret?: Prisma.SortOrder
   groupId?: Prisma.SortOrder
+  groupTitle?: Prisma.SortOrder
+  groupLinkedAt?: Prisma.SortOrder
+  groupLinkedByTgUserId?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  statusChangedAt?: Prisma.SortOrder
   linkCode?: Prisma.SortOrder
   linkCodeExpiresAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -520,6 +635,7 @@ export type TelegramConnectionSumOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   botId?: Prisma.SortOrder
   groupId?: Prisma.SortOrder
+  groupLinkedByTgUserId?: Prisma.SortOrder
 }
 
 export type TelegramConnectionCreateNestedOneWithoutProjectInput = {
@@ -566,18 +682,19 @@ export type EnumTelegramConnectionStatusFieldUpdateOperationsInput = {
   set?: $Enums.TelegramConnectionStatus
 }
 
-export type NullableDateTimeFieldUpdateOperationsInput = {
-  set?: Date | string | null
-}
-
 export type TelegramConnectionCreateWithoutProjectInput = {
   id?: string
   botId: bigint | number
   botUsername: string
+  botName?: string | null
   botTokenEncrypted: string
   webhookSecret: string
   groupId?: bigint | number | null
+  groupTitle?: string | null
+  groupLinkedAt?: Date | string | null
+  groupLinkedByTgUserId?: bigint | number | null
   status?: $Enums.TelegramConnectionStatus
+  statusChangedAt?: Date | string | null
   linkCode?: string | null
   linkCodeExpiresAt?: Date | string | null
   createdAt?: Date | string
@@ -588,10 +705,15 @@ export type TelegramConnectionUncheckedCreateWithoutProjectInput = {
   id?: string
   botId: bigint | number
   botUsername: string
+  botName?: string | null
   botTokenEncrypted: string
   webhookSecret: string
   groupId?: bigint | number | null
+  groupTitle?: string | null
+  groupLinkedAt?: Date | string | null
+  groupLinkedByTgUserId?: bigint | number | null
   status?: $Enums.TelegramConnectionStatus
+  statusChangedAt?: Date | string | null
   linkCode?: string | null
   linkCodeExpiresAt?: Date | string | null
   createdAt?: Date | string
@@ -618,10 +740,15 @@ export type TelegramConnectionUpdateWithoutProjectInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   botId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   botUsername?: Prisma.StringFieldUpdateOperationsInput | string
+  botName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   botTokenEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   webhookSecret?: Prisma.StringFieldUpdateOperationsInput | string
   groupId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  groupTitle?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  groupLinkedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  groupLinkedByTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   status?: Prisma.EnumTelegramConnectionStatusFieldUpdateOperationsInput | $Enums.TelegramConnectionStatus
+  statusChangedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   linkCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   linkCodeExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -632,10 +759,15 @@ export type TelegramConnectionUncheckedUpdateWithoutProjectInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   botId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   botUsername?: Prisma.StringFieldUpdateOperationsInput | string
+  botName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   botTokenEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   webhookSecret?: Prisma.StringFieldUpdateOperationsInput | string
   groupId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  groupTitle?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  groupLinkedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  groupLinkedByTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   status?: Prisma.EnumTelegramConnectionStatusFieldUpdateOperationsInput | $Enums.TelegramConnectionStatus
+  statusChangedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   linkCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   linkCodeExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -649,10 +781,15 @@ export type TelegramConnectionSelect<ExtArgs extends runtime.Types.Extensions.In
   projectId?: boolean
   botId?: boolean
   botUsername?: boolean
+  botName?: boolean
   botTokenEncrypted?: boolean
   webhookSecret?: boolean
   groupId?: boolean
+  groupTitle?: boolean
+  groupLinkedAt?: boolean
+  groupLinkedByTgUserId?: boolean
   status?: boolean
+  statusChangedAt?: boolean
   linkCode?: boolean
   linkCodeExpiresAt?: boolean
   createdAt?: boolean
@@ -665,10 +802,15 @@ export type TelegramConnectionSelectCreateManyAndReturn<ExtArgs extends runtime.
   projectId?: boolean
   botId?: boolean
   botUsername?: boolean
+  botName?: boolean
   botTokenEncrypted?: boolean
   webhookSecret?: boolean
   groupId?: boolean
+  groupTitle?: boolean
+  groupLinkedAt?: boolean
+  groupLinkedByTgUserId?: boolean
   status?: boolean
+  statusChangedAt?: boolean
   linkCode?: boolean
   linkCodeExpiresAt?: boolean
   createdAt?: boolean
@@ -681,10 +823,15 @@ export type TelegramConnectionSelectUpdateManyAndReturn<ExtArgs extends runtime.
   projectId?: boolean
   botId?: boolean
   botUsername?: boolean
+  botName?: boolean
   botTokenEncrypted?: boolean
   webhookSecret?: boolean
   groupId?: boolean
+  groupTitle?: boolean
+  groupLinkedAt?: boolean
+  groupLinkedByTgUserId?: boolean
   status?: boolean
+  statusChangedAt?: boolean
   linkCode?: boolean
   linkCodeExpiresAt?: boolean
   createdAt?: boolean
@@ -697,17 +844,22 @@ export type TelegramConnectionSelectScalar = {
   projectId?: boolean
   botId?: boolean
   botUsername?: boolean
+  botName?: boolean
   botTokenEncrypted?: boolean
   webhookSecret?: boolean
   groupId?: boolean
+  groupTitle?: boolean
+  groupLinkedAt?: boolean
+  groupLinkedByTgUserId?: boolean
   status?: boolean
+  statusChangedAt?: boolean
   linkCode?: boolean
   linkCodeExpiresAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type TelegramConnectionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "botId" | "botUsername" | "botTokenEncrypted" | "webhookSecret" | "groupId" | "status" | "linkCode" | "linkCodeExpiresAt" | "createdAt" | "updatedAt", ExtArgs["result"]["telegramConnection"]>
+export type TelegramConnectionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "botId" | "botUsername" | "botName" | "botTokenEncrypted" | "webhookSecret" | "groupId" | "groupTitle" | "groupLinkedAt" | "groupLinkedByTgUserId" | "status" | "statusChangedAt" | "linkCode" | "linkCodeExpiresAt" | "createdAt" | "updatedAt", ExtArgs["result"]["telegramConnection"]>
 export type TelegramConnectionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }
@@ -728,10 +880,15 @@ export type $TelegramConnectionPayload<ExtArgs extends runtime.Types.Extensions.
     projectId: number
     botId: bigint
     botUsername: string
+    botName: string | null
     botTokenEncrypted: string
     webhookSecret: string
     groupId: bigint | null
+    groupTitle: string | null
+    groupLinkedAt: Date | null
+    groupLinkedByTgUserId: bigint | null
     status: $Enums.TelegramConnectionStatus
+    statusChangedAt: Date | null
     linkCode: string | null
     linkCodeExpiresAt: Date | null
     createdAt: Date
@@ -1164,10 +1321,15 @@ export interface TelegramConnectionFieldRefs {
   readonly projectId: Prisma.FieldRef<"TelegramConnection", 'Int'>
   readonly botId: Prisma.FieldRef<"TelegramConnection", 'BigInt'>
   readonly botUsername: Prisma.FieldRef<"TelegramConnection", 'String'>
+  readonly botName: Prisma.FieldRef<"TelegramConnection", 'String'>
   readonly botTokenEncrypted: Prisma.FieldRef<"TelegramConnection", 'String'>
   readonly webhookSecret: Prisma.FieldRef<"TelegramConnection", 'String'>
   readonly groupId: Prisma.FieldRef<"TelegramConnection", 'BigInt'>
+  readonly groupTitle: Prisma.FieldRef<"TelegramConnection", 'String'>
+  readonly groupLinkedAt: Prisma.FieldRef<"TelegramConnection", 'DateTime'>
+  readonly groupLinkedByTgUserId: Prisma.FieldRef<"TelegramConnection", 'BigInt'>
   readonly status: Prisma.FieldRef<"TelegramConnection", 'TelegramConnectionStatus'>
+  readonly statusChangedAt: Prisma.FieldRef<"TelegramConnection", 'DateTime'>
   readonly linkCode: Prisma.FieldRef<"TelegramConnection", 'String'>
   readonly linkCodeExpiresAt: Prisma.FieldRef<"TelegramConnection", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"TelegramConnection", 'DateTime'>

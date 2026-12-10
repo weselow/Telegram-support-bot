@@ -675,14 +675,6 @@ export type StringFieldUpdateOperationsInput = {
   set?: string
 }
 
-export type NullableIntFieldUpdateOperationsInput = {
-  set?: number | null
-  increment?: number
-  decrement?: number
-  multiply?: number
-  divide?: number
-}
-
 export type ProjectCreateNestedOneWithoutDomainsInput = {
   create?: Prisma.XOR<Prisma.ProjectCreateWithoutDomainsInput, Prisma.ProjectUncheckedCreateWithoutDomainsInput>
   connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutDomainsInput

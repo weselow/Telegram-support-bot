@@ -29,18 +29,25 @@ export type AggregateAccount = {
 export type AccountAvgAggregateOutputType = {
   id: number | null
   tgUserId: number | null
+  projectLimit: number | null
 }
 
 export type AccountSumAggregateOutputType = {
   id: number | null
   tgUserId: bigint | null
+  projectLimit: number | null
 }
 
 export type AccountMinAggregateOutputType = {
   id: number | null
   tgUserId: bigint | null
+  tgUsername: string | null
   name: string | null
   status: $Enums.AccountStatus | null
+  requestSite: string | null
+  requestNote: string | null
+  lastLoginAt: Date | null
+  projectLimit: number | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -48,8 +55,13 @@ export type AccountMinAggregateOutputType = {
 export type AccountMaxAggregateOutputType = {
   id: number | null
   tgUserId: bigint | null
+  tgUsername: string | null
   name: string | null
   status: $Enums.AccountStatus | null
+  requestSite: string | null
+  requestNote: string | null
+  lastLoginAt: Date | null
+  projectLimit: number | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -57,8 +69,13 @@ export type AccountMaxAggregateOutputType = {
 export type AccountCountAggregateOutputType = {
   id: number
   tgUserId: number
+  tgUsername: number
   name: number
   status: number
+  requestSite: number
+  requestNote: number
+  lastLoginAt: number
+  projectLimit: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -68,18 +85,25 @@ export type AccountCountAggregateOutputType = {
 export type AccountAvgAggregateInputType = {
   id?: true
   tgUserId?: true
+  projectLimit?: true
 }
 
 export type AccountSumAggregateInputType = {
   id?: true
   tgUserId?: true
+  projectLimit?: true
 }
 
 export type AccountMinAggregateInputType = {
   id?: true
   tgUserId?: true
+  tgUsername?: true
   name?: true
   status?: true
+  requestSite?: true
+  requestNote?: true
+  lastLoginAt?: true
+  projectLimit?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -87,8 +111,13 @@ export type AccountMinAggregateInputType = {
 export type AccountMaxAggregateInputType = {
   id?: true
   tgUserId?: true
+  tgUsername?: true
   name?: true
   status?: true
+  requestSite?: true
+  requestNote?: true
+  lastLoginAt?: true
+  projectLimit?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -96,8 +125,13 @@ export type AccountMaxAggregateInputType = {
 export type AccountCountAggregateInputType = {
   id?: true
   tgUserId?: true
+  tgUsername?: true
   name?: true
   status?: true
+  requestSite?: true
+  requestNote?: true
+  lastLoginAt?: true
+  projectLimit?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -192,8 +226,13 @@ export type AccountGroupByArgs<ExtArgs extends runtime.Types.Extensions.Internal
 export type AccountGroupByOutputType = {
   id: number
   tgUserId: bigint | null
+  tgUsername: string | null
   name: string | null
   status: $Enums.AccountStatus
+  requestSite: string | null
+  requestNote: string | null
+  lastLoginAt: Date | null
+  projectLimit: number | null
   createdAt: Date
   updatedAt: Date
   _count: AccountCountAggregateOutputType | null
@@ -224,8 +263,13 @@ export type AccountWhereInput = {
   NOT?: Prisma.AccountWhereInput | Prisma.AccountWhereInput[]
   id?: Prisma.IntFilter<"Account"> | number
   tgUserId?: Prisma.BigIntNullableFilter<"Account"> | bigint | number | null
+  tgUsername?: Prisma.StringNullableFilter<"Account"> | string | null
   name?: Prisma.StringNullableFilter<"Account"> | string | null
   status?: Prisma.EnumAccountStatusFilter<"Account"> | $Enums.AccountStatus
+  requestSite?: Prisma.StringNullableFilter<"Account"> | string | null
+  requestNote?: Prisma.StringNullableFilter<"Account"> | string | null
+  lastLoginAt?: Prisma.DateTimeNullableFilter<"Account"> | Date | string | null
+  projectLimit?: Prisma.IntNullableFilter<"Account"> | number | null
   createdAt?: Prisma.DateTimeFilter<"Account"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Account"> | Date | string
   projects?: Prisma.ProjectListRelationFilter
@@ -234,8 +278,13 @@ export type AccountWhereInput = {
 export type AccountOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrderInput | Prisma.SortOrder
+  tgUsername?: Prisma.SortOrderInput | Prisma.SortOrder
   name?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  requestSite?: Prisma.SortOrderInput | Prisma.SortOrder
+  requestNote?: Prisma.SortOrderInput | Prisma.SortOrder
+  lastLoginAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  projectLimit?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   projects?: Prisma.ProjectOrderByRelationAggregateInput
@@ -247,8 +296,13 @@ export type AccountWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.AccountWhereInput | Prisma.AccountWhereInput[]
   OR?: Prisma.AccountWhereInput[]
   NOT?: Prisma.AccountWhereInput | Prisma.AccountWhereInput[]
+  tgUsername?: Prisma.StringNullableFilter<"Account"> | string | null
   name?: Prisma.StringNullableFilter<"Account"> | string | null
   status?: Prisma.EnumAccountStatusFilter<"Account"> | $Enums.AccountStatus
+  requestSite?: Prisma.StringNullableFilter<"Account"> | string | null
+  requestNote?: Prisma.StringNullableFilter<"Account"> | string | null
+  lastLoginAt?: Prisma.DateTimeNullableFilter<"Account"> | Date | string | null
+  projectLimit?: Prisma.IntNullableFilter<"Account"> | number | null
   createdAt?: Prisma.DateTimeFilter<"Account"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Account"> | Date | string
   projects?: Prisma.ProjectListRelationFilter
@@ -257,8 +311,13 @@ export type AccountWhereUniqueInput = Prisma.AtLeast<{
 export type AccountOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrderInput | Prisma.SortOrder
+  tgUsername?: Prisma.SortOrderInput | Prisma.SortOrder
   name?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  requestSite?: Prisma.SortOrderInput | Prisma.SortOrder
+  requestNote?: Prisma.SortOrderInput | Prisma.SortOrder
+  lastLoginAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  projectLimit?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.AccountCountOrderByAggregateInput
@@ -274,16 +333,26 @@ export type AccountScalarWhereWithAggregatesInput = {
   NOT?: Prisma.AccountScalarWhereWithAggregatesInput | Prisma.AccountScalarWhereWithAggregatesInput[]
   id?: Prisma.IntWithAggregatesFilter<"Account"> | number
   tgUserId?: Prisma.BigIntNullableWithAggregatesFilter<"Account"> | bigint | number | null
+  tgUsername?: Prisma.StringNullableWithAggregatesFilter<"Account"> | string | null
   name?: Prisma.StringNullableWithAggregatesFilter<"Account"> | string | null
   status?: Prisma.EnumAccountStatusWithAggregatesFilter<"Account"> | $Enums.AccountStatus
+  requestSite?: Prisma.StringNullableWithAggregatesFilter<"Account"> | string | null
+  requestNote?: Prisma.StringNullableWithAggregatesFilter<"Account"> | string | null
+  lastLoginAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Account"> | Date | string | null
+  projectLimit?: Prisma.IntNullableWithAggregatesFilter<"Account"> | number | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Account"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Account"> | Date | string
 }
 
 export type AccountCreateInput = {
   tgUserId?: bigint | number | null
+  tgUsername?: string | null
   name?: string | null
   status?: $Enums.AccountStatus
+  requestSite?: string | null
+  requestNote?: string | null
+  lastLoginAt?: Date | string | null
+  projectLimit?: number | null
   createdAt?: Date | string
   updatedAt?: Date | string
   projects?: Prisma.ProjectCreateNestedManyWithoutAccountInput
@@ -292,8 +361,13 @@ export type AccountCreateInput = {
 export type AccountUncheckedCreateInput = {
   id?: number
   tgUserId?: bigint | number | null
+  tgUsername?: string | null
   name?: string | null
   status?: $Enums.AccountStatus
+  requestSite?: string | null
+  requestNote?: string | null
+  lastLoginAt?: Date | string | null
+  projectLimit?: number | null
   createdAt?: Date | string
   updatedAt?: Date | string
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutAccountInput
@@ -301,8 +375,13 @@ export type AccountUncheckedCreateInput = {
 
 export type AccountUpdateInput = {
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumAccountStatusFieldUpdateOperationsInput | $Enums.AccountStatus
+  requestSite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  projectLimit?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   projects?: Prisma.ProjectUpdateManyWithoutAccountNestedInput
@@ -311,8 +390,13 @@ export type AccountUpdateInput = {
 export type AccountUncheckedUpdateInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumAccountStatusFieldUpdateOperationsInput | $Enums.AccountStatus
+  requestSite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  projectLimit?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutAccountNestedInput
@@ -321,16 +405,26 @@ export type AccountUncheckedUpdateInput = {
 export type AccountCreateManyInput = {
   id?: number
   tgUserId?: bigint | number | null
+  tgUsername?: string | null
   name?: string | null
   status?: $Enums.AccountStatus
+  requestSite?: string | null
+  requestNote?: string | null
+  lastLoginAt?: Date | string | null
+  projectLimit?: number | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
 
 export type AccountUpdateManyMutationInput = {
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumAccountStatusFieldUpdateOperationsInput | $Enums.AccountStatus
+  requestSite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  projectLimit?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -338,8 +432,13 @@ export type AccountUpdateManyMutationInput = {
 export type AccountUncheckedUpdateManyInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumAccountStatusFieldUpdateOperationsInput | $Enums.AccountStatus
+  requestSite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  projectLimit?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -347,8 +446,13 @@ export type AccountUncheckedUpdateManyInput = {
 export type AccountCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
+  tgUsername?: Prisma.SortOrder
   name?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  requestSite?: Prisma.SortOrder
+  requestNote?: Prisma.SortOrder
+  lastLoginAt?: Prisma.SortOrder
+  projectLimit?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -356,13 +460,19 @@ export type AccountCountOrderByAggregateInput = {
 export type AccountAvgOrderByAggregateInput = {
   id?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
+  projectLimit?: Prisma.SortOrder
 }
 
 export type AccountMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
+  tgUsername?: Prisma.SortOrder
   name?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  requestSite?: Prisma.SortOrder
+  requestNote?: Prisma.SortOrder
+  lastLoginAt?: Prisma.SortOrder
+  projectLimit?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -370,8 +480,13 @@ export type AccountMaxOrderByAggregateInput = {
 export type AccountMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
+  tgUsername?: Prisma.SortOrder
   name?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  requestSite?: Prisma.SortOrder
+  requestNote?: Prisma.SortOrder
+  lastLoginAt?: Prisma.SortOrder
+  projectLimit?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -379,6 +494,7 @@ export type AccountMinOrderByAggregateInput = {
 export type AccountSumOrderByAggregateInput = {
   id?: Prisma.SortOrder
   tgUserId?: Prisma.SortOrder
+  projectLimit?: Prisma.SortOrder
 }
 
 export type AccountScalarRelationFilter = {
@@ -400,6 +516,18 @@ export type NullableStringFieldUpdateOperationsInput = {
 
 export type EnumAccountStatusFieldUpdateOperationsInput = {
   set?: $Enums.AccountStatus
+}
+
+export type NullableDateTimeFieldUpdateOperationsInput = {
+  set?: Date | string | null
+}
+
+export type NullableIntFieldUpdateOperationsInput = {
+  set?: number | null
+  increment?: number
+  decrement?: number
+  multiply?: number
+  divide?: number
 }
 
 export type DateTimeFieldUpdateOperationsInput = {
@@ -430,8 +558,13 @@ export type AccountUpdateOneRequiredWithoutProjectsNestedInput = {
 
 export type AccountCreateWithoutProjectsInput = {
   tgUserId?: bigint | number | null
+  tgUsername?: string | null
   name?: string | null
   status?: $Enums.AccountStatus
+  requestSite?: string | null
+  requestNote?: string | null
+  lastLoginAt?: Date | string | null
+  projectLimit?: number | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -439,8 +572,13 @@ export type AccountCreateWithoutProjectsInput = {
 export type AccountUncheckedCreateWithoutProjectsInput = {
   id?: number
   tgUserId?: bigint | number | null
+  tgUsername?: string | null
   name?: string | null
   status?: $Enums.AccountStatus
+  requestSite?: string | null
+  requestNote?: string | null
+  lastLoginAt?: Date | string | null
+  projectLimit?: number | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -463,8 +601,13 @@ export type AccountUpdateToOneWithWhereWithoutProjectsInput = {
 
 export type AccountUpdateWithoutProjectsInput = {
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumAccountStatusFieldUpdateOperationsInput | $Enums.AccountStatus
+  requestSite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  projectLimit?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -472,8 +615,13 @@ export type AccountUpdateWithoutProjectsInput = {
 export type AccountUncheckedUpdateWithoutProjectsInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   tgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  tgUsername?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumAccountStatusFieldUpdateOperationsInput | $Enums.AccountStatus
+  requestSite?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  requestNote?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  projectLimit?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -512,8 +660,13 @@ export type AccountCountOutputTypeCountProjectsArgs<ExtArgs extends runtime.Type
 export type AccountSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   tgUserId?: boolean
+  tgUsername?: boolean
   name?: boolean
   status?: boolean
+  requestSite?: boolean
+  requestNote?: boolean
+  lastLoginAt?: boolean
+  projectLimit?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   projects?: boolean | Prisma.Account$projectsArgs<ExtArgs>
@@ -523,8 +676,13 @@ export type AccountSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
 export type AccountSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   tgUserId?: boolean
+  tgUsername?: boolean
   name?: boolean
   status?: boolean
+  requestSite?: boolean
+  requestNote?: boolean
+  lastLoginAt?: boolean
+  projectLimit?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["account"]>
@@ -532,8 +690,13 @@ export type AccountSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
 export type AccountSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   tgUserId?: boolean
+  tgUsername?: boolean
   name?: boolean
   status?: boolean
+  requestSite?: boolean
+  requestNote?: boolean
+  lastLoginAt?: boolean
+  projectLimit?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["account"]>
@@ -541,13 +704,18 @@ export type AccountSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
 export type AccountSelectScalar = {
   id?: boolean
   tgUserId?: boolean
+  tgUsername?: boolean
   name?: boolean
   status?: boolean
+  requestSite?: boolean
+  requestNote?: boolean
+  lastLoginAt?: boolean
+  projectLimit?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type AccountOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "tgUserId" | "name" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["account"]>
+export type AccountOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "tgUserId" | "tgUsername" | "name" | "status" | "requestSite" | "requestNote" | "lastLoginAt" | "projectLimit" | "createdAt" | "updatedAt", ExtArgs["result"]["account"]>
 export type AccountInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   projects?: boolean | Prisma.Account$projectsArgs<ExtArgs>
   _count?: boolean | Prisma.AccountCountOutputTypeDefaultArgs<ExtArgs>
@@ -563,8 +731,13 @@ export type $AccountPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
     tgUserId: bigint | null
+    tgUsername: string | null
     name: string | null
     status: $Enums.AccountStatus
+    requestSite: string | null
+    requestNote: string | null
+    lastLoginAt: Date | null
+    projectLimit: number | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["account"]>
@@ -993,8 +1166,13 @@ export interface Prisma__AccountClient<T, Null = never, ExtArgs extends runtime.
 export interface AccountFieldRefs {
   readonly id: Prisma.FieldRef<"Account", 'Int'>
   readonly tgUserId: Prisma.FieldRef<"Account", 'BigInt'>
+  readonly tgUsername: Prisma.FieldRef<"Account", 'String'>
   readonly name: Prisma.FieldRef<"Account", 'String'>
   readonly status: Prisma.FieldRef<"Account", 'AccountStatus'>
+  readonly requestSite: Prisma.FieldRef<"Account", 'String'>
+  readonly requestNote: Prisma.FieldRef<"Account", 'String'>
+  readonly lastLoginAt: Prisma.FieldRef<"Account", 'DateTime'>
+  readonly projectLimit: Prisma.FieldRef<"Account", 'Int'>
   readonly createdAt: Prisma.FieldRef<"Account", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Account", 'DateTime'>
 }

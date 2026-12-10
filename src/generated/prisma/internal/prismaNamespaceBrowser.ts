@@ -82,8 +82,13 @@ export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof
 export const AccountScalarFieldEnum = {
   id: 'id',
   tgUserId: 'tgUserId',
+  tgUsername: 'tgUsername',
   name: 'name',
   status: 'status',
+  requestSite: 'requestSite',
+  requestNote: 'requestNote',
+  lastLoginAt: 'lastLoginAt',
+  projectLimit: 'projectLimit',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -127,10 +132,15 @@ export const TelegramConnectionScalarFieldEnum = {
   projectId: 'projectId',
   botId: 'botId',
   botUsername: 'botUsername',
+  botName: 'botName',
   botTokenEncrypted: 'botTokenEncrypted',
   webhookSecret: 'webhookSecret',
   groupId: 'groupId',
+  groupTitle: 'groupTitle',
+  groupLinkedAt: 'groupLinkedAt',
+  groupLinkedByTgUserId: 'groupLinkedByTgUserId',
   status: 'status',
+  statusChangedAt: 'statusChangedAt',
   linkCode: 'linkCode',
   linkCodeExpiresAt: 'linkCodeExpiresAt',
   createdAt: 'createdAt',
@@ -216,6 +226,9 @@ export const MessageMapScalarFieldEnum = {
   mediaDuration: 'mediaDuration',
   deliveryStatus: 'deliveryStatus',
   deliveryError: 'deliveryError',
+  isInternal: 'isInternal',
+  authorTgUserId: 'authorTgUserId',
+  authorName: 'authorName',
   createdAt: 'createdAt'
 } as const
 

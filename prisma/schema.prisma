@@ -87,16 +87,28 @@ enum MediaType {
 
 // Аккаунт владельца проектов. Входит в админку через Telegram.
 model Account {
-  id        Int           @id @default(autoincrement())
+  id         Int           @id @default(autoincrement())
   // Telegram-номер владельца. NULL — ещё не известен (аккаунт №1 до переноса из окружения)
-  tgUserId  BigInt?       @unique @map("tg_user_id")
-  name      String?
-  status    AccountStatus @default(PENDING)
-  createdAt DateTime      @default(now()) @map("created_at")
-  updatedAt DateTime      @updatedAt @map("updated_at")
+  tgUserId   BigInt?       @unique @map("tg_user_id")
+  // @имя в Telegram: нижний регистр, без @. По нему находится приглашённый до первого входа
+  tgUsername String?       @map("tg_username")
+  name       String?
+  status     AccountStatus @default(PENDING)
+
+  // Заявка на доступ: адрес сайта и пара слов о себе
+  requestSite String? @map("request_site")
+  requestNote String? @map("request_note")
+
+  lastLoginAt  DateTime? @map("last_login_at")
+  // Предел числа проектов. NULL — предел по умолчанию (константа в коде)
+  projectLimit Int?      @map("project_limit")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   projects Project[]
 
+  @@index([tgUsername])
   @@map("accounts")
 }
 
@@ -106,7 +118,7 @@ model Project {
   id        Int    @id @default(autoincrement())
   accountId Int    @map("account_id")
   name      String
-  // Публичный ключ проекта — идёт в строку вставки виджета
+  // Публичный ключ проекта — идёт в строку вставки виджета: 'pk_' и 32 шестнадцатеричных знака
   publicKey String @unique @map("public_key")
 
   // Часовой пояс (IANA) для времени в карточке и сообщениях
@@ -155,21 +167,29 @@ model ProjectDomain {
 
 // Связка проекта с Telegram: бот и группа поддержки. Одна на проект.
 model TelegramConnection {
-  id                String                   @id @default(uuid())
-  projectId         Int                      @unique @map("project_id")
-  botId             BigInt                   @unique @map("bot_id")
-  botUsername       String                   @map("bot_username")
+  id                    String                   @id @default(uuid())
+  projectId             Int                      @unique @map("project_id")
+  botId                 BigInt                   @unique @map("bot_id")
+  botUsername           String                   @map("bot_username")
+  // Отображаемое имя бота — показывается и тогда, когда Telegram уже не отвечает
+  botName               String?                  @map("bot_name")
   // Токен бота только в зашифрованном виде
-  botTokenEncrypted String                   @map("bot_token_encrypted")
-  webhookSecret     String                   @map("webhook_secret")
+  botTokenEncrypted     String                   @map("bot_token_encrypted")
+  webhookSecret         String                   @map("webhook_secret")
   // Группа поддержки. NULL — группа ещё не привязана (или проект без группы)
-  groupId           BigInt?                  @unique @map("group_id")
-  status            TelegramConnectionStatus @default(ACTIVE)
+  groupId               BigInt?                  @unique @map("group_id")
+  // Название группы, когда и кем она привязана — для экрана, когда группа недоступна
+  groupTitle            String?                  @map("group_title")
+  groupLinkedAt         DateTime?                @map("group_linked_at")
+  groupLinkedByTgUserId BigInt?                  @map("group_linked_by_tg_user_id")
+  status                TelegramConnectionStatus @default(ACTIVE)
+  // Когда состояние сменилось последний раз («бот не видит группу с 14:02»)
+  statusChangedAt       DateTime?                @map("status_changed_at")
   // Код привязки группы командой /connect и срок его жизни
-  linkCode          String?                  @unique @map("link_code")
-  linkCodeExpiresAt DateTime?                @map("link_code_expires_at")
-  createdAt         DateTime                 @default(now()) @map("created_at")
-  updatedAt         DateTime                 @updatedAt @map("updated_at")
+  linkCode              String?                  @unique @map("link_code")
+  linkCodeExpiresAt     DateTime?                @map("link_code_expires_at")
+  createdAt             DateTime                 @default(now()) @map("created_at")
+  updatedAt             DateTime                 @updatedAt @map("updated_at")
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -293,6 +313,12 @@ model MessageMap {
   // Доставка. NULL — запись сделана до появления отметки доставки
   deliveryStatus DeliveryStatus? @map("delivery_status")
   deliveryError  String?         @map("delivery_error")
+
+  // Заметка для своих (// или #internal): посетителю не показывается никогда
+  isInternal     Boolean @default(false) @map("is_internal")
+  // Сотрудник, написавший ответ или заметку
+  authorTgUserId BigInt? @map("author_tg_user_id")
+  authorName     String? @map("author_name")
 
   createdAt DateTime @default(now()) @map("created_at")
 
