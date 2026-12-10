@@ -635,6 +635,34 @@ describe('bot-registry', () => {
       expect(Api.prototype.deleteWebhook).toHaveBeenCalledTimes(1);
     });
 
+    it('should make a concurrent second stop wait for the same stop', async () => {
+      const slow = deferred();
+      vi.mocked(registerHandlers).mockImplementation((instance) => {
+        instance.use(async () => {
+          await slow.promise;
+        });
+      });
+      await startBots();
+      enqueueUpdate(SECOND_ID, privateMessage(201));
+
+      const first = stopProjectBot(2);
+      let secondDone = false;
+      const second = stopProjectBot(2).then(() => {
+        secondDone = true;
+      });
+      await settle();
+      expect(secondDone).toBe(false);
+      slow.resolve();
+      await Promise.all([first, second]);
+
+      expect(Api.prototype.deleteWebhook).toHaveBeenCalledTimes(1);
+      await stopProjectBot(2);
+      expect(logger.info).toHaveBeenCalledWith(
+        { projectId: 2 },
+        'Project bot is not running, nothing to stop'
+      );
+    });
+
     it('should warn and go on when Telegram refuses to remove the webhook', async () => {
       vi.mocked(Api.prototype.deleteWebhook).mockRejectedValue(apiError(401, 'Unauthorized'));
       await startBots();

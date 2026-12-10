@@ -52,6 +52,8 @@ type RegisteredBot = ProjectBot &
 
 const botsByProject = new Map<number, RegisteredBot>();
 const botsByConnection = new Map<string, RegisteredBot>();
+/** Остановки ботов, что идут сейчас: второй запрос ждёт ту же, а не уходит сразу */
+const stoppingBots = new Map<number, Promise<void>>();
 
 /** Бот проекта; null — проекта нет в реестре (нет связки, токен отозван, бот не запустился) */
 export function getProjectBot(projectId: number): Bot<BotContext> | null {
@@ -219,15 +221,29 @@ async function removeWebhook(entry: RegisteredBot): Promise<void> {
  * Останавливает бота проекта — при удалении проекта: убирает его из реестра
  * (новые обновления по webhook больше не принимаются), ждёт, пока очередь
  * доработает принятые, останавливает опрос и снимает webhook. Бот не
- * запущен — ничего не делает: повтор безвреден.
+ * запущен — ничего не делает: повтор безвреден. Остановка уже идёт — ждёт
+ * её конца: одновременный второй запрос не удалит проект раньше времени.
  */
 export async function stopProjectBot(projectId: number): Promise<void> {
+  const pending = stoppingBots.get(projectId);
+  if (pending) {
+    await pending;
+    return;
+  }
   const entry = botsByProject.get(projectId);
   if (!entry) {
     logger.info({ projectId }, 'Project bot is not running, nothing to stop');
     return;
   }
-  botsByProject.delete(projectId);
+  const stopping = stopRegisteredBot(entry).finally(() => {
+    stoppingBots.delete(projectId);
+  });
+  stoppingBots.set(projectId, stopping);
+  await stopping;
+}
+
+async function stopRegisteredBot(entry: RegisteredBot): Promise<void> {
+  botsByProject.delete(entry.projectId);
   botsByConnection.delete(entry.connectionId);
   const dropped = await drainQueues([entry.queue]);
   if (dropped > 0) {
