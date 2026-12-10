@@ -32,7 +32,10 @@ export async function getOnboardingState(
     }
     return JSON.parse(data) as OnboardingState;
   } catch (error) {
-    logger.error({ error, projectId, tgUserId: String(tgUserId) }, 'Failed to get onboarding state');
+    logger.error(
+      { error, projectId, tgUserId: String(tgUserId) },
+      'Failed to get onboarding state'
+    );
     return null;
   }
 }
@@ -47,9 +50,15 @@ export async function setOnboardingState(
 
   try {
     await redis.setex(key, ONBOARDING_TTL_SECONDS, JSON.stringify(state));
-    logger.debug({ projectId, tgUserId: String(tgUserId), step: state.step }, 'Onboarding state set');
+    logger.debug(
+      { projectId, tgUserId: String(tgUserId), step: state.step },
+      'Onboarding state set'
+    );
   } catch (error) {
-    logger.error({ error, projectId, tgUserId: String(tgUserId) }, 'Failed to set onboarding state');
+    logger.error(
+      { error, projectId, tgUserId: String(tgUserId) },
+      'Failed to set onboarding state'
+    );
     throw error;
   }
 }
@@ -62,7 +71,10 @@ export async function clearOnboardingState(projectId: number, tgUserId: bigint):
     await redis.del(key);
     logger.debug({ projectId, tgUserId: String(tgUserId) }, 'Onboarding state cleared');
   } catch (error) {
-    logger.error({ error, projectId, tgUserId: String(tgUserId) }, 'Failed to clear onboarding state');
+    logger.error(
+      { error, projectId, tgUserId: String(tgUserId) },
+      'Failed to clear onboarding state'
+    );
   }
 }
 

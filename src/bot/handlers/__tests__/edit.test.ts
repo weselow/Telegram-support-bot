@@ -121,6 +121,7 @@ describe('edit', () => {
 
       await supportEditHandler(ctx as unknown as BotContext);
 
+      expect(findUserByTopicId).toHaveBeenCalledWith(PROJECT.projectId, 100);
       expect(findByTopicMessageId).toHaveBeenCalledWith('user-1', 7);
       expect(supportReplyFromTopic).toHaveBeenCalledWith(ctx.editedMessage);
       expect(editSupportReply).toHaveBeenCalledWith(user, neutralReply, record);

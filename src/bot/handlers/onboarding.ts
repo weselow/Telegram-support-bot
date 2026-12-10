@@ -219,13 +219,19 @@ async function handleAwaitingQuestion(
 
     if (hasPhone && currentUser.phone) {
       // Ask to confirm existing phone
-      await setOnboardingState(ctx.project.projectId, tgUserId, { ...state, step: 'confirming_phone' });
+      await setOnboardingState(ctx.project.projectId, tgUserId, {
+        ...state,
+        step: 'confirming_phone',
+      });
       await ctx.reply(formatMessage(messages.onboarding.askPhoneExisting, { phone: currentUser.phone }), {
         reply_markup: buildPhoneRequestKeyboard(true),
       });
     } else {
       // Ask for new phone with contact button + skip option
-      await setOnboardingState(ctx.project.projectId, tgUserId, { ...state, step: 'awaiting_phone' });
+      await setOnboardingState(ctx.project.projectId, tgUserId, {
+        ...state,
+        step: 'awaiting_phone',
+      });
       await ctx.reply(messages.onboarding.askPhoneNew, {
         reply_markup: buildContactKeyboard(),
       });
