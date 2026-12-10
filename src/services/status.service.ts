@@ -4,7 +4,7 @@ import { userRepository } from '../db/repositories/user.repository.js';
 import { eventRepository } from '../db/repositories/event.repository.js';
 import { updateTicketCard, type TicketCardData } from './topic.service.js';
 import { cancelAllSlaTimers, startSlaTimers } from './sla.service.js';
-import { sendToUser } from '../http/ws/connection-manager.js';
+import { notifyVisitorChannels } from '../channels/notify.js';
 import { messages } from '../config/messages.js';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
@@ -61,13 +61,9 @@ export async function autoChangeStatus(
       newValue: newStatus,
     });
 
-    // Notify web client about status change
-    if (user.webSessionId) {
-      const sent = sendToUser(user.id, 'status', { status: newStatus });
-      if (!sent) {
-        logger.warn({ userId: user.id, webSessionId: user.webSessionId }, 'Failed to send status update to web client');
-      }
-    }
+    await notifyVisitorChannels(user, 'notifyStatusChanged', (channel) =>
+      channel.notifyStatusChanged?.(user, newStatus)
+    );
 
     // Update ticket card (only for Telegram users with required fields)
     if (user.cardMessageId && user.tgUserId && user.tgFirstName) {

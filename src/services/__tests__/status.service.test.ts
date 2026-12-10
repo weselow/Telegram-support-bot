@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import type { User } from '../../generated/prisma/client.js';
-import { reopenTicket } from '../status.service.js';
+import { autoChangeStatus, reopenTicket } from '../status.service.js';
+import { visitorChannels } from '../../channels/index.js';
 import { messages } from '../../config/messages.js';
 
 const SUPPORT_GROUP_ID = -1001234567890;
@@ -35,6 +36,14 @@ vi.mock('../sla.service.js', () => ({
 
 vi.mock('../../http/ws/connection-manager.js', () => ({
   sendToUser: vi.fn(),
+}));
+
+vi.mock('../../bot/bot.js', () => ({
+  bot: { api: { sendMessage: vi.fn() } },
+}));
+
+vi.mock('../../config/sentry.js', () => ({
+  captureError: vi.fn(),
 }));
 
 vi.mock('../../utils/logger.js', () => ({
@@ -89,6 +98,75 @@ describe('status.service', () => {
     createEvent.mockResolvedValue(undefined);
 
     api = { sendMessage: vi.fn() };
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('autoChangeStatus', () => {
+    let sendToUser: Mock;
+    let botSendMessage: Mock;
+    let captureError: Mock;
+
+    beforeEach(async () => {
+      sendToUser = (await import('../../http/ws/connection-manager.js')).sendToUser as Mock;
+      sendToUser.mockReturnValue(true);
+      botSendMessage = (await import('../../bot/bot.js')).bot.api.sendMessage as Mock;
+      captureError = (await import('../../config/sentry.js')).captureError as Mock;
+    });
+
+    it('should tell the visitor channels about the new status through the channel module', async () => {
+      const notify = vi.spyOn(visitorChannels.WEB, 'notifyStatusChanged').mockResolvedValue();
+      const user = buildUser({ status: 'NEW', webSessionId: 'session-1' });
+
+      const result = await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+
+      expect(result).toEqual({ changed: true, oldStatus: 'NEW', newStatus: 'IN_PROGRESS' });
+      expect(notify).toHaveBeenCalledWith(user, 'IN_PROGRESS');
+    });
+
+    it('should send the status event to the widget of a web visitor', async () => {
+      const user = buildUser({ status: 'NEW', webSessionId: 'session-1' });
+
+      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+
+      expect(sendToUser).toHaveBeenCalledWith('user-1', 'status', { status: 'IN_PROGRESS' });
+    });
+
+    it('should send nothing to the personal chat of a Telegram visitor', async () => {
+      const user = buildUser({ status: 'NEW', tgUserId: 777n });
+
+      await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+
+      expect(sendToUser).not.toHaveBeenCalled();
+      expect(botSendMessage).not.toHaveBeenCalled();
+    });
+
+    it('should not notify anyone when the status does not change', async () => {
+      const notify = vi.spyOn(visitorChannels.WEB, 'notifyStatusChanged').mockResolvedValue();
+      const user = buildUser({ status: 'IN_PROGRESS', webSessionId: 'session-1' });
+
+      const result = await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+
+      expect(result.changed).toBe(false);
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('should keep the status change when the notification fails', async () => {
+      const failure = new Error('Socket closed');
+      vi.spyOn(visitorChannels.WEB, 'notifyStatusChanged').mockRejectedValue(failure);
+      const user = buildUser({ status: 'NEW', webSessionId: 'session-1' });
+
+      const result = await autoChangeStatus(api as never, user, 'SUPPORT_REPLY');
+
+      expect(result).toEqual({ changed: true, oldStatus: 'NEW', newStatus: 'IN_PROGRESS' });
+      expect(updateStatus).toHaveBeenCalledWith('user-1', 'IN_PROGRESS');
+      expect(captureError).toHaveBeenCalledWith(
+        failure,
+        expect.objectContaining({ userId: 'user-1', channel: 'WEB' })
+      );
+    });
   });
 
   describe('reopenTicket', () => {

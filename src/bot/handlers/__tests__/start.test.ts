@@ -1,6 +1,11 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import type { Context } from 'grammy';
+import type { User } from '../../../generated/prisma/client.js';
 import { startHandler } from '../start.js';
+import { visitorChannels } from '../../../channels/index.js';
+import { messages } from '../../../config/messages.js';
+
+const LINK_TOKEN = 'link_0123456789abcdef0123456789abcdef';
 
 // Mock dependencies
 vi.mock('../../../services/onboarding.service.js', () => ({
@@ -11,10 +16,28 @@ vi.mock('../../../http/routes/ask-support.js', () => ({
   getRedirectData: vi.fn().mockResolvedValue(null),
 }));
 
+vi.mock('../../../services/web-chat.service.js', () => ({
+  processLinkToken: vi.fn(),
+}));
+
+vi.mock('../../../http/ws/connection-manager.js', () => ({
+  sendToUser: vi.fn(),
+}));
+
+vi.mock('../../bot.js', () => ({
+  bot: { api: { sendMessage: vi.fn() } },
+}));
+
+vi.mock('../../../config/sentry.js', () => ({
+  captureError: vi.fn(),
+}));
+
 vi.mock('../../../utils/logger.js', () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
   },
 }));
 
@@ -260,6 +283,81 @@ describe('startHandler', () => {
       const call = vi.mocked(setOnboardingState).mock.calls[0];
       expect(call?.[1]).not.toHaveProperty('sourceUrl');
       expect(call?.[1]).not.toHaveProperty('sourceCity');
+    });
+  });
+
+  describe('link token', () => {
+    let sendToUser: Mock;
+    let captureError: Mock;
+    let linkedUser: User;
+    let linkCtx: MockContext;
+
+    beforeEach(async () => {
+      sendToUser = (await import('../../../http/ws/connection-manager.js')).sendToUser as Mock;
+      captureError = (await import('../../../config/sentry.js')).captureError as Mock;
+      linkedUser = {
+        id: 'user-1',
+        tgUserId: 123456n,
+        tgUsername: 'ivan',
+        tgFirstName: 'Иван',
+        webSessionId: 'session-1',
+      } as User;
+      const { processLinkToken } = await import('../../../services/web-chat.service.js');
+      vi.mocked(processLinkToken).mockResolvedValue(linkedUser);
+      linkCtx = {
+        reply: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
+        match: LINK_TOKEN,
+        from: { id: 123456, first_name: 'Иван', username: 'ivan', is_bot: false } as never,
+      };
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('should tell the visitor channels about the linked account through the channel module', async () => {
+      const notify = vi.spyOn(visitorChannels.WEB, 'notifyChannelLinked').mockResolvedValue();
+
+      await startHandler(linkCtx as unknown as Context);
+
+      expect(notify).toHaveBeenCalledWith(linkedUser, '@ivan');
+    });
+
+    it('should send the linked event to the widget with the username', async () => {
+      await startHandler(linkCtx as unknown as Context);
+
+      expect(sendToUser).toHaveBeenCalledWith('user-1', 'channel_linked', { telegram: '@ivan' });
+    });
+
+    it('should use the first name when the account has no username', async () => {
+      linkedUser.tgUsername = null;
+      linkCtx.from = { id: 123456, first_name: 'Иван', is_bot: false };
+
+      await startHandler(linkCtx as unknown as Context);
+
+      expect(sendToUser).toHaveBeenCalledWith('user-1', 'channel_linked', { telegram: 'Иван' });
+    });
+
+    it('should send nothing to the widget when the visitor has no web session', async () => {
+      linkedUser.webSessionId = null;
+
+      await startHandler(linkCtx as unknown as Context);
+
+      expect(sendToUser).not.toHaveBeenCalled();
+    });
+
+    it('should keep talking to the user when the notification fails', async () => {
+      const failure = new Error('Socket closed');
+      vi.spyOn(visitorChannels.WEB, 'notifyChannelLinked').mockRejectedValue(failure);
+
+      await startHandler(linkCtx as unknown as Context);
+
+      expect(captureError).toHaveBeenCalledWith(
+        failure,
+        expect.objectContaining({ userId: 'user-1', channel: 'WEB' })
+      );
+      expect(linkCtx.reply).toHaveBeenCalledWith(messages.webToTelegram.welcome);
+      expect(linkCtx.reply).toHaveBeenCalledWith(messages.webToTelegram.askPhone);
     });
   });
 });

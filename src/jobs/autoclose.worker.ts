@@ -7,6 +7,7 @@ import { userRepository } from '../db/repositories/user.repository.js';
 import { eventRepository } from '../db/repositories/event.repository.js';
 import { updateTicketCard, type TicketCardData } from '../services/topic.service.js';
 import { bot } from '../bot/bot.js';
+import { notifyVisitorChannels } from '../channels/notify.js';
 import { messages, formatMessage } from '../config/messages.js';
 import { settings } from '../config/settings.js';
 import { captureError, addBreadcrumb } from '../config/sentry.js';
@@ -14,7 +15,6 @@ import type { AutocloseJobData } from './queues.js';
 
 let worker: Worker<AutocloseJobData> | null = null;
 
-const CLIENT_MESSAGE = formatMessage(messages.autoclose.client, { days: settings.autoclose.days });
 const TOPIC_MESSAGE = formatMessage(messages.autoclose.topic, { days: settings.autoclose.days });
 
 async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
@@ -78,15 +78,9 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
     }
   }
 
-  // Notify client in Telegram (only if user has Telegram ID)
-  if (user.tgUserId) {
-    try {
-      await bot.api.sendMessage(Number(user.tgUserId), CLIENT_MESSAGE);
-    } catch (error) {
-      captureError(error, { userId, topicId, action: 'autocloseNotifyClient' });
-      logger.warn({ error, userId, topicId }, 'Failed to notify client about autoclose');
-    }
-  }
+  await notifyVisitorChannels(user, 'notifyAutoclosed', (channel) =>
+    channel.notifyAutoclosed?.(user)
+  );
 
   try {
     await bot.api.sendMessage(supportGroupId, TOPIC_MESSAGE, {
