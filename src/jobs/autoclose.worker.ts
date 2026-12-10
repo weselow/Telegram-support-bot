@@ -5,7 +5,7 @@ import { logger } from '../utils/logger.js';
 import { env } from '../config/env.js';
 import { userRepository } from '../db/repositories/user.repository.js';
 import { eventRepository } from '../db/repositories/event.repository.js';
-import { updateTicketCard, type TicketCardData } from '../services/topic.service.js';
+import { updateTicketCard } from '../services/topic.service.js';
 import { bot } from '../bot/bot.js';
 import { notifyVisitorChannels } from '../channels/notify.js';
 import { messages, formatMessage } from '../config/messages.js';
@@ -59,19 +59,9 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
     logger.error({ error, userId, topicId }, 'Failed to create autoclose event');
   }
 
-  // Update ticket card (only for Telegram users with card)
-  if (user.cardMessageId && user.tgUserId && user.tgFirstName) {
+  if (user.cardMessageId) {
     try {
-      const cardData: TicketCardData = {
-        tgUserId: Number(user.tgUserId),
-        firstName: user.tgFirstName,
-        username: user.tgUsername ?? undefined,
-        phone: user.phone ?? undefined,
-        sourceUrl: user.sourceUrl ?? undefined,
-        status: 'CLOSED',
-        createdAt: user.createdAt,
-      };
-      await updateTicketCard(bot.api, user.cardMessageId, userId, cardData);
+      await updateTicketCard(bot.api, user.cardMessageId, user, 'CLOSED');
     } catch (error) {
       captureError(error, { userId, topicId, action: 'autocloseUpdateCard' });
       logger.error({ error, userId, topicId }, 'Failed to update ticket card on autoclose');

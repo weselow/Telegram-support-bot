@@ -120,6 +120,28 @@ describe('callback', () => {
       expect(sendToUser).not.toHaveBeenCalled();
     });
 
+    it('should update the ticket card of a web visitor', async () => {
+      const updateTicketCard = (await import('../../../services/topic.service.js'))
+        .updateTicketCard as Mock;
+      const user = buildVisitor({ webSessionId: 'session-1', cardMessageId: 700 });
+      findById.mockResolvedValue(user);
+
+      await callbackHandler(ctx);
+
+      expect(updateTicketCard).toHaveBeenCalledWith(ctx.api, 700, user, 'IN_PROGRESS');
+    });
+
+    it('should update the ticket card of a Telegram visitor', async () => {
+      const updateTicketCard = (await import('../../../services/topic.service.js'))
+        .updateTicketCard as Mock;
+      const user = buildVisitor({ tgUserId: 777n, tgFirstName: 'Иван', cardMessageId: 700 });
+      findById.mockResolvedValue(user);
+
+      await callbackHandler(ctx);
+
+      expect(updateTicketCard).toHaveBeenCalledWith(ctx.api, 700, user, 'IN_PROGRESS');
+    });
+
     it('should finish the status change when the notification fails', async () => {
       const failure = new Error('Socket closed');
       findById.mockResolvedValue(buildVisitor({ webSessionId: 'session-1', topicId: 342 }));

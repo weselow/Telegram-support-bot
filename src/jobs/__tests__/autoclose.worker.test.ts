@@ -190,6 +190,26 @@ describe('autoclose.worker', () => {
       });
     });
 
+    it('should close the ticket card of a web visitor', async () => {
+      const user = buildVisitor({ webSessionId: 'session-1', cardMessageId: 700 });
+      findById.mockResolvedValue(user);
+
+      await runJob();
+
+      const { updateTicketCard } = await import('../../services/topic.service.js');
+      expect(updateTicketCard).toHaveBeenCalledWith(expect.anything(), 700, user, 'CLOSED');
+    });
+
+    it('should close the ticket card of a Telegram visitor', async () => {
+      const user = buildVisitor({ tgUserId: 777n, tgFirstName: 'Иван', cardMessageId: 700 });
+      findById.mockResolvedValue(user);
+
+      await runJob();
+
+      const { updateTicketCard } = await import('../../services/topic.service.js');
+      expect(updateTicketCard).toHaveBeenCalledWith(expect.anything(), 700, user, 'CLOSED');
+    });
+
     it('should skip a ticket that is not waiting for the client any more', async () => {
       findById.mockResolvedValue(buildVisitor({ tgUserId: 777n, status: 'IN_PROGRESS' }));
 

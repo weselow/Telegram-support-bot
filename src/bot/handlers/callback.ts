@@ -2,7 +2,7 @@ import type { Context } from 'grammy';
 import type { TicketStatus } from '../../generated/prisma/client.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
-import { updateTicketCard, type TicketCardData } from '../../services/topic.service.js';
+import { updateTicketCard } from '../../services/topic.service.js';
 import { startAutocloseTimer, cancelAutocloseTimer } from '../../services/autoclose.service.js';
 import { notifyVisitorChannels } from '../../channels/notify.js';
 import { messages, formatMessage } from '../../config/messages.js';
@@ -71,19 +71,9 @@ export async function callbackHandler(ctx: Context): Promise<void> {
     let cardUpdateFailed = false;
     let autocloseTimerFailed = false;
 
-    if (user.cardMessageId && user.tgUserId && user.tgFirstName) {
-      const cardData: TicketCardData = {
-        tgUserId: Number(user.tgUserId),
-        firstName: user.tgFirstName,
-        username: user.tgUsername ?? undefined,
-        phone: user.phone ?? undefined,
-        sourceUrl: user.sourceUrl ?? undefined,
-        status,
-        createdAt: user.createdAt,
-      };
-
+    if (user.cardMessageId) {
       try {
-        await updateTicketCard(ctx.api, user.cardMessageId, userId, cardData);
+        await updateTicketCard(ctx.api, user.cardMessageId, user, status);
       } catch (cardError) {
         cardUpdateFailed = true;
         captureError(cardError, { userId, messageId: user.cardMessageId, action: 'updateTicketCard' });
