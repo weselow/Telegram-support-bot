@@ -65,10 +65,7 @@ export async function privateMessageHandler(ctx: Context): Promise<void> {
     );
 
     if (reopened) {
-      // Ask for phone confirmation
-      await ctx.reply(buildPhoneConfirmMessage(user.phone), {
-        reply_markup: buildPhoneConfirmKeyboard(user.id, !!user.phone),
-      });
+      await askPhoneConfirmation(ctx, user);
     }
 
     if (record === null) {
@@ -93,5 +90,24 @@ export async function privateMessageHandler(ctx: Context): Promise<void> {
 
     logger.error({ error, tgUserId: ctx.from.id }, 'Failed to mirror message');
     await ctx.reply(messages.deliveryFailed);
+  }
+}
+
+/**
+ * Просьба подтвердить телефон после переоткрытия. Сообщение посетителя к этому
+ * моменту уже показано сотрудникам и записано, поэтому сбой здесь не должен
+ * превращаться в «не доставлено»: посетитель отправил бы его ещё раз.
+ */
+async function askPhoneConfirmation(
+  ctx: Context,
+  user: { id: string; phone: string | null }
+): Promise<void> {
+  try {
+    await ctx.reply(buildPhoneConfirmMessage(user.phone), {
+      reply_markup: buildPhoneConfirmKeyboard(user.id, !!user.phone),
+    });
+  } catch (error) {
+    logger.error({ error, userId: user.id }, 'Failed to ask for phone confirmation');
+    captureError(error, { userId: user.id, action: 'askPhoneConfirmation' });
   }
 }
