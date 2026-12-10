@@ -192,6 +192,39 @@ describe('saas repositories', () => {
       expect(await telegramConnectionRepository.getBotToken(999999)).toBeNull();
     });
 
+    it('should list startable connections without revoked tokens in project order', async () => {
+      const revokedProjectId = await createProject('Отозван');
+      const activeProjectId = await createProject('Работает');
+      const lostProjectId = await createProject('Без группы');
+      await telegramConnectionRepository.create({
+        projectId: revokedProjectId,
+        botId: 7000000011n,
+        botUsername: 'revoked_bot',
+        botToken: BOT_TOKEN,
+      });
+      await telegramConnectionRepository.create({
+        projectId: activeProjectId,
+        botId: 7000000012n,
+        botUsername: 'active_bot',
+        botToken: BOT_TOKEN,
+      });
+      await telegramConnectionRepository.create({
+        projectId: lostProjectId,
+        botId: 7000000013n,
+        botUsername: 'lost_bot',
+        botToken: BOT_TOKEN,
+      });
+      await telegramConnectionRepository.update(revokedProjectId, { status: 'TOKEN_REVOKED' });
+      await telegramConnectionRepository.update(lostProjectId, { status: 'GROUP_LOST' });
+
+      const startable = await telegramConnectionRepository.findStartable();
+
+      expect(startable.map((connection) => connection.projectId)).toEqual([
+        activeProjectId,
+        lostProjectId,
+      ]);
+    });
+
     it('should replace the token and stamp the status change', async () => {
       const projectId = await createProject();
       await telegramConnectionRepository.create({

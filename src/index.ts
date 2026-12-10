@@ -1,6 +1,6 @@
 import './config/sentry.js';
 import { logger } from './utils/logger.js';
-import { startBot, stopBot } from './bot/bot.js';
+import { startBots, stopBots } from './bot/bot-registry.js';
 import { connectDatabase, disconnectDatabase } from './db/client.js';
 import { startWorkers, stopWorkers } from './jobs/index.js';
 import { startHttpServer, stopHttpServer } from './http/server.js';
@@ -15,16 +15,17 @@ async function main(): Promise<void> {
   startWorkers();
   logger.info('Job workers started');
 
-  await startHttpServer();
+  // Боты — до HTTP: первое же обновление по webhook должно найти своего бота
+  await startBots();
 
-  await startBot();
+  await startHttpServer();
 }
 
 async function shutdown(): Promise<void> {
   logger.info('Shutting down gracefully...');
 
   try {
-    await stopBot();
+    await stopBots();
     await stopHttpServer();
     await stopWorkers();
     await disconnectDatabase();
