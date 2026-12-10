@@ -67,6 +67,8 @@ describe('WizardSitePage', () => {
 
     await screen.findByRole('heading', { name: 'Шаг 2. Бот' })
     expect(router.state.location.pathname).toBe('/projects/20/setup/bot')
+    // «Назад» не возвращает на пустой шаг 1: повторная отправка создала бы второй проект
+    expect(router.state.historyAction).toBe('REPLACE')
     expect(sentBody(fetchMock, 'POST /api/admin/projects')).toEqual({
       name: 'Мебель Дом',
       domains: ['мебель-дом.рф', 'https://www.mebel-dom.example/'],
@@ -150,6 +152,7 @@ describe('WizardSitePage', () => {
 
     await screen.findByRole('heading', { name: 'Шаг 2. Бот' })
     expect(router.state.location.pathname).toBe('/projects/7/setup/bot')
+    expect(router.state.historyAction).toBe('PUSH')
     expect(sentBody(fetchMock, 'PUT /api/admin/projects/7/wizard/site')).toEqual({
       name: 'Новое имя',
       domains: ['мебель-дом.рф'],

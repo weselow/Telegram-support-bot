@@ -144,7 +144,8 @@ function useSiteForm() {
     setBusy(true)
     try {
       const projectId = await submitSite(wizard, { name: name.trim(), domains: filled }, onSaved)
-      void navigate(`/projects/${String(projectId)}/setup/bot`)
+      // Новый проект: шаг 1 уходит из истории, «Назад» не создаст второй проект
+      void navigate(`/projects/${String(projectId)}/setup/bot`, { replace: wizard === null })
     } catch (error) {
       setRefusal(refusalText(error))
       setBusy(false)
