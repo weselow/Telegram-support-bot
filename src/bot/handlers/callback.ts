@@ -4,7 +4,7 @@ import { userRepository } from '../../db/repositories/user.repository.js';
 import { eventRepository } from '../../db/repositories/event.repository.js';
 import { updateTicketCard, type TicketCardData } from '../../services/topic.service.js';
 import { startAutocloseTimer, cancelAutocloseTimer } from '../../services/autoclose.service.js';
-import { sendToUser } from '../../http/ws/connection-manager.js';
+import { notifyVisitorChannels } from '../../channels/notify.js';
 import { messages, formatMessage } from '../../config/messages.js';
 import { logger } from '../../utils/logger.js';
 import { captureError } from '../../config/sentry.js';
@@ -64,13 +64,9 @@ export async function callbackHandler(ctx: Context): Promise<void> {
       newValue: status,
     });
 
-    // Notify web client about status change
-    if (user.webSessionId) {
-      const sent = sendToUser(userId, 'status', { status });
-      if (!sent) {
-        logger.warn({ userId, webSessionId: user.webSessionId }, 'Failed to send status update to web client');
-      }
-    }
+    await notifyVisitorChannels(user, 'notifyStatusChanged', (channel) =>
+      channel.notifyStatusChanged?.(user, status)
+    );
 
     let cardUpdateFailed = false;
     let autocloseTimerFailed = false;
