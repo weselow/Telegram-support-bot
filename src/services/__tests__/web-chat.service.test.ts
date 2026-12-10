@@ -58,19 +58,15 @@ vi.mock('../autoclose.service.js', () => ({
   cancelAutocloseTimer: vi.fn(),
 }));
 
-vi.mock('../../bot/bot.js', () => ({
-  bot: {
-    api: {
-      sendMessage: vi.fn(),
-      sendPhoto: vi.fn(),
-      sendDocument: vi.fn(),
-    },
-  },
+vi.mock('../../bot/bot-registry.js', () => ({
+  getSupportDesk: vi.fn(),
 }));
+
+/** Группа поддержки проекта посетителя — со стола поддержки из реестра, не из окружения */
+const PROJECT_GROUP_ID = -1009876543210;
 
 vi.mock('../../config/env.js', () => ({
   env: {
-    SUPPORT_GROUP_ID: '-1001234567890',
     BOT_USERNAME: 'test_bot',
   },
 }));
@@ -106,6 +102,8 @@ describe('web-chat.service', () => {
   let bot: {
     api: { sendMessage: Mock; sendPhoto: Mock; sendDocument: Mock };
   };
+  let desk: { api: typeof bot.api; projectId: number; groupId: number };
+  let getSupportDesk: Mock;
   let openSupportTicket: Mock;
   let autoChangeStatus: Mock;
   let reopenTicket: Mock;
@@ -113,6 +111,7 @@ describe('web-chat.service', () => {
 
   const mockUser = {
     id: 'user-1',
+    projectId: 1,
     webSessionId: 'session-123',
     tgUserId: null,
     tgUsername: null,
@@ -142,7 +141,7 @@ describe('web-chat.service', () => {
     const userRepo = await import('../../db/repositories/user.repository.js');
     const msgRepo = await import('../../db/repositories/message.repository.js');
     const tokenRepo = await import('../../db/repositories/web-link-token.repository.js');
-    const botModule = await import('../../bot/bot.js');
+    const registry = await import('../../bot/bot-registry.js');
     const topicService = await import('../topic.service.js');
     const statusService = await import('../status.service.js');
     const autocloseService = await import('../autoclose.service.js');
@@ -150,7 +149,10 @@ describe('web-chat.service', () => {
     userRepository = userRepo.userRepository as typeof userRepository;
     messageRepository = msgRepo.messageRepository as typeof messageRepository;
     webLinkTokenRepository = tokenRepo.webLinkTokenRepository as typeof webLinkTokenRepository;
-    bot = botModule.bot as typeof bot;
+    bot = { api: { sendMessage: vi.fn(), sendPhoto: vi.fn(), sendDocument: vi.fn() } };
+    desk = { api: bot.api, projectId: 1, groupId: PROJECT_GROUP_ID };
+    getSupportDesk = registry.getSupportDesk as Mock;
+    getSupportDesk.mockReturnValue(desk);
     openSupportTicket = topicService.openSupportTicket as Mock;
     autoChangeStatus = statusService.autoChangeStatus as Mock;
     reopenTicket = statusService.reopenTicket as Mock;
@@ -473,11 +475,11 @@ describe('web-chat.service', () => {
       const result = await sendMessage('session-123', 'Hello support');
 
       expect(openSupportTicket).toHaveBeenCalledWith(
-        bot.api,
+        desk,
         expect.objectContaining({ visitorKey: 'user-1', topicName: 'Web: session-' })
       );
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
-        -1001234567890,
+        PROJECT_GROUP_ID,
         '[WEB] Hello support',
         { message_thread_id: 200 }
       );
@@ -506,7 +508,7 @@ describe('web-chat.service', () => {
 
       await sendMessage('session-123', 'Hello support');
 
-      expect(autoChangeStatus).toHaveBeenCalledWith(bot.api, openedUser, 'CLIENT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(desk, openedUser, 'CLIENT_REPLY');
     });
 
     it('should use existing topic when available', async () => {
@@ -519,7 +521,7 @@ describe('web-chat.service', () => {
 
       expect(openSupportTicket).not.toHaveBeenCalled();
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
-        -1001234567890,
+        PROJECT_GROUP_ID,
         '[WEB] Hello',
         { message_thread_id: 100 }
       );
@@ -541,7 +543,7 @@ describe('web-chat.service', () => {
       await sendMessage('session-123', 'Reply text', 'msg-1');
 
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
-        -1001234567890,
+        PROJECT_GROUP_ID,
         '[WEB] Reply text',
         { message_thread_id: 100, reply_to_message_id: 50 }
       );
@@ -555,7 +557,7 @@ describe('web-chat.service', () => {
 
       await sendMessage('session-123', 'Hello');
 
-      expect(autoChangeStatus).toHaveBeenCalledWith(bot.api, waitingUser, 'CLIENT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(desk, waitingUser, 'CLIENT_REPLY');
     });
 
     it('should cancel autoclose timer when client was awaited', async () => {
@@ -589,7 +591,7 @@ describe('web-chat.service', () => {
 
       await sendMessage('session-123', 'Hello again');
 
-      expect(reopenTicket).toHaveBeenCalledWith(bot.api, closedUser, 100);
+      expect(reopenTicket).toHaveBeenCalledWith(desk, closedUser, 100);
 
       const reopenOrder = reopenTicket.mock.invocationCallOrder[0] ?? 0;
       const sendOrder = bot.api.sendMessage.mock.invocationCallOrder[0] ?? 0;
@@ -633,7 +635,7 @@ describe('web-chat.service', () => {
       await sendMessage('session-123', 'Hello again');
 
       expect(bot.api.sendMessage).toHaveBeenCalledTimes(1);
-      expect(bot.api.sendMessage).toHaveBeenCalledWith(-1001234567890, '[WEB] Hello again', {
+      expect(bot.api.sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, '[WEB] Hello again', {
         message_thread_id: 100,
       });
       expect(openSupportTicket).not.toHaveBeenCalled();
@@ -659,11 +661,11 @@ describe('web-chat.service', () => {
       );
 
       expect(openSupportTicket).toHaveBeenCalledWith(
-        bot.api,
+        desk,
         expect.objectContaining({ visitorKey: 'user-1', topicName: 'Web: session-' })
       );
       expect(bot.api.sendDocument).toHaveBeenCalledWith(
-        -1001234567890,
+        PROJECT_GROUP_ID,
         expect.anything(),
         expect.objectContaining({ message_thread_id: 200 })
       );
@@ -707,7 +709,7 @@ describe('web-chat.service', () => {
       );
 
       expect(cancelAutocloseTimer).toHaveBeenCalledWith('user-1', 100);
-      expect(autoChangeStatus).toHaveBeenCalledWith(bot.api, waitingUser, 'CLIENT_REPLY');
+      expect(autoChangeStatus).toHaveBeenCalledWith(desk, waitingUser, 'CLIENT_REPLY');
     });
 
     it('should reopen closed ticket before sending file', async () => {
@@ -728,7 +730,7 @@ describe('web-chat.service', () => {
         'document'
       );
 
-      expect(reopenTicket).toHaveBeenCalledWith(bot.api, closedUser, 100);
+      expect(reopenTicket).toHaveBeenCalledWith(desk, closedUser, 100);
 
       const reopenOrder = reopenTicket.mock.invocationCallOrder[0] ?? 0;
       const sendOrder = bot.api.sendDocument.mock.invocationCallOrder[0] ?? 0;
@@ -804,7 +806,7 @@ describe('web-chat.service', () => {
         'document'
       );
 
-      expect(bot.api.sendDocument).toHaveBeenCalledWith(-1001234567890, expect.anything(), {
+      expect(bot.api.sendDocument).toHaveBeenCalledWith(PROJECT_GROUP_ID, expect.anything(), {
         message_thread_id: 100,
         caption: '[WEB] 📎 report.pdf',
       });
@@ -888,9 +890,41 @@ describe('web-chat.service', () => {
       expect(messageRepository.createWebMessage).not.toHaveBeenCalledWith(
         expect.objectContaining({ text: messages.webOnboarding.ticketCreated })
       );
-      expect(bot.api.sendMessage).toHaveBeenCalledWith(-1001234567890, '[WEB] Hello', {
+      expect(bot.api.sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, '[WEB] Hello', {
         message_thread_id: 300,
       });
+    });
+
+    it('should open the ticket at the support desk of the project of the visitor', async () => {
+      const desk2 = { ...desk, projectId: 2, groupId: -1002222222222 };
+      getSupportDesk.mockReturnValue(desk2);
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, projectId: 2, topicId: null });
+      bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
+      messageRepository.createWebMessage.mockResolvedValue(mockMessage);
+
+      await sendMessage('session-123', 'Hello');
+
+      expect(getSupportDesk).toHaveBeenCalledWith(2);
+      expect(openSupportTicket).toHaveBeenCalledWith(desk2, expect.anything());
+      expect(bot.api.sendMessage).toHaveBeenCalledWith(-1002222222222, '[WEB] Hello', {
+        message_thread_id: 200,
+      });
+    });
+
+    it('should refuse the message when the project of the visitor has no support desk', async () => {
+      const { logger } = await import('../../utils/logger.js');
+      getSupportDesk.mockReturnValue(null);
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
+
+      await expect(sendMessage('session-123', 'Hello')).rejects.toThrow(
+        'Support desk unavailable'
+      );
+      expect(openSupportTicket).not.toHaveBeenCalled();
+      expect(bot.api.sendMessage).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: 1, userId: 'user-1' }),
+        expect.any(String)
+      );
     });
 
     it('should not send the message when the ticket cannot be opened', async () => {
@@ -939,9 +973,9 @@ describe('web-chat.service', () => {
 
       const result = await closeTicket('session-123', true, 'Great support!');
 
-      expect(autoChangeStatus).toHaveBeenCalledWith(bot.api, userWithTopic, 'CLIENT_RESOLVED');
+      expect(autoChangeStatus).toHaveBeenCalledWith(desk, userWithTopic, 'CLIENT_RESOLVED');
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
-        -1001234567890,
+        PROJECT_GROUP_ID,
         '[WEB] ✅ Клиент закрыл тикет: "Great support!"',
         { message_thread_id: 100 }
       );
@@ -971,7 +1005,7 @@ describe('web-chat.service', () => {
       await closeTicket('session-123', false);
 
       expect(bot.api.sendMessage).toHaveBeenCalledWith(
-        -1001234567890,
+        PROJECT_GROUP_ID,
         '[WEB] ❌ Клиент закрыл тикет без решения',
         { message_thread_id: 100 }
       );
@@ -981,6 +1015,28 @@ describe('web-chat.service', () => {
       userRepository.findByWebSessionId.mockResolvedValue(null);
 
       await expect(closeTicket('invalid-session', true)).rejects.toThrow('Session not found');
+    });
+
+    it('should still close the ticket when the project of the visitor has no support desk', async () => {
+      const { logger } = await import('../../utils/logger.js');
+      getSupportDesk.mockReturnValue(null);
+      const userWithTopic = { ...mockUser, topicId: 100, status: 'IN_PROGRESS' };
+      userRepository.findByWebSessionId.mockResolvedValue(userWithTopic);
+      autoChangeStatus.mockResolvedValue({
+        changed: true,
+        oldStatus: 'IN_PROGRESS',
+        newStatus: 'CLOSED',
+      });
+
+      const result = await closeTicket('session-123', true);
+
+      expect(autoChangeStatus).toHaveBeenCalledWith(null, userWithTopic, 'CLIENT_RESOLVED');
+      expect(bot.api.sendMessage).not.toHaveBeenCalled();
+      expect(result.status).toBe('CLOSED');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: userWithTopic.projectId, userId: userWithTopic.id }),
+        'Project support desk unavailable, web close note not sent'
+      );
     });
 
     it('should throw error when ticket already closed', async () => {

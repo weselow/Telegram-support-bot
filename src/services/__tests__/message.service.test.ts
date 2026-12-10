@@ -5,11 +5,6 @@ import type { MessageMap } from '../../generated/prisma/client.js';
 import { showToSupport, editMirroredUserMessage } from '../message.service.js';
 import { visitorMessageFromTelegram, type VisitorMessage } from '../visitor-message.service.js';
 
-const SUPPORT_GROUP_ID = -1001234567890;
-
-vi.mock('../../config/env.js', () => ({
-  env: { SUPPORT_GROUP_ID: '-1001234567890' },
-}));
 
 vi.mock('../../utils/logger.js', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -43,6 +38,10 @@ const mockApi = {
   editMessageCaption: vi.fn(),
 };
 
+/** Группа поддержки проекта посетителя — не из окружения, а со стола поддержки */
+const PROJECT_GROUP_ID = -1009876543210;
+const desk = { api: mockApi as never, projectId: 7, groupId: PROJECT_GROUP_ID };
+
 describe('message.service', () => {
   let messageRepository: {
     create: Mock;
@@ -68,14 +67,14 @@ describe('message.service', () => {
       mockApi.sendMessage.mockResolvedValue({ message_id: 100 });
 
       const shown = await showToSupport(
-        mockApi as never,
+        desk,
         tgVisitor,
         50,
         fromTelegram({ message_id: 1, text: 'Hello support' })
       );
 
       expect(shown).toEqual({ topicMessageId: 100 });
-      expect(mockApi.sendMessage).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'Hello support', {
+      expect(mockApi.sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, 'Hello support', {
         message_thread_id: 50,
       });
     });
@@ -84,13 +83,13 @@ describe('message.service', () => {
       mockApi.sendMessage.mockResolvedValue({ message_id: 100 });
 
       await showToSupport(
-        mockApi as never,
+        desk,
         linkedVisitor,
         50,
         fromTelegram({ message_id: 1, text: 'Hello support' })
       );
 
-      expect(mockApi.sendMessage).toHaveBeenCalledWith(SUPPORT_GROUP_ID, '[TG] Hello support', {
+      expect(mockApi.sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, '[TG] Hello support', {
         message_thread_id: 50,
       });
     });
@@ -98,9 +97,9 @@ describe('message.service', () => {
     it('should always mark a widget text with [WEB]', async () => {
       mockApi.sendMessage.mockResolvedValue({ message_id: 101 });
 
-      await showToSupport(mockApi as never, linkedVisitor, 50, { channel: 'WEB', text: 'Hello' });
+      await showToSupport(desk, linkedVisitor, 50, { channel: 'WEB', text: 'Hello' });
 
-      expect(mockApi.sendMessage).toHaveBeenCalledWith(SUPPORT_GROUP_ID, '[WEB] Hello', {
+      expect(mockApi.sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, '[WEB] Hello', {
         message_thread_id: 50,
       });
     });
@@ -108,13 +107,13 @@ describe('message.service', () => {
     it('should answer the topic message the visitor replied to', async () => {
       mockApi.sendMessage.mockResolvedValue({ message_id: 102 });
 
-      await showToSupport(mockApi as never, linkedVisitor, 50, {
+      await showToSupport(desk, linkedVisitor, 50, {
         channel: 'WEB',
         text: 'Reply text',
         replyTo: { topicMessageId: 77 } as MessageMap,
       });
 
-      expect(mockApi.sendMessage).toHaveBeenCalledWith(SUPPORT_GROUP_ID, '[WEB] Reply text', {
+      expect(mockApi.sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, '[WEB] Reply text', {
         message_thread_id: 50,
         reply_to_message_id: 77,
       });
@@ -124,7 +123,7 @@ describe('message.service', () => {
       mockApi.sendPhoto.mockResolvedValue({ message_id: 103 });
 
       const shown = await showToSupport(
-        mockApi as never,
+        desk,
         linkedVisitor,
         50,
         fromTelegram({
@@ -138,7 +137,7 @@ describe('message.service', () => {
       );
 
       expect(shown).toEqual({ topicMessageId: 103 });
-      expect(mockApi.sendPhoto).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'large', {
+      expect(mockApi.sendPhoto).toHaveBeenCalledWith(PROJECT_GROUP_ID, 'large', {
         message_thread_id: 50,
         caption: 'Check this',
       });
@@ -148,13 +147,13 @@ describe('message.service', () => {
       mockApi.sendDocument.mockResolvedValue({ message_id: 104 });
 
       await showToSupport(
-        mockApi as never,
+        desk,
         tgVisitor,
         50,
         fromTelegram({ message_id: 3, document: { file_id: 'doc-123', file_unique_id: 'd1' } })
       );
 
-      expect(mockApi.sendDocument).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'doc-123', {
+      expect(mockApi.sendDocument).toHaveBeenCalledWith(PROJECT_GROUP_ID, 'doc-123', {
         message_thread_id: 50,
       });
     });
@@ -163,7 +162,7 @@ describe('message.service', () => {
       mockApi.sendVoice.mockResolvedValue({ message_id: 105 });
 
       await showToSupport(
-        mockApi as never,
+        desk,
         tgVisitor,
         50,
         fromTelegram({
@@ -173,7 +172,7 @@ describe('message.service', () => {
         })
       );
 
-      expect(mockApi.sendVoice).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'voice-123', {
+      expect(mockApi.sendVoice).toHaveBeenCalledWith(PROJECT_GROUP_ID, 'voice-123', {
         message_thread_id: 50,
       });
     });
@@ -182,7 +181,7 @@ describe('message.service', () => {
       mockApi.sendDocument.mockResolvedValue({ message_id: 106 });
 
       await showToSupport(
-        mockApi as never,
+        desk,
         tgVisitor,
         50,
         fromTelegram({
@@ -192,7 +191,7 @@ describe('message.service', () => {
         })
       );
 
-      expect(mockApi.sendDocument).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'anim-doc', {
+      expect(mockApi.sendDocument).toHaveBeenCalledWith(PROJECT_GROUP_ID, 'anim-doc', {
         message_thread_id: 50,
       });
       expect(mockApi.sendAnimation).not.toHaveBeenCalled();
@@ -211,14 +210,14 @@ describe('message.service', () => {
         mediaCase.sender.mockResolvedValue({ message_id: 300 });
 
         const shown = await showToSupport(
-          mockApi as never,
+          desk,
           tgVisitor,
           50,
           fromTelegram({ message_id: 20, ...mediaCase.message } as Partial<Message>)
         );
 
         expect(shown).toEqual({ topicMessageId: 300 });
-        expect(mediaCase.sender).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 'f', {
+        expect(mediaCase.sender).toHaveBeenCalledWith(PROJECT_GROUP_ID, 'f', {
           message_thread_id: 50,
         });
       });
@@ -228,14 +227,14 @@ describe('message.service', () => {
       mockApi.sendLocation.mockResolvedValue({ message_id: 107 });
 
       const shown = await showToSupport(
-        mockApi as never,
+        desk,
         tgVisitor,
         50,
         fromTelegram({ message_id: 6, location: { latitude: 55.7558, longitude: 37.6173 } })
       );
 
       expect(shown).toEqual({ topicMessageId: 107 });
-      expect(mockApi.sendLocation).toHaveBeenCalledWith(SUPPORT_GROUP_ID, 55.7558, 37.6173, {
+      expect(mockApi.sendLocation).toHaveBeenCalledWith(PROJECT_GROUP_ID, 55.7558, 37.6173, {
         message_thread_id: 50,
       });
     });
@@ -244,7 +243,7 @@ describe('message.service', () => {
       mockApi.sendContact.mockResolvedValue({ message_id: 108 });
 
       await showToSupport(
-        mockApi as never,
+        desk,
         tgVisitor,
         50,
         fromTelegram({
@@ -253,7 +252,7 @@ describe('message.service', () => {
         })
       );
 
-      expect(mockApi.sendContact).toHaveBeenCalledWith(SUPPORT_GROUP_ID, '+79990000000', 'Иван', {
+      expect(mockApi.sendContact).toHaveBeenCalledWith(PROJECT_GROUP_ID, '+79990000000', 'Иван', {
         message_thread_id: 50,
       });
     });
@@ -264,14 +263,14 @@ describe('message.service', () => {
         photo: [{ file_id: 'small' }, { file_id: 'large' }],
       });
 
-      const shown = await showToSupport(mockApi as never, tgVisitor, 50, {
+      const shown = await showToSupport(desk, tgVisitor, 50, {
         channel: 'WEB',
         text: '',
         attachment: { content: Buffer.from('x'), fileName: 'photo.jpg', mediaType: 'IMAGE' },
       });
 
       expect(shown).toEqual({ topicMessageId: 401, mediaFileId: 'large' });
-      expect(mockApi.sendPhoto).toHaveBeenCalledWith(SUPPORT_GROUP_ID, expect.any(InputFile), {
+      expect(mockApi.sendPhoto).toHaveBeenCalledWith(PROJECT_GROUP_ID, expect.any(InputFile), {
         message_thread_id: 50,
         caption: '[WEB] 📎 photo.jpg',
       });
@@ -283,14 +282,14 @@ describe('message.service', () => {
         document: { file_id: 'file-abc' },
       });
 
-      const shown = await showToSupport(mockApi as never, tgVisitor, 50, {
+      const shown = await showToSupport(desk, tgVisitor, 50, {
         channel: 'WEB',
         text: '',
         attachment: { content: Buffer.from('x'), fileName: 'report.pdf', mediaType: 'DOCUMENT' },
       });
 
       expect(shown).toEqual({ topicMessageId: 402, mediaFileId: 'file-abc' });
-      expect(mockApi.sendDocument).toHaveBeenCalledWith(SUPPORT_GROUP_ID, expect.any(InputFile), {
+      expect(mockApi.sendDocument).toHaveBeenCalledWith(PROJECT_GROUP_ID, expect.any(InputFile), {
         message_thread_id: 50,
         caption: '[WEB] 📎 report.pdf',
       });
@@ -298,7 +297,7 @@ describe('message.service', () => {
 
     it('should show nothing for an unsupported message type', async () => {
       const shown = await showToSupport(
-        mockApi as never,
+        desk,
         tgVisitor,
         50,
         fromTelegram({
@@ -332,16 +331,11 @@ describe('message.service', () => {
       });
       mockApi.editMessageText.mockResolvedValue({});
 
-      const result = await editMirroredUserMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        -1001234567890
-      );
+      const result = await editMirroredUserMessage(desk, editedMessage as Message, 'user-1');
 
       expect(result).toBe(true);
       expect(mockApi.editMessageText).toHaveBeenCalledWith(
-        -1001234567890,
+        PROJECT_GROUP_ID,
         100,
         'Edited text'
       );
@@ -357,15 +351,10 @@ describe('message.service', () => {
       });
       mockApi.editMessageCaption.mockResolvedValue({});
 
-      const result = await editMirroredUserMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        -1001234567890
-      );
+      const result = await editMirroredUserMessage(desk, editedMessage as Message, 'user-1');
 
       expect(result).toBe(true);
-      expect(mockApi.editMessageCaption).toHaveBeenCalledWith(-1001234567890, 101, {
+      expect(mockApi.editMessageCaption).toHaveBeenCalledWith(PROJECT_GROUP_ID, 101, {
         caption: 'New caption',
       });
     });
@@ -377,12 +366,7 @@ describe('message.service', () => {
       };
       messageRepository.findByDmMessageId.mockResolvedValue(null);
 
-      const result = await editMirroredUserMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        -1001234567890
-      );
+      const result = await editMirroredUserMessage(desk, editedMessage as Message, 'user-1');
 
       expect(result).toBe(false);
       expect(mockApi.editMessageText).not.toHaveBeenCalled();
@@ -398,12 +382,7 @@ describe('message.service', () => {
       });
       mockApi.editMessageText.mockRejectedValue(new Error('Message not found'));
 
-      const result = await editMirroredUserMessage(
-        mockApi as any,
-        editedMessage as Message,
-        'user-1',
-        -1001234567890
-      );
+      const result = await editMirroredUserMessage(desk, editedMessage as Message, 'user-1');
 
       expect(result).toBe(false);
     });

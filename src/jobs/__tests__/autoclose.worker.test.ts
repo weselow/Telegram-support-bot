@@ -32,7 +32,7 @@ vi.mock('../../config/redis.js', () => ({
 }));
 
 vi.mock('../../config/env.js', () => ({
-  env: { SUPPORT_GROUP_ID: '-1001234567890' },
+  env: {},
 }));
 
 vi.mock('../../utils/logger.js', () => ({
@@ -70,7 +70,26 @@ vi.mock('../../bot/bot.js', () => ({
   bot: { api: { sendMessage: (...args: unknown[]) => sendMessage(...args) } },
 }));
 
-const GROUP_ID = -1001234567890;
+const getSupportDesk = vi.fn();
+
+vi.mock('../../bot/bot-registry.js', () => ({
+  getSupportDesk: (projectId: number) => getSupportDesk(projectId) as unknown,
+}));
+
+/** Группа поддержки проекта обращения — со стола поддержки из реестра, не из окружения */
+const PROJECT_GROUP_ID = -1009876543210;
+
+/** Бот стола поддержки пишет через ту же заглушку sendMessage */
+const deskApi = { sendMessage: (...args: unknown[]) => sendMessage(...args) as unknown };
+
+function projectDesk(projectId: number): unknown {
+  return {
+    api: deskApi,
+    projectId,
+    groupId: PROJECT_GROUP_ID,
+  };
+}
+
 const TOPIC_ID = 342;
 const CLIENT_TEXT = formatMessage(messages.autoclose.client, {
   days: defaultSettings.autoclose.days,
@@ -148,6 +167,7 @@ describe('autoclose.worker', () => {
     vi.clearAllMocks();
     capturedProcessor = null;
     sendMessage.mockResolvedValue({ message_id: 1 });
+    getSupportDesk.mockImplementation(projectDesk);
 
     const userRepo = await import('../../db/repositories/user.repository.js');
     findById = userRepo.userRepository.findById as Mock;
@@ -194,7 +214,7 @@ describe('autoclose.worker', () => {
       await runJob();
 
       expect(sendMessage).toHaveBeenCalledTimes(1);
-      expect(sendMessage).toHaveBeenCalledWith(GROUP_ID, TOPIC_TEXT, {
+      expect(sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, TOPIC_TEXT, {
         message_thread_id: TOPIC_ID,
       });
     });
@@ -221,7 +241,7 @@ describe('autoclose.worker', () => {
         failure,
         expect.objectContaining({ userId: 'user-1', channel: 'TELEGRAM' })
       );
-      expect(sendMessage).toHaveBeenCalledWith(GROUP_ID, TOPIC_TEXT, {
+      expect(sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, TOPIC_TEXT, {
         message_thread_id: TOPIC_ID,
       });
     });
@@ -233,7 +253,7 @@ describe('autoclose.worker', () => {
       await runJob();
 
       const { updateTicketCard } = await import('../../services/topic.service.js');
-      expect(updateTicketCard).toHaveBeenCalledWith(expect.anything(), 700, user, 'CLOSED');
+      expect(updateTicketCard).toHaveBeenCalledWith(projectDesk(1), 700, user, 'CLOSED');
     });
 
     it('should close the ticket card of a Telegram visitor', async () => {
@@ -243,7 +263,35 @@ describe('autoclose.worker', () => {
       await runJob();
 
       const { updateTicketCard } = await import('../../services/topic.service.js');
-      expect(updateTicketCard).toHaveBeenCalledWith(expect.anything(), 700, user, 'CLOSED');
+      expect(updateTicketCard).toHaveBeenCalledWith(projectDesk(1), 700, user, 'CLOSED');
+    });
+
+    it('should take the support desk of the project of the visitor', async () => {
+      findById.mockResolvedValue(buildVisitor({ projectId: 2, webSessionId: 'session-1' }));
+
+      await runJob();
+
+      expect(getSupportDesk).toHaveBeenCalledWith(2);
+    });
+
+    it('should still close the ticket and tell the visitor when the project has no support desk', async () => {
+      const { logger } = await import('../../utils/logger.js');
+      const { updateTicketCard } = await import('../../services/topic.service.js');
+      getSupportDesk.mockReturnValue(null);
+      const user = buildVisitor({ tgUserId: 777n, cardMessageId: 700 });
+      findById.mockResolvedValue(user);
+      const notify = vi.spyOn(visitorChannels.TELEGRAM, 'notifyAutoclosed').mockResolvedValue();
+
+      await runJob();
+
+      expect(updateStatus).toHaveBeenCalledWith('user-1', 'CLOSED');
+      expect(notify).toHaveBeenCalledWith(user);
+      expect(updateTicketCard).not.toHaveBeenCalled();
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: 1, userId: 'user-1', topicId: TOPIC_ID }),
+        'Autoclose job: project support desk unavailable, card and topic not updated'
+      );
     });
 
     it('should skip a ticket that is not waiting for the client any more', async () => {
@@ -264,7 +312,7 @@ describe('autoclose.worker', () => {
     };
 
     function topicText(): string {
-      const call = sendMessage.mock.calls.find((args) => args[0] === GROUP_ID);
+      const call = sendMessage.mock.calls.find((args) => args[0] === PROJECT_GROUP_ID);
       return (call?.[1] as string | undefined) ?? '';
     }
 

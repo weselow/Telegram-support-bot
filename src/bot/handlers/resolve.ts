@@ -1,4 +1,4 @@
-import { isVisitorOfBotProject, type BotContext } from '../context.js';
+import { isVisitorOfBotProject, supportDeskOf, type BotContext } from '../context.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { autoChangeStatus } from '../../services/status.service.js';
 import { messages } from '../../config/messages.js';
@@ -14,8 +14,8 @@ function parseResolveCallback(data: string): string | null {
 
 /** Сотрудникам в тему: клиент сам закрыл обращение. Отказ — в журнал, закрытие уже состоялось */
 async function notifyTopic(ctx: BotContext, userId: string, topicId: number): Promise<void> {
-  const supportGroupId = ctx.project.groupId;
-  if (supportGroupId === null) {
+  const desk = supportDeskOf(ctx);
+  if (desk === null) {
     logger.warn(
       { projectId: ctx.project.projectId, userId, topicId },
       'Project has no support group, resolve note not sent'
@@ -24,7 +24,7 @@ async function notifyTopic(ctx: BotContext, userId: string, topicId: number): Pr
   }
 
   try {
-    await ctx.api.sendMessage(supportGroupId, messages.resolve.clientClosed, {
+    await desk.api.sendMessage(desk.groupId, messages.resolve.clientClosed, {
       message_thread_id: topicId,
     });
   } catch (error) {
@@ -59,7 +59,8 @@ export async function resolveCallbackHandler(ctx: BotContext): Promise<void> {
     return;
   }
 
-  const result = await autoChangeStatus(ctx.api, user, 'CLIENT_RESOLVED');
+  // Без группы обращение всё равно закрывается: карточку и тему обновить негде
+  const result = await autoChangeStatus(supportDeskOf(ctx), user, 'CLIENT_RESOLVED');
 
   if (result.changed) {
     await ctx.answerCallbackQuery({ text: messages.callbacks.thanksClosed });

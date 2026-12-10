@@ -1,4 +1,4 @@
-import type { BotContext } from '../context.js';
+import { supportDeskOf, type BotContext } from '../context.js';
 import { GrammyError } from 'grammy';
 import { findUserByTgId } from '../../services/ticket.service.js';
 import {
@@ -56,7 +56,8 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
     return;
   }
 
-  if (ctx.project.groupId === null) {
+  const desk = supportDeskOf(ctx);
+  if (desk === null) {
     await refuseWithoutSupportGroup(ctx, user.id);
     return;
   }
@@ -64,7 +65,7 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
   try {
     // Переоткрытие, показ сотрудникам, запись и смена статуса — общие для всех каналов
     const { record, reopened } = await acceptVisitorMessage(
-      ctx.api,
+      desk,
       user,
       user.topicId,
       visitorMessageFromTelegram(ctx.message)
