@@ -33,7 +33,10 @@ vi.mock('../../../utils/logger.js', () => ({
   },
 }));
 
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
+
 vi.mock('../../../services/rate-limit.service.js', () => ({
+  checkKeyRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 0, resetInSeconds: 60 }),
   checkIpRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 9, resetInSeconds: 60 }),
 }));
 
@@ -268,6 +271,7 @@ describe('Chat Routes CORS in Development', () => {
     }));
 
     vi.doMock('../../../services/rate-limit.service.js', () => ({
+  checkKeyRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 0, resetInSeconds: 60 }),
       checkIpRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 9, resetInSeconds: 60 }),
     }));
 

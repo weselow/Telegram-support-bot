@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { MessageMap, User } from '../../generated/prisma/client.js';
 import { resendMessage } from '../resend.service.js';
 
+vi.mock('../project-event.service.js', () => ({ recordProjectEvent: vi.fn(), recordTelegramFailure: vi.fn() }));
+
 vi.mock('../../db/repositories/message.repository.js', () => ({
   messageRepository: {
     findById: vi.fn(),

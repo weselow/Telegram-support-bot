@@ -1,12 +1,12 @@
 import { randomInt } from 'node:crypto';
 import { GrammyError, type Api } from 'grammy';
-import type { UserFromGetMe } from 'grammy/types';
 import type { Project } from '../generated/prisma/client.js';
 import { captureError } from '../config/sentry.js';
 import { getRedisClient } from '../config/redis-client.js';
 import { accountRepository } from '../db/repositories/account.repository.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
 import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
+import { getProjectBot, setProjectGroup } from '../bot/bot-registry.js';
 import { logger } from '../utils/logger.js';
 import { markStepDone, readWizardMarks } from './wizard.service.js';
 
@@ -15,8 +15,6 @@ import { markStepDone, readWizardMarks } from './wizard.service.js';
  * страницы, «Проверить снова». Разбор команды /connect и ответ в группу —
  * в bot/handlers/connect.ts.
  *
- * Сервис не импортирует реестр ботов (реестр подключает обработчики, а те —
- * этот сервис): нужное от реестра ему передаёт сам реестр через useGroupRuntime.
  */
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -33,19 +31,6 @@ export type GroupRefusal =
   | 'GROUP_TAKEN'
   /** Группа стала супергруппой (или чата больше нет): прежний номер не годится */
   | 'GROUP_MIGRATED';
-
-/** Что сервису нужно от реестра запущенных ботов */
-export interface GroupRuntime {
-  setProjectGroup(projectId: number, groupId: number): void;
-  getProjectBot(projectId: number): { api: Api; botInfo?: UserFromGetMe } | null;
-}
-
-let runtime: GroupRuntime | null = null;
-
-/** Вызывает реестр ботов при загрузке */
-export function useGroupRuntime(next: GroupRuntime | null): void {
-  runtime = next;
-}
 
 interface FailedOutcome {
   code: GroupRefusal;
@@ -124,7 +109,6 @@ export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | 
   let member;
   try {
     chat = await api.getChat(chatId);
-    if (chat.type === 'group') return await fail('BASIC_GROUP');
     if (chat.type !== 'supergroup' || !chat.is_forum) return await fail('TOPICS_DISABLED');
     member = await api.getChatMember(chatId, botId);
   } catch (error) {
@@ -155,8 +139,7 @@ export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | 
   }
   // Сразу после записи, до любых других await: реестр меняется синхронно
   try {
-    if (!runtime) throw new Error('Group runtime is not set');
-    runtime.setProjectGroup(project.id, chatId);
+    setProjectGroup(project.id, chatId);
   } catch (error) {
     logger.error({ error, projectId: project.id, chatId }, 'Group saved, but the running bot was not updated');
     captureError(error, { action: 'setProjectGroup', projectId: project.id, chatId });
@@ -207,7 +190,7 @@ export async function getGroupState(projectId: number): Promise<GroupState> {
 export async function retryGroupCheck(project: Project): Promise<GroupRefusal | null> {
   const failure = await readFailure(project.id);
   if (!failure) return null;
-  const bot = runtime?.getProjectBot(project.id);
+  const bot = getProjectBot(project.id);
   if (!bot?.botInfo) throw new Error(`Bot of project ${String(project.id)} is not running`);
   // Тип чата уточняет сама проверка (getChat по сохранённому номеру)
   return checkGroupLink({

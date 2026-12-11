@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrammyError, type Api } from 'grammy';
 import {
-  checkGroupLink, connectGroupByCode, issueGroupCode, retryGroupCheck, useGroupRuntime,
+  checkGroupLink, connectGroupByCode, issueGroupCode, retryGroupCheck,
 } from '../wizard-group.service.js';
+import { getProjectBot, setProjectGroup } from '../../bot/bot-registry.js';
 
 vi.mock('../../db/repositories/telegram-connection.repository.js', () => ({
   telegramConnectionRepository: {
@@ -17,8 +18,9 @@ vi.mock('../../db/repositories/account.repository.js', () => ({
   accountRepository: { findById: vi.fn() },
 }));
 vi.mock('../../config/sentry.js', () => ({ captureError: vi.fn() }));
-const setProjectGroup = vi.fn();
-const getProjectBot = vi.fn();
+vi.mock('../../bot/bot-registry.js', () => ({
+  setProjectGroup: vi.fn(), getProjectBot: vi.fn(),
+}));
 vi.mock('../../config/redis-client.js', () => ({
   getRedisClient: vi.fn(() => ({ set: vi.fn(), get: vi.fn().mockResolvedValue(null), del: vi.fn() })),
 }));
@@ -36,7 +38,6 @@ const api = {
 describe('wizard-group.service', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
-    useGroupRuntime({ setProjectGroup, getProjectBot });
     const { accountRepository } = await import('../../db/repositories/account.repository.js');
     const { projectRepository } = await import('../../db/repositories/project.repository.js');
     const { telegramConnectionRepository } = await import('../../db/repositories/telegram-connection.repository.js');
@@ -144,7 +145,7 @@ describe('wizard-group.service', () => {
     const { telegramConnectionRepository } = await import('../../db/repositories/telegram-connection.repository.js');
     await checkGroupLink({ project: PROJECT as never, chatId: CHAT_ID, chatType: 'supergroup', fromId: 100, api, botId: 77 });
     const update = vi.mocked(telegramConnectionRepository.update).mock.invocationCallOrder[0] ?? 0;
-    const registry = setProjectGroup.mock.invocationCallOrder[0] ?? 0;
+    const registry = vi.mocked(setProjectGroup).mock.invocationCallOrder[0] ?? 0;
     const clear = vi.mocked(telegramConnectionRepository.clearLinkCode).mock.invocationCallOrder[0] ?? 0;
     expect(update).toBeLessThan(registry);
     expect(registry).toBeLessThan(clear);
@@ -174,7 +175,7 @@ describe('wizard-group.service', () => {
       get: vi.fn().mockResolvedValue(JSON.stringify({ code: 'TOPICS_DISABLED', chatId: CHAT_ID, fromId: 100, at: new Date().toISOString() })),
       set: vi.fn(), del: vi.fn(),
     } as never);
-    getProjectBot.mockReturnValue({ api, botInfo: { id: 77 } } as never);
+    vi.mocked(getProjectBot).mockReturnValue({ api, botInfo: { id: 77 } } as never);
     expect(await retryGroupCheck(PROJECT as never)).toBeNull();
     expect(api.getChat).toHaveBeenCalledWith(CHAT_ID);
   });

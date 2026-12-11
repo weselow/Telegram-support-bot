@@ -5,7 +5,7 @@ import { env } from '../config/env.js';
 import { captureError } from '../config/sentry.js';
 import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
 import type { SupportDesk } from '../services/support-desk.js';
-import { useGroupRuntime } from '../services/wizard-group.service.js';
+import { recordTelegramFailure } from '../services/project-event.service.js';
 import { logger } from '../utils/logger.js';
 import { registerHandlers } from './bot.js';
 import type { BotContext, ProjectScope } from './context.js';
@@ -147,6 +147,7 @@ async function handleInitFailure(error: unknown, context: ConnectionContext): Pr
   if (error instanceof GrammyError && REVOKED_TOKEN_CODES.has(error.error_code)) {
     logger.warn({ ...context, code: error.error_code }, 'Bot token revoked, bot not started');
     await markTokenRevoked(context);
+    await recordTelegramFailure(context.projectId, error, 'group');
     return;
   }
   logger.error(
@@ -372,4 +373,3 @@ export async function stopBots(): Promise<void> {
   logger.info({ stopped: entries.length }, 'Bots stopped');
 }
 
-useGroupRuntime({ setProjectGroup, getProjectBot });

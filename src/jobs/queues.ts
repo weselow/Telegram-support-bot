@@ -43,6 +43,7 @@ const DEFAULT_JOB_OPTIONS = {
  */
 let slaQueue: Queue<SlaJobData> | null = null;
 let autocloseQueue: Queue<AutocloseJobData> | null = null;
+let projectEventsQueue: Queue | null = null;
 
 export function getSlaQueue(): Queue<SlaJobData> {
   slaQueue ??= new Queue<SlaJobData>('sla', {
@@ -62,11 +63,27 @@ export function getAutocloseQueue(): Queue<AutocloseJobData> {
   return autocloseQueue;
 }
 
+export function getProjectEventsQueue(): Queue {
+  projectEventsQueue ??= new Queue('project-events', {
+    connection: getRedisConnection(),
+    defaultJobOptions: DEFAULT_JOB_OPTIONS,
+  });
+  return projectEventsQueue;
+}
+
+export async function scheduleProjectEventsCleanup(): Promise<void> {
+  await getProjectEventsQueue().add('cleanup', {}, {
+    repeat: { every: 24 * 60 * 60 * 1000 },
+    jobId: 'project-events-cleanup',
+  });
+}
+
 /** Закрывает только те очереди, которые действительно создавались. */
 export async function closeQueues(): Promise<void> {
-  const opened = [slaQueue, autocloseQueue].filter((queue) => queue !== null);
+  const opened = [slaQueue, autocloseQueue, projectEventsQueue].filter((queue) => queue !== null);
   slaQueue = null;
   autocloseQueue = null;
+  projectEventsQueue = null;
 
   await Promise.all(opened.map((queue) => queue.close()));
 }

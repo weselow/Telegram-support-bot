@@ -8,6 +8,7 @@ import { projectRepository } from '../db/repositories/project.repository.js';
 import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
 import { logger } from '../utils/logger.js';
 import { forgetProjectBotInfo } from './bot-info.service.js';
+import { recordProjectEvent } from './project-event.service.js';
 import {
   getWizardView,
   markStepDone,
@@ -226,6 +227,7 @@ export async function saveWizardBot(
     return 'WEBHOOK_FAILED';
   }
   const updated = await projectRepository.updateWizardSteps(project.id, markStepDone(marks, 'bot'));
+  await recordProjectEvent(project.id, { kind: 'BOT', code: 'BOT_CONNECTED', severity: 'INFO' });
   logger.info({ ...context, botId: me.id, botChanged }, 'Wizard bot step saved');
   return getWizardView(updated);
 }

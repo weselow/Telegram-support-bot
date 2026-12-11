@@ -14,6 +14,8 @@ import { messages } from '../../config/messages.js';
 import { verifyMediaUrl } from '../../utils/media-url.js';
 
 // Mock dependencies
+vi.mock('../project-event.service.js', () => ({ recordProjectEvent: vi.fn(), recordTelegramFailure: vi.fn() }));
+
 vi.mock('../../db/repositories/user.repository.js', () => ({
   userRepository: {
     findById: vi.fn(),

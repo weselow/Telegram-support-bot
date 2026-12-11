@@ -8,6 +8,7 @@ import {
   type TimingRefusal,
 } from '../../../services/timing-settings.service.js';
 import { logger } from '../../../utils/logger.js';
+import { recordProjectEvent } from '../../../services/project-event.service.js';
 import { getAdminProject } from '../../utils/admin-project.js';
 import { getAdminSession } from '../../utils/admin-session.js';
 
@@ -64,6 +65,7 @@ async function putTiming(request: FastifyRequest, reply: FastifyReply) {
     if (data === 'unknown-senior') {
       return await refuse(reply, data, project.id);
     }
+    await recordProjectEvent(project.id, { kind: 'SETTINGS', code: 'TIMING_SETTINGS_CHANGED', severity: 'INFO' });
     return await reply.send({ success: true, data });
   } catch (error) {
     return failInternal(reply, error, 'saveTimingSettings', project.id);
@@ -76,6 +78,7 @@ async function deleteTiming(request: FastifyRequest, reply: FastifyReply) {
   const { account } = getAdminSession(request);
   try {
     const data = await resetTimingSettings(project, account);
+    await recordProjectEvent(project.id, { kind: 'SETTINGS', code: 'TIMING_SETTINGS_RESET', severity: 'INFO' });
     return await reply.send({ success: true, data });
   } catch (error) {
     return failInternal(reply, error, 'resetTimingSettings', project.id);
