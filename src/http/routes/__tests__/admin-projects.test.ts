@@ -38,6 +38,13 @@ vi.mock('../../../db/repositories/project.repository.js', () => ({
 vi.mock('../../../db/repositories/project-domain.repository.js', () => ({
   projectDomainRepository: { findByProjectId: vi.fn() },
 }));
+vi.mock('../../../db/repositories/telegram-connection.repository.js', () => ({
+  telegramConnectionRepository: { findByProjectId: vi.fn() },
+}));
+vi.mock('../../../services/wizard-bot.service.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../services/wizard-bot.service.js')>()),
+  saveWizardBot: vi.fn(),
+}));
 vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn(), stopProjectBot: vi.fn() }));
 vi.mock('../../../services/bot-info.service.js', () => ({ forgetProjectBotInfo: vi.fn() }));
 vi.mock('../../utils/widget-project.js', () => ({ forgetWidgetProject: vi.fn() }));
@@ -52,6 +59,8 @@ import { touchAdminSession } from '../../../services/admin-session.service.js';
 import { accountRepository } from '../../../db/repositories/account.repository.js';
 import { projectRepository } from '../../../db/repositories/project.repository.js';
 import { projectDomainRepository } from '../../../db/repositories/project-domain.repository.js';
+import { telegramConnectionRepository } from '../../../db/repositories/telegram-connection.repository.js';
+import { saveWizardBot } from '../../../services/wizard-bot.service.js';
 import { userRepository } from '../../../db/repositories/user.repository.js';
 import { stopProjectBot } from '../../../bot/bot-registry.js';
 import { forgetProjectBotInfo } from '../../../services/bot-info.service.js';
@@ -599,8 +608,29 @@ describe('admin-projects', () => {
           domains: ['сервер-для-1с.рф'],
           steps: { site: true, bot: false, group: false, snippet: false, 'first-message': false },
           current: 'bot',
+          bot: null,
         },
       });
+    });
+
+    it('should give the saved bot without its token', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 10 }));
+      vi.mocked(projectDomainRepository.findByProjectId).mockResolvedValue([]);
+      vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue({
+        botUsername: 'mebel_dom_support_bot',
+        botName: 'Поддержка Мебель Дом',
+        botTokenEncrypted: 'v1:cipher',
+      } as Awaited<ReturnType<typeof telegramConnectionRepository.findByProjectId>>);
+
+      const response = await app.inject({
+        url: '/api/admin/projects/10/wizard',
+        headers: cookieOf(4),
+      });
+
+      expect(response.json()).toMatchObject({
+        data: { bot: { username: 'mebel_dom_support_bot', name: 'Поддержка Мебель Дом' } },
+      });
+      expect(response.body).not.toContain('cipher');
     });
 
     it('should answer 500 and report when reading the domains fails', async () => {
@@ -674,6 +704,82 @@ describe('admin-projects', () => {
     });
   });
 
+  describe('PUT /api/admin/projects/:projectId/wizard/bot', () => {
+    const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
+
+    function save(payload: Record<string, unknown>) {
+      return app.inject({
+        method: 'PUT',
+        url: '/api/admin/projects/10/wizard/bot',
+        headers: cookieOf(4),
+        payload,
+      });
+    }
+
+    beforeEach(() => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 10 }));
+    });
+
+    it('should save the trimmed token and give the wizard with the bot', async () => {
+      const view = {
+        projectId: 10,
+        name: 'Мебель Дом',
+        domains: [],
+        steps: { site: true, bot: true, group: false, snippet: false, 'first-message': false },
+        current: 'group' as const,
+        bot: { username: 'mebel_dom_support_bot', name: 'Поддержка' },
+      };
+      vi.mocked(saveWizardBot).mockResolvedValue(view);
+
+      const response = await save({ token: ` ${TOKEN} ` });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ success: true, data: view });
+      expect(saveWizardBot).toHaveBeenCalledWith(expect.objectContaining({ id: 10 }), TOKEN);
+    });
+
+    it.each([{ token: 'mebel_dom_support_bot' }, { token: 123 }, {}, { token: `${TOKEN} x` }])(
+      'should answer 400 INVALID_TOKEN to %j without asking Telegram',
+      async (payload) => {
+        const response = await save(payload);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toMatchObject({ error: { code: 'INVALID_TOKEN' } });
+        expect(saveWizardBot).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      ['TOKEN_REJECTED', 400],
+      ['BOT_TAKEN', 409],
+      ['TELEGRAM_UNAVAILABLE', 502],
+      ['WEBHOOK_FAILED', 502],
+    ] as const)('should answer %s with %i and no token in the answer', async (code, status) => {
+      vi.mocked(saveWizardBot).mockResolvedValue(code);
+
+      const response = await save({ token: TOKEN });
+
+      expect(response.statusCode).toBe(status);
+      expect(response.json()).toMatchObject({ success: false, error: { code } });
+      expect(response.body).not.toContain(TOKEN.split(':')[1]);
+    });
+
+    it('should answer 500 and report when saving fails, without the token in the log', async () => {
+      const error = new Error('db down');
+      vi.mocked(saveWizardBot).mockRejectedValue(error);
+
+      const response = await save({ token: TOKEN });
+
+      expect(response.statusCode).toBe(500);
+      expect(captureError).toHaveBeenCalledWith(error, {
+        action: 'saveAdminWizardBot',
+        projectId: 10,
+      });
+      expect(JSON.stringify(vi.mocked(logger.info).mock.calls)).not.toContain(TOKEN);
+      expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain(TOKEN);
+    });
+  });
+
   /**
    * Каждый маршрут проекта (/api/admin/projects/:projectId*). Новый маршрут
    * в области проекта добавляет сюда строку.
@@ -683,6 +789,7 @@ describe('admin-projects', () => {
     ['DELETE', ''],
     ['GET', '/wizard'],
     ['PUT', '/wizard/site'],
+    ['PUT', '/wizard/bot'],
   ] as const;
   const NOT_FOUND = {
     success: false,
