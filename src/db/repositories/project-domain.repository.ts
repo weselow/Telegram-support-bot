@@ -17,7 +17,10 @@ function toStoredDomain(domain: string): string {
 
 export const projectDomainRepository = {
   async findByProjectId(projectId: number): Promise<ProjectDomain[]> {
-    return prisma.projectDomain.findMany({ where: { projectId }, orderBy: { domain: 'asc' } });
+    return prisma.projectDomain.findMany({
+      where: { projectId },
+      orderBy: [{ position: 'asc' }, { domain: 'asc' }],
+    });
   },
 
   async findByProjectAndDomain(projectId: number, domain: string): Promise<ProjectDomain | null> {
@@ -34,12 +37,19 @@ export const projectDomainRepository = {
     });
   },
 
-  /** Добавить домен; уже записанный не дублируется, возвращается имеющаяся запись */
+  /**
+   * Добавить домен в конец списка; уже записанный не дублируется и не
+   * сдвигается, возвращается имеющаяся запись
+   */
   async add(projectId: number, domain: string): Promise<ProjectDomain> {
     const stored = toStoredDomain(domain);
+    const last = await prisma.projectDomain.aggregate({
+      where: { projectId },
+      _max: { position: true },
+    });
     return prisma.projectDomain.upsert({
       where: { projectId_domain: { projectId, domain: stored } },
-      create: { projectId, domain: stored },
+      create: { projectId, domain: stored, position: (last._max.position ?? -1) + 1 },
       update: {},
     });
   },

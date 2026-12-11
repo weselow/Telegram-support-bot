@@ -1,3 +1,5 @@
+import type { WizardStepName } from '../api/wizard'
+
 /**
  * Пункты меню и вкладок кабинета. Адреса — относительно /admin/.
  * Страницы разделов правятся в своих файлах; этот список меняется, только
@@ -38,6 +40,7 @@ export const SERVICE_SECTIONS: readonly NavItem[] = [
 ]
 
 export interface WizardStep extends NavItem {
+  path: WizardStepName
   hint: string
 }
 

@@ -6,7 +6,7 @@
  * сравниваются с заголовком Origin как простые строки, поэтому вид у них один.
  */
 
-import { domainToASCII } from 'url';
+import { domainToASCII, domainToUnicode } from 'url';
 
 /**
  * Host in the form a browser sends it: ascii and lower case
@@ -21,6 +21,17 @@ import { domainToASCII } from 'url';
  */
 export function toAsciiHost(host: string): string {
   return domainToASCII(host) || host.toLowerCase();
+}
+
+/**
+ * Host for a person to read: punycode back in cyrillic, the way the owner
+ * typed it. Anything that is not a domain is kept as written.
+ *
+ * @example
+ * toUnicodeHost('xn----1-eddldb4czbcgk3p.xn--p1ai') → 'сервер-для-1с.рф'
+ */
+export function toUnicodeHost(host: string): string {
+  return domainToUnicode(host) || host;
 }
 
 /**

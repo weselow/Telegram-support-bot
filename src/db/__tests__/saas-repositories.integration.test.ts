@@ -145,6 +145,17 @@ describe('saas repositories', () => {
       expect(await projectDomainRepository.findByProjectId(projectId)).toHaveLength(1);
     });
 
+    it('should put an added domain after the existing ones', async () => {
+      const projectId = await createProject();
+
+      await projectDomainRepository.add(projectId, 'zeta.example');
+      await projectDomainRepository.add(projectId, 'alpha.example');
+
+      expect(
+        (await projectDomainRepository.findByProjectId(projectId)).map((d) => d.domain)
+      ).toEqual(['zeta.example', 'alpha.example']);
+    });
+
     it('should let two projects share a domain and remove it from one', async () => {
       const firstProject = await createProject('Первый');
       const secondProject = await createProject('Второй');

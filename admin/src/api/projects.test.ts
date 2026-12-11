@@ -34,16 +34,18 @@ describe('projects', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/admin/projects/8%2F..%2F..')
   })
 
-  it('should send the name to create a project and pass the limit error on', async () => {
+  it('should send the name and domains to create a project and pass the limit error on', async () => {
     const fetchMock = fakeServer({
       'POST /api/admin/projects': [{ status: 201, body: { success: true, data: PROJECT } }, fail(409, 'PROJECT_LIMIT_REACHED')],
     })
 
-    await expect(createProject('Сайт')).resolves.toEqual(PROJECT)
-    const error: unknown = await createProject('Ещё').catch((caught: unknown) => caught)
+    await expect(createProject({ name: 'Сайт', domains: ['мебель-дом.рф'] })).resolves.toEqual(PROJECT)
+    const error: unknown = await createProject({ name: 'Ещё', domains: ['site.example'] }).catch(
+      (caught: unknown) => caught,
+    )
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ status: 409, code: 'PROJECT_LIMIT_REACHED' })
-    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ name: 'Сайт' }))
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ name: 'Сайт', domains: ['мебель-дом.рф'] }))
   })
 
   it('should send the confirm name to delete a project and pass refusals on', async () => {

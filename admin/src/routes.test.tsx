@@ -143,7 +143,7 @@ describe('routes', () => {
 
     renderApp('/projects/new')
 
-    expect(await screen.findByRole('heading', { name: 'Шаг 1. Сайт' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Сайт, на котором появится чат' })).toBeInTheDocument()
     const steps = screen.getAllByRole('listitem')
     expect(steps).toHaveLength(5)
     expect(steps[0]).toHaveAttribute('aria-current', 'step')
@@ -155,7 +155,11 @@ describe('routes', () => {
     ['snippet', 'Шаг 4. Код на сайт', 3],
     ['first-message', 'Шаг 5. Первое сообщение', 4],
   ])('should mark earlier wizard steps done on %s', async (step, title, index) => {
-    fakeServer({ 'GET /api/admin/me': ok(meOf('owner')) })
+    const marks = { site: true, bot: index > 1, group: index > 2, snippet: index > 3, 'first-message': false }
+    fakeServer({
+      'GET /api/admin/me': ok(meOf('owner')),
+      'GET /api/admin/projects/5/wizard': ok({ projectId: 5, name: 'Сайт', domains: [], steps: marks, current: step }),
+    })
 
     renderApp(`/projects/5/setup/${step}`)
 
@@ -165,8 +169,17 @@ describe('routes', () => {
     expect(steps[index - 1]).toHaveClass('done')
   })
 
-  it('should send the setup root to the bot step', async () => {
-    fakeServer({ 'GET /api/admin/me': ok(meOf('owner')) })
+  it('should send the setup root to the step the wizard stopped at', async () => {
+    fakeServer({
+      'GET /api/admin/me': ok(meOf('owner')),
+      'GET /api/admin/projects/5/wizard': ok({
+        projectId: 5,
+        name: 'Сайт',
+        domains: ['site.example'],
+        steps: { site: true, bot: false, group: false, snippet: false, 'first-message': false },
+        current: 'bot',
+      }),
+    })
 
     const { router } = renderApp('/projects/5/setup')
 

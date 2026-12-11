@@ -21,6 +21,7 @@ import { WidgetSettingsPage } from './pages/settings/WidgetSettingsPage'
 import { WizardBotPage } from './pages/wizard/WizardBotPage'
 import { WizardFirstMessagePage } from './pages/wizard/WizardFirstMessagePage'
 import { WizardGroupPage } from './pages/wizard/WizardGroupPage'
+import { WizardResume } from './pages/wizard/WizardResume'
 import { WizardSitePage } from './pages/wizard/WizardSitePage'
 import { WizardSnippetPage } from './pages/wizard/WizardSnippetPage'
 import { RequireServiceOwner } from './session/RequireServiceOwner'
@@ -51,7 +52,8 @@ export const routes: RouteObject[] = [
           {
             element: <WizardLayout />,
             children: [
-              { index: true, element: <Navigate to="bot" replace /> },
+              { index: true, element: <WizardResume /> },
+              { path: 'site', element: <WizardSitePage /> },
               { path: 'bot', element: <WizardBotPage /> },
               { path: 'group', element: <WizardGroupPage /> },
               { path: 'snippet', element: <WizardSnippetPage /> },

@@ -9,6 +9,31 @@ export interface CreateProjectData {
   accountId: number;
   name: string;
   timezone?: string | null | undefined;
+  /** Домены сайта в хранимом виде: нижний регистр, punycode */
+  domains?: readonly string[] | undefined;
+  /** Отметки шагов мастера подключения */
+  wizardSteps?: Prisma.InputJsonValue | undefined;
+}
+
+/** Данные нового проекта для Prisma: ключ, домены и отметки мастера — если заданы */
+function toCreateInput(data: CreateProjectData): Prisma.ProjectUncheckedCreateInput {
+  return {
+    accountId: data.accountId,
+    name: data.name,
+    publicKey: generatePublicKey(),
+    timezone: data.timezone ?? null,
+    ...(data.domains
+      ? { domains: { create: data.domains.map((domain, position) => ({ domain, position })) } }
+      : {}),
+    ...(data.wizardSteps === undefined ? {} : { wizardSteps: data.wizardSteps }),
+  };
+}
+
+/** Шаг «Сайт» мастера: название, домены в хранимом виде и новые отметки шагов */
+export interface UpdateSiteData {
+  name: string;
+  domains: readonly string[];
+  wizardSteps: Prisma.InputJsonValue;
 }
 
 /**
@@ -19,11 +44,11 @@ export function generatePublicKey(): string {
   return `pk_${randomBytes(PUBLIC_KEY_BYTES).toString('hex')}`;
 }
 
-/** Что нужно кабинету к проекту: первый домен (по времени добавления) и связка с Telegram */
+/** Что нужно кабинету к проекту: первый домен (введённый первым) и связка с Telegram */
 const LINKS_INCLUDE = {
   domains: {
     select: { domain: true },
-    orderBy: [{ createdAt: 'asc' }, { domain: 'asc' }],
+    orderBy: [{ position: 'asc' }, { domain: 'asc' }],
     take: 1,
   },
   telegramConnection: { select: { status: true, groupId: true, botUsername: true } },
@@ -45,14 +70,7 @@ export const projectRepository = {
   },
 
   async create(data: CreateProjectData): Promise<Project> {
-    return prisma.project.create({
-      data: {
-        accountId: data.accountId,
-        name: data.name,
-        publicKey: generatePublicKey(),
-        timezone: data.timezone ?? null,
-      },
-    });
+    return prisma.project.create({ data: toCreateInput(data) });
   },
 
   /** Проекты аккаунта с первым доменом и связкой, по порядку создания */
@@ -89,14 +107,7 @@ export const projectRepository = {
       if (used >= limitOf({ projectLimit: account.project_limit })) {
         return null;
       }
-      return tx.project.create({
-        data: {
-          accountId: data.accountId,
-          name: data.name,
-          publicKey: generatePublicKey(),
-          timezone: data.timezone ?? null,
-        },
-      });
+      return tx.project.create({ data: toCreateInput(data) });
     });
   },
 
@@ -110,6 +121,32 @@ export const projectRepository = {
       prisma.project.deleteMany({ where: { id } }),
     ]);
     return deleted.count === 0 ? null : users;
+  },
+
+  /**
+   * Название, домены и отметки мастера одной транзакцией: домены становятся
+   * ровно присланными и в присланном порядке — лишние удаляются, новые
+   * добавляются, у оставшихся переписывается место.
+   */
+  async updateSite(id: number, data: UpdateSiteData): Promise<Project> {
+    const project = prisma.project.update({
+      where: { id },
+      data: { name: data.name, wizardSteps: data.wizardSteps },
+    });
+    const results = await prisma.$transaction([
+      prisma.projectDomain.deleteMany({
+        where: { projectId: id, domain: { notIn: [...data.domains] } },
+      }),
+      ...data.domains.map((domain, position) =>
+        prisma.projectDomain.upsert({
+          where: { projectId_domain: { projectId: id, domain } },
+          create: { projectId: id, domain, position },
+          update: { position },
+        })
+      ),
+      project,
+    ]);
+    return results[results.length - 1] as Project;
   },
 
   /** true — принимать обращения с любых сайтов, без проверки домена */

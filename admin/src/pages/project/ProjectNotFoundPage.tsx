@@ -1,11 +1,18 @@
 import { Link } from 'react-router'
 
-/** В адресе не номер проекта: /projects/abc/... */
-export function ProjectNotFoundPage() {
+interface ProjectNotFoundPageProps {
+  /** Почему проекта нет; по умолчанию — в адресе не номер проекта */
+  reason?: string
+}
+
+/** Проекта нет: в адресе не номер (/projects/abc/...) или проект не свой */
+export function ProjectNotFoundPage({
+  reason = 'В адресе нет номера проекта. Возможно, ссылка набрана с ошибкой.',
+}: ProjectNotFoundPageProps) {
   return (
     <div className="empty">
       <h1>Проект не найден</h1>
-      <p>В адресе нет номера проекта. Возможно, ссылка набрана с ошибкой.</p>
+      <p>{reason}</p>
       <Link className="btn primary" to="/projects">
         К списку проектов
       </Link>

@@ -83,6 +83,7 @@ h3 { font-size: 14px; font-weight: 600; color: var(--color-midnight-ink); }
 .field-error { font-size: var(--text-caption); color: var(--color-coral-text); }
 
 /* ---------- Поля ---------- */
+.form { display: grid; gap: 18px; max-width: 560px; }
 .field { display: grid; gap: 6px; }
 .field label { font-weight: 500; color: var(--color-midnight-ink); }
 .field .hint { font-size: var(--text-caption); color: var(--color-ash-helper); }

@@ -1235,6 +1235,7 @@ export const ProjectDomainScalarFieldEnum = {
   id: 'id',
   projectId: 'projectId',
   domain: 'domain',
+  position: 'position',
   createdAt: 'createdAt'
 } as const
 

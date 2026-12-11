@@ -65,14 +65,146 @@ describe('admin projects (integration)', () => {
     await clearSessions();
   });
 
-  function create(cookie: string, name: string) {
+  function create(cookie: string, name: string, domains: string[] = ['site.example']) {
     return app.inject({
       method: 'POST',
       url: '/api/admin/projects',
       headers: { cookie },
-      payload: { name },
+      payload: { name, domains },
     });
   }
+
+  function wizardOf(cookie: string, projectId: number) {
+    return app.inject({
+      url: `/api/admin/projects/${String(projectId)}/wizard`,
+      headers: { cookie },
+    });
+  }
+
+  function saveSite(cookie: string, projectId: number, payload: Record<string, unknown>) {
+    return app.inject({
+      method: 'PUT',
+      url: `/api/admin/projects/${String(projectId)}/wizard/site`,
+      headers: { cookie },
+      payload,
+    });
+  }
+
+  async function storedDomains(projectId: number): Promise<string[]> {
+    const rows = await testPrisma.projectDomain.findMany({
+      where: { projectId },
+      orderBy: { domain: 'asc' },
+    });
+    return rows.map((row) => row.domain);
+  }
+
+  it('should create a project with cyrillic domains and reopen the wizard on the next step', async () => {
+    const owner = await newAccount('APPROVED');
+
+    const created = await create(owner.cookie, 'Мебель Дом', [
+      'https://Мебель-Дом.рф/catalog',
+      'www.mebel-dom.example',
+    ]);
+    const { id } = created.json<{ data: { id: number } }>().data;
+    const wizard = await wizardOf(owner.cookie, id);
+
+    expect(created.statusCode).toBe(201);
+    expect(await storedDomains(id)).toEqual([
+      'www.mebel-dom.example',
+      'xn----9sbkbb0bdgr1l.xn--p1ai',
+    ]);
+    expect(wizard.json()).toEqual({
+      success: true,
+      data: {
+        projectId: id,
+        name: 'Мебель Дом',
+        domains: ['мебель-дом.рф', 'www.mebel-dom.example'],
+        steps: { site: true, bot: false, group: false, snippet: false, 'first-message': false },
+        current: 'bot',
+      },
+    });
+  });
+
+  it('should save the site step again with exactly the sent domains', async () => {
+    const owner = await newAccount('APPROVED');
+    const created = await create(owner.cookie, 'Сайт', ['old.example', 'kept.example']);
+    const { id } = created.json<{ data: { id: number } }>().data;
+
+    const saved = await saveSite(owner.cookie, id, {
+      name: 'Новое имя',
+      domains: ['kept.example', 'мебель-дом.рф'],
+    });
+    const wizard = await wizardOf(owner.cookie, id);
+
+    expect(saved.statusCode).toBe(200);
+    expect(await storedDomains(id)).toEqual(['kept.example', 'xn----9sbkbb0bdgr1l.xn--p1ai']);
+    expect(wizard.json()).toMatchObject({
+      data: { name: 'Новое имя', domains: ['kept.example', 'мебель-дом.рф'], current: 'bot' },
+    });
+  });
+
+  it('should keep the domains in the entered order, not alphabetical', async () => {
+    const owner = await newAccount('APPROVED');
+    const created = await create(owner.cookie, 'Сайт', ['b.example', 'c.example', 'a.example']);
+    const { id } = created.json<{ data: { id: number } }>().data;
+
+    const first = await wizardOf(owner.cookie, id);
+    const saved = await saveSite(owner.cookie, id, {
+      name: 'Сайт',
+      domains: ['c.example', 'new.example', 'b.example'],
+    });
+    const second = await wizardOf(owner.cookie, id);
+
+    expect(created.json()).toMatchObject({ data: { domain: 'b.example' } });
+    expect(saved.json()).toMatchObject({
+      data: { domains: ['c.example', 'new.example', 'b.example'] },
+    });
+    expect(first.json()).toMatchObject({
+      data: { domains: ['b.example', 'c.example', 'a.example'] },
+    });
+    expect(second.json()).toMatchObject({
+      data: { domains: ['c.example', 'new.example', 'b.example'] },
+    });
+  });
+
+  it('should show the first entered domain in the project list', async () => {
+    const owner = await newAccount('APPROVED');
+    const created = await create(owner.cookie, 'Сайт', ['zeta.example', 'alpha.example']);
+    const { id } = created.json<{ data: { id: number } }>().data;
+    const before = await app.inject({
+      url: '/api/admin/projects',
+      headers: { cookie: owner.cookie },
+    });
+    await saveSite(owner.cookie, id, { name: 'Сайт', domains: ['alpha.example', 'zeta.example'] });
+    const after = await app.inject({
+      url: '/api/admin/projects',
+      headers: { cookie: owner.cookie },
+    });
+
+    expect(before.json()).toMatchObject({ data: { projects: [{ id, domain: 'zeta.example' }] } });
+    expect(after.json()).toMatchObject({ data: { projects: [{ id, domain: 'alpha.example' }] } });
+  });
+
+  it('should hide the wizard of a foreign project behind 404 and change nothing', async () => {
+    const owner = await newAccount('APPROVED');
+    const stranger = await newAccount('APPROVED');
+    const foreign = await newProject(stranger.id, 'Чужой');
+
+    const read = await wizardOf(owner.cookie, foreign);
+    const write = await saveSite(owner.cookie, foreign, {
+      name: 'Взлом',
+      domains: ['evil.example'],
+    });
+
+    expect(read.statusCode).toBe(404);
+    expect(write.statusCode).toBe(404);
+    expect(read.json()).toMatchObject({ error: { code: 'PROJECT_NOT_FOUND' } });
+    expect(await storedDomains(foreign)).toEqual([]);
+    expect(await testPrisma.project.findUniqueOrThrow({ where: { id: foreign } })).toMatchObject({
+      name: 'Чужой',
+      wizardSteps: null,
+    });
+  });
 
   it('should not let concurrent creations go over the limit', async () => {
     const owner = await newAccount('APPROVED', 3);
@@ -115,7 +247,14 @@ describe('admin projects (integration)', () => {
       success: true,
       data: {
         projects: [
-          { id, name: 'Мебель Дом', domain: null, connection: null, openTickets: 0, deletable: true },
+          {
+            id,
+            name: 'Мебель Дом',
+            domain: 'site.example',
+            connection: null,
+            openTickets: 0,
+            deletable: true,
+          },
         ],
         limit: { used: 1, max: 5 },
       },
@@ -136,10 +275,10 @@ describe('admin projects (integration)', () => {
     const first = await newProject(owner.id, 'Первый');
     const second = await newProject(owner.id, 'Второй');
     await testPrisma.projectDomain.create({
-      data: { projectId: first, domain: 'b.example', createdAt: new Date('2026-12-02') },
+      data: { projectId: first, domain: 'b.example', position: 0 },
     });
     await testPrisma.projectDomain.create({
-      data: { projectId: first, domain: 'a.example', createdAt: new Date('2026-12-03') },
+      data: { projectId: first, domain: 'a.example', position: 1 },
     });
     await testPrisma.telegramConnection.create({
       data: {

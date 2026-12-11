@@ -65,6 +65,7 @@
 .steps li.done::before { content: '✓'; background: var(--surface-wash); border-color: var(--color-info-border); color: var(--color-royal-signal); }
 .steps li.now { color: var(--color-midnight-ink); }
 .steps li.now::before { border-color: var(--color-royal-signal); color: var(--color-royal-signal); box-shadow: 0 0 0 3px var(--surface-wash); }
+.wizard-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 8px; }
 
 /* ---------- Узкий экран: меню сворачивается под кнопку ---------- */
 @media (max-width: 860px) {

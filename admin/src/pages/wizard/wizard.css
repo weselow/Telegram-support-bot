@@ -1,0 +1,4 @@
+/* Мастер подключения: строки формы шагов */
+
+.wizard-lead { margin-top: 6px; }
+.domain-row { display: flex; align-items: center; gap: 8px; }

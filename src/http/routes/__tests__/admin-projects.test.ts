@@ -32,7 +32,11 @@ vi.mock('../../../db/repositories/project.repository.js', () => ({
     findWithLinksById: vi.fn(),
     createWithinLimit: vi.fn(),
     deleteWithTickets: vi.fn(),
+    updateSite: vi.fn(),
   },
+}));
+vi.mock('../../../db/repositories/project-domain.repository.js', () => ({
+  projectDomainRepository: { findByProjectId: vi.fn() },
 }));
 vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn(), stopProjectBot: vi.fn() }));
 vi.mock('../../../services/bot-info.service.js', () => ({ forgetProjectBotInfo: vi.fn() }));
@@ -47,12 +51,16 @@ import { adminRoutes } from '../admin/index.js';
 import { touchAdminSession } from '../../../services/admin-session.service.js';
 import { accountRepository } from '../../../db/repositories/account.repository.js';
 import { projectRepository } from '../../../db/repositories/project.repository.js';
+import { projectDomainRepository } from '../../../db/repositories/project-domain.repository.js';
 import { userRepository } from '../../../db/repositories/user.repository.js';
 import { stopProjectBot } from '../../../bot/bot-registry.js';
 import { forgetProjectBotInfo } from '../../../services/bot-info.service.js';
 import { forgetWidgetProject } from '../../utils/widget-project.js';
 import { captureError } from '../../../config/sentry.js';
 import { logger } from '../../../utils/logger.js';
+
+/** сервер-для-1с.рф в хранимом виде */
+const CYRILLIC = 'xn----1-eddldb4czbcgk3p.xn--p1ai';
 
 function account(overrides: Partial<Account>): Account {
   return {
@@ -202,7 +210,12 @@ describe('admin-projects', () => {
       const response = await app.inject({ url: '/api/admin/projects', headers: cookieOf(4) });
 
       expect(response.json()).toMatchObject({
-        data: { projects: [{ id: 1, deletable: false }, { id: 10, deletable: true }] },
+        data: {
+          projects: [
+            { id: 1, deletable: false },
+            { id: 10, deletable: true },
+          ],
+        },
       });
     });
 
@@ -274,21 +287,25 @@ describe('admin-projects', () => {
   });
 
   describe('POST /api/admin/projects', () => {
-    function create(payload: unknown) {
+    /** Тело запроса; домены, если не заданы, — один верный */
+    function create(payload: Record<string, unknown>) {
       return app.inject({
         method: 'POST',
         url: '/api/admin/projects',
         headers: cookieOf(4),
-        payload: payload as Record<string, unknown>,
+        payload: { domains: ['site.example'], ...payload },
       });
     }
 
-    it('should create a project with the trimmed name and answer 201', async () => {
+    it('should create a project with the trimmed name, cyrillic domains and the site step done', async () => {
       vi.mocked(projectRepository.createWithinLimit).mockResolvedValue(
         project({ id: 20, name: 'Новый сайт' })
       );
 
-      const response = await create({ name: '  Новый сайт  ' });
+      const response = await create({
+        name: '  Новый сайт  ',
+        domains: ['https://Сервер-для-1с.рф/', CYRILLIC, ' www.site.example '],
+      });
 
       expect(response.statusCode).toBe(201);
       expect(response.json()).toEqual({
@@ -296,17 +313,49 @@ describe('admin-projects', () => {
         data: {
           id: 20,
           name: 'Новый сайт',
-          domain: null,
+          domain: 'сервер-для-1с.рф',
           connection: null,
           openTickets: 0,
           deletable: true,
         },
       });
       expect(projectRepository.createWithinLimit).toHaveBeenCalledWith(
-        { accountId: 4, name: 'Новый сайт' },
+        {
+          accountId: 4,
+          name: 'Новый сайт',
+          domains: [CYRILLIC, 'www.site.example'],
+          wizardSteps: { site: expect.any(String) as string },
+        },
         expect.any(Function)
       );
-      expect(logger.info).toHaveBeenCalledWith({ accountId: 4, projectId: 20 }, 'Project created');
+      expect(logger.info).toHaveBeenCalledWith(
+        { accountId: 4, projectId: 20, domains: 2 },
+        'Project created'
+      );
+    });
+
+    it('should give the only cyrillic domain back in cyrillic', async () => {
+      vi.mocked(projectRepository.createWithinLimit).mockResolvedValue(project({ id: 20 }));
+
+      const response = await create({ name: 'Сайт', domains: ['сервер-для-1с.рф'] });
+
+      expect(response.json()).toMatchObject({ data: { domain: 'сервер-для-1с.рф' } });
+    });
+
+    it.each([
+      ['no domains', { domains: undefined }],
+      ['an empty list', { domains: [] }],
+      ['words with spaces', { domains: ['мебель дом сайт'] }],
+      ['no dot', { domains: ['localhost'] }],
+      ['an IP address', { domains: ['192.168.0.1'] }],
+      ['one bad among good', { domains: ['site.example', 'мебель дом'] }],
+      ['not a list', { domains: 'site.example' }],
+    ])('should answer 400 INVALID_DOMAIN for %s', async (_case, payload) => {
+      const response = await create({ name: 'Сайт', ...payload });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: { code: 'INVALID_DOMAIN' } });
+      expect(projectRepository.createWithinLimit).not.toHaveBeenCalled();
     });
 
     it('should pass the limit rule that reads the locked account row', async () => {
@@ -527,6 +576,104 @@ describe('admin-projects', () => {
     });
   });
 
+  describe('GET /api/admin/projects/:projectId/wizard', () => {
+    it('should give the steps, the step to go on from and the domains in cyrillic', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(
+        project({ id: 10, wizardSteps: { site: '2026-12-02T00:00:00.000Z' } })
+      );
+      vi.mocked(projectDomainRepository.findByProjectId).mockResolvedValue([
+        { id: 'd1', projectId: 10, domain: CYRILLIC, position: 0, createdAt: new Date('2026-12-02T00:00:00Z') },
+      ]);
+
+      const response = await app.inject({
+        url: '/api/admin/projects/10/wizard',
+        headers: cookieOf(4),
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        success: true,
+        data: {
+          projectId: 10,
+          name: 'Мебель Дом',
+          domains: ['сервер-для-1с.рф'],
+          steps: { site: true, bot: false, group: false, snippet: false, 'first-message': false },
+          current: 'bot',
+        },
+      });
+    });
+
+    it('should answer 500 and report when reading the domains fails', async () => {
+      const error = new Error('db down');
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 10 }));
+      vi.mocked(projectDomainRepository.findByProjectId).mockRejectedValue(error);
+
+      const response = await app.inject({
+        url: '/api/admin/projects/10/wizard',
+        headers: cookieOf(4),
+      });
+
+      expect(response.statusCode).toBe(500);
+      expect(captureError).toHaveBeenCalledWith(error, { action: 'getAdminWizard', projectId: 10 });
+    });
+  });
+
+  describe('PUT /api/admin/projects/:projectId/wizard/site', () => {
+    function save(payload: Record<string, unknown>) {
+      return app.inject({
+        method: 'PUT',
+        url: '/api/admin/projects/10/wizard/site',
+        headers: cookieOf(4),
+        payload,
+      });
+    }
+
+    beforeEach(() => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 10 }));
+      vi.mocked(projectRepository.updateSite).mockImplementation((id, data) =>
+        Promise.resolve(project({ id, name: data.name, wizardSteps: data.wizardSteps }))
+      );
+    });
+
+    it('should save the name and the exact domains and mark the site step', async () => {
+      const response = await save({ name: ' Мебель ', domains: ['сервер-для-1с.рф'] });
+
+      expect(response.statusCode).toBe(200);
+      expect(projectRepository.updateSite).toHaveBeenCalledWith(10, {
+        name: 'Мебель',
+        domains: [CYRILLIC],
+        wizardSteps: { site: expect.any(String) as string },
+      });
+      expect(response.json()).toMatchObject({
+        data: { name: 'Мебель', domains: ['сервер-для-1с.рф'], current: 'bot' },
+      });
+    });
+
+    it.each([
+      ['INVALID_NAME', { name: '', domains: ['site.example'] }],
+      ['INVALID_DOMAIN', { name: 'Сайт', domains: ['мебель дом сайт'] }],
+    ])('should answer 400 %s and save nothing', async (code, payload) => {
+      const response = await save(payload);
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: { code } });
+      expect(projectRepository.updateSite).not.toHaveBeenCalled();
+    });
+
+    it('should answer 500 and report when saving fails', async () => {
+      const error = new Error('db down');
+      vi.mocked(projectRepository.updateSite).mockRejectedValue(error);
+
+      const response = await save({ name: 'Сайт', domains: ['site.example'] });
+
+      expect(response.statusCode).toBe(500);
+      expect(captureError).toHaveBeenCalledWith(error, {
+        action: 'saveAdminWizardSite',
+        projectId: 10,
+      });
+    });
+  });
+
   /**
    * Каждый маршрут проекта (/api/admin/projects/:projectId*). Новый маршрут
    * в области проекта добавляет сюда строку.
@@ -534,6 +681,8 @@ describe('admin-projects', () => {
   const PROJECT_ROUTES = [
     ['GET', ''],
     ['DELETE', ''],
+    ['GET', '/wizard'],
+    ['PUT', '/wizard/site'],
   ] as const;
   const NOT_FOUND = {
     success: false,
@@ -560,6 +709,8 @@ describe('admin-projects', () => {
         expect(response.json()).toEqual(NOT_FOUND);
         expect(projectRepository.findWithLinksById).not.toHaveBeenCalled();
         expect(projectRepository.deleteWithTickets).not.toHaveBeenCalled();
+        expect(projectDomainRepository.findByProjectId).not.toHaveBeenCalled();
+        expect(projectRepository.updateSite).not.toHaveBeenCalled();
       });
 
       it('should answer the same 404 to the service owner for a foreign project', async () => {
