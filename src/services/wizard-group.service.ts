@@ -1,12 +1,14 @@
 import { randomInt } from 'node:crypto';
 import type { Api } from 'grammy';
-import type { Project, TelegramConnection } from '../generated/prisma/client.js';
+import type { Project } from '../generated/prisma/client.js';
 import { captureError } from '../config/sentry.js';
 import { getRedisClient } from '../config/redis-client.js';
 import { accountRepository } from '../db/repositories/account.repository.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
-import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
-import { userRepository } from '../db/repositories/user.repository.js';
+import {
+  telegramConnectionRepository,
+  type RelinkGroupResult,
+} from '../db/repositories/telegram-connection.repository.js';
 import { getProjectBot, setProjectGroup } from '../bot/bot-registry.js';
 import { logger } from '../utils/logger.js';
 import { markStepDone, readWizardMarks } from './wizard.service.js';
@@ -95,22 +97,10 @@ async function finishLink(project: Project, chatId: number): Promise<void> {
   }
 }
 
-async function clearVisitorTopics(previous: TelegramConnection): Promise<void> {
-  const { projectId } = previous;
-  let topics: Awaited<ReturnType<typeof userRepository.clearTopics>>;
-  try {
-    topics = await userRepository.clearTopics(projectId);
-  } catch (error) {
-    logger.error({ error, projectId }, 'Не удалось сбросить темы, возвращаем прежнюю группу');
-    captureError(error, { action: 'clearRelinkTopics', projectId });
-    await telegramConnectionRepository.update(projectId, {
-      groupId: previous.groupId,
-      groupTitle: previous.groupTitle,
-      groupLinkedByTgUserId: previous.groupLinkedByTgUserId,
-    });
-    setProjectGroup(projectId, Number(previous.groupId));
-    throw error;
-  }
+async function cancelVisitorTimers(
+  projectId: number,
+  topics: RelinkGroupResult['topics']
+): Promise<void> {
   for (const { id, topicId } of topics) {
     if (topicId === null) continue;
     await Promise.all([cancelAllSlaTimers(id, topicId), cancelAutocloseTimer(id, topicId)]);
@@ -133,9 +123,9 @@ export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | 
   }
   const occupied = await telegramConnectionRepository.findByGroupId(BigInt(chatId));
   if (occupied && occupied.projectId !== project.id) return fail('GROUP_TAKEN');
-  const previous = await telegramConnectionRepository.findByProjectId(project.id);
+  let relink: RelinkGroupResult;
   try {
-    await telegramConnectionRepository.update(project.id, {
+    relink = await telegramConnectionRepository.relinkGroup(project.id, {
       groupId: BigInt(chatId),
       groupTitle: chat.title,
       groupLinkedByTgUserId: BigInt(fromId),
@@ -151,10 +141,8 @@ export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | 
     logger.error({ error, projectId: project.id, chatId }, 'Group saved, but the running bot was not updated');
     captureError(error, { action: 'setProjectGroup', projectId: project.id, chatId });
   }
-  if (previous && previous.groupId !== null && previous.groupId !== BigInt(chatId)) {
-    await clearVisitorTopics(previous);
-  }
-  if (previous?.status === 'GROUP_LOST') {
+  await cancelVisitorTimers(project.id, relink.topics);
+  if (relink.previousStatus === 'GROUP_LOST') {
     await setConnectionStatus(project.id, 'ACTIVE', 'group_relinked');
   }
   await finishLink(project, chatId);
@@ -206,12 +194,17 @@ export async function getRelinkState(projectId: number): Promise<{
 } | null> {
   const connection = await telegramConnectionRepository.findByProjectId(projectId);
   if (!connection?.linkCode) return null;
-  const failure = await readFailure(projectId);
-  return {
-    code: connection.linkCode,
-    expiresAt: connection.linkCodeExpiresAt?.toISOString() ?? null,
-    error: failure?.code ?? null,
-  };
+  try {
+    const failure = await readFailure(projectId);
+    return {
+      code: connection.linkCode,
+      expiresAt: connection.linkCodeExpiresAt?.toISOString() ?? null,
+      error: failure?.code ?? null,
+    };
+  } catch (error) {
+    logger.warn({ error, projectId }, 'Не удалось прочитать состояние смены группы');
+    return null;
+  }
 }
 
 export async function cancelGroupRelink(projectId: number): Promise<void> {

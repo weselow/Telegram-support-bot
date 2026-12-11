@@ -7,11 +7,12 @@ import {
   replaceTelegramToken,
   newTelegramGroupCode,
   cancelTelegramGroupCode,
-  type TelegramSettings
+  type TelegramSettings,
 } from '../../api/telegram-settings'
 import { isBotToken } from '../wizard/bot-token'
 import { GROUP_ERRORS } from '../wizard/group-errors'
 import { checkWizardGroup } from '../../api/wizard'
+import { plural } from '../ProjectsPage'
 import '../../styles/telegram-settings.css'
 
 type LoadState =
@@ -24,7 +25,7 @@ const TOKEN_ERRORS: Record<string, string> = {
   TOKEN_REJECTED: 'Telegram не принял токен. Проверьте, что он скопирован целиком и не отозван.',
   TELEGRAM_UNAVAILABLE: 'Telegram сейчас не отвечает. Попробуйте ещё раз.',
   WEBHOOK_FAILED: 'Токен сохранён, но бот не запустился. Повторите проверку.',
-  BOT_NOT_CONNECTED: 'Бот ещё не подключён. Откройте мастер настройки.'
+  BOT_NOT_CONNECTED: 'Бот ещё не подключён. Откройте мастер настройки.',
 }
 
 function isNotFound(error: unknown) {
@@ -50,7 +51,7 @@ function TokenEditor({
   bot,
   projectId,
   onSaved,
-  onLost
+  onLost,
 }: {
   bot: NonNullable<TelegramSettings['bot']>
   projectId: string
@@ -164,7 +165,7 @@ function BotCard({
   view,
   projectId,
   onSaved,
-  onLost
+  onLost,
 }: ViewProps & {
   onSaved: (view: TelegramSettings) => void
   onLost: () => void
@@ -223,7 +224,7 @@ const RIGHTS = {
   ok: 'администратор, управление темами включено',
   'not-admin': 'обычный участник, тем заводить не может',
   'no-topics-right': 'управление темами недоступно',
-  'not-in-group': 'неизвестно — бот не в группе'
+  'not-in-group': 'неизвестно — бот не в группе',
 }
 
 function GroupProblem({ view, projectId }: ViewProps) {
@@ -270,7 +271,7 @@ function GroupCard({
   projectId,
   busy,
   onCheck,
-  onRelink
+  onRelink,
 }: ViewProps & { busy: boolean; onCheck: () => void; onRelink: () => void }) {
   const group = view.group
   if (!group)
@@ -330,7 +331,7 @@ function RelinkPanel({
   busy,
   onNewCode,
   onCancel,
-  onRetry
+  onRetry,
 }: {
   view: TelegramSettings
   busy: boolean
@@ -351,6 +352,7 @@ function RelinkPanel({
   const relink = view.relink
   if (!relink) return null
   const remaining = relink.expiresAt ? new Date(relink.expiresAt).getTime() - now : 0
+  const minutes = Math.ceil(remaining / 60_000)
   const refusal = relink.error ? GROUP_ERRORS[relink.error] : null
   const command = `/connect ${relink.code}`
   return (
@@ -396,7 +398,9 @@ function RelinkPanel({
               Скопировать
             </button>
           </div>
-          <p className="caption">Код действует ещё {Math.ceil(remaining / 60_000)} минут.</p>
+          <p className="caption">
+            Код действует ещё {minutes} {plural(minutes, 'минуту', 'минуты', 'минут')}.
+          </p>
           <p role="status">Ждём команду с кодом</p>
         </>
       )}
@@ -438,7 +442,7 @@ function RelinkPanel({
 function TelegramEditor({
   initial,
   projectId,
-  onLost
+  onLost,
 }: {
   initial: TelegramSettings
   projectId: string
@@ -452,14 +456,19 @@ function TelegramEditor({
   useEffect(() => {
     latest.current = { view, onLost }
   })
+  const expiresAt = view.relink?.expiresAt ? new Date(view.relink.expiresAt).getTime() : 0
   const pending = Boolean(view.group && view.relink)
   const polling = useRef(0)
   useEffect(() => {
-    if (!pending) return
+    if (!pending || expiresAt <= Date.now()) return
     const controller = new AbortController()
     const generation = ++polling.current
     let inFlight = false
     const timer = window.setInterval(() => {
+      if (Date.now() >= expiresAt) {
+        stop()
+        return
+      }
       if (inFlight || busy) return
       inFlight = true
       void getTelegramSettings(projectId, controller.signal)
@@ -488,11 +497,16 @@ function TelegramEditor({
           inFlight = false
         })
     }, 3000)
-    return () => {
+    function stop() {
       controller.abort()
       window.clearInterval(timer)
     }
-  }, [projectId, pending, busy])
+    const expiryTimer = window.setTimeout(stop, expiresAt - Date.now())
+    return () => {
+      stop()
+      window.clearTimeout(expiryTimer)
+    }
+  }, [projectId, pending, busy, expiresAt])
 
   async function changeGroup(action: 'issue' | 'cancel' | 'retry') {
     if (busy) return

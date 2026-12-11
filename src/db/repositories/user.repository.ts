@@ -147,21 +147,6 @@ async function updateWithContact(id: string, data: Prisma.UserUpdateInput): Prom
 }
 
 export const userRepository = {
-  /** Сброс тем проекта; прежние номера нужны для отмены таймеров. */
-  async clearTopics(projectId: number): Promise<{ id: string; topicId: number | null }[]> {
-    return prisma.$transaction(async (tx) => {
-      const topics = await tx.user.findMany({
-        where: { projectId, topicId: { not: null } },
-        select: { id: true, topicId: true },
-      });
-      await tx.user.updateMany({
-        where: { projectId },
-        data: { topicId: null, cardMessageId: null },
-      });
-      return topics;
-    });
-  },
-
   /** Страница лидов проекта по отбору и общее число подходящих */
   async findLeadPage(
     projectId: number,

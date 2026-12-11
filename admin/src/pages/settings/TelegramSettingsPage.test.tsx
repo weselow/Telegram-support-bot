@@ -10,22 +10,22 @@ const view = {
     username: 'support_bot',
     status: 'ACTIVE',
     statusChangedAt: '2026-12-01T12:00:00Z',
-    connectedAt: '2026-12-01T12:00:00Z'
+    connectedAt: '2026-12-01T12:00:00Z',
   },
   group: {
     title: 'Поддержка сайта',
     linkedAt: '2026-12-01T12:00:00Z',
     linkedBy: { name: 'Иван', username: 'ivan' },
     rights: 'ok',
-    checkedAt: '2026-12-01T12:00:00Z'
-  }
+    checkedAt: '2026-12-01T12:00:00Z',
+  },
 }
 
 function open(answers: Record<string, FakeAnswer | FakeAnswer[]> = {}) {
   const fetchMock = fakeServer({
     'GET /api/admin/me': ok(meOf('owner')),
     [`GET ${PATH}`]: ok(view),
-    ...answers
+    ...answers,
   })
   renderApp('/projects/5/settings/telegram')
   return fetchMock
@@ -59,9 +59,9 @@ describe('TelegramSettingsPage', () => {
         relink: {
           code: 'ABCDEFGH',
           expiresAt: new Date(Date.now() + 900_000).toISOString(),
-          error: null
-        }
-      })
+          error: null,
+        },
+      }),
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Привязать другую группу…' }))
     expect(await screen.findByText('/connect ABCDEFGH')).toBeInTheDocument()
@@ -77,10 +77,10 @@ describe('TelegramSettingsPage', () => {
         relink: {
           code: 'ABCDEFGH',
           expiresAt: new Date(Date.now() + 900_000).toISOString(),
-          error: null
-        }
+          error: null,
+        },
       }),
-      [`DELETE ${PATH}/group/code`]: ok(view)
+      [`DELETE ${PATH}/group/code`]: ok(view),
     })
     fireEvent.click(
       await screen.findByRole('button', { name: 'Отменить — оставить прежнюю группу' })
@@ -98,11 +98,60 @@ describe('TelegramSettingsPage', () => {
         relink: {
           code: 'ABCDEFGH',
           expiresAt: new Date(Date.now() - 1000).toISOString(),
-          error: null
-        }
-      })
+          error: null,
+        },
+      }),
     })
     expect(await screen.findByRole('button', { name: 'Получить новый код' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [1, 'минуту'],
+    [2, 'минуты'],
+    [5, 'минут'],
+    [11, 'минут'],
+    [21, 'минуту'],
+  ])('should show the minute form for %s', async (minutes, word) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    open({
+      [`GET ${PATH}`]: ok({
+        ...view,
+        relink: {
+          code: 'ABCDEFGH',
+          expiresAt: new Date(Date.now() + minutes * 60_000).toISOString(),
+          error: null,
+        },
+      }),
+    })
+    expect(await screen.findByText(`Код действует ещё ${String(minutes)} ${word}.`)).toBeInTheDocument()
+  })
+
+  it.each([0, 4000])('should stop polling when the code expires after %s ms', async (lifetime) => {
+    vi.useFakeTimers({
+      toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'],
+    })
+    const fetchMock = open({
+      [`GET ${PATH}`]: ok({
+        ...view,
+        relink: {
+          code: 'ABCDEFGH',
+          expiresAt: new Date(Date.now() + lifetime).toISOString(),
+          error: null,
+        },
+      }),
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(lifetime)
+    })
+    expect(screen.getByRole('button', { name: 'Получить новый код' })).toBeInTheDocument()
+    const calls = fetchMock.mock.calls.length
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9000)
+    })
+    expect(fetchMock.mock.calls).toHaveLength(calls)
   })
 
   it('should poll every three seconds and show the linked group', async () => {
@@ -112,17 +161,17 @@ describe('TelegramSettingsPage', () => {
       relink: {
         code: 'ABCDEFGH',
         expiresAt: new Date(Date.now() + 900_000).toISOString(),
-        error: null
-      }
+        error: null,
+      },
     }
     const fetchMock = open({
       [`GET ${PATH}`]: [
         ok(pending),
         ok({
           ...view,
-          group: { ...view.group, title: 'Новая поддержка', linkedAt: '2026-12-11T12:00:00Z' }
-        })
-      ]
+          group: { ...view.group, title: 'Новая поддержка', linkedAt: '2026-12-11T12:00:00Z' },
+        }),
+      ],
     })
     expect(await screen.findByText('/connect ABCDEFGH')).toBeInTheDocument()
     await act(async () => {
@@ -143,12 +192,12 @@ describe('TelegramSettingsPage', () => {
       relink: {
         code: 'ABCDEFGH',
         expiresAt: new Date(Date.now() + 900_000).toISOString(),
-        error: 'TOPICS_DISABLED'
-      }
+        error: 'TOPICS_DISABLED',
+      },
     }
     const fetchMock = open({
       [`GET ${PATH}`]: [ok(pending), ok(view)],
-      'POST /api/admin/projects/5/wizard/group/check': ok({ status: 'connected' })
+      'POST /api/admin/projects/5/wizard/group/check': ok({ status: 'connected' }),
     })
     expect(await screen.findByText('В группе выключены темы')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }))
@@ -168,10 +217,10 @@ describe('TelegramSettingsPage', () => {
         relink: {
           code: 'ABCDEFGH',
           expiresAt: new Date(Date.now() + 900_000).toISOString(),
-          error: null
-        }
+          error: null,
+        },
       }),
-      [`DELETE ${PATH}/group/code`]: fail(500, 'INTERNAL_ERROR')
+      [`DELETE ${PATH}/group/code`]: fail(500, 'INTERNAL_ERROR'),
     })
     fireEvent.click(
       await screen.findByRole('button', { name: 'Отменить — оставить прежнюю группу' })
@@ -187,12 +236,12 @@ describe('TelegramSettingsPage', () => {
       relink: {
         code: 'ABCDEFGH',
         expiresAt: new Date(Date.now() + 900_000).toISOString(),
-        error: null
-      }
+        error: null,
+      },
     }
     const fetchMock = open({
       [`GET ${PATH}`]: ok(pending),
-      [`DELETE ${PATH}/group/code`]: ok(view)
+      [`DELETE ${PATH}/group/code`]: ok(view),
     })
     expect(await screen.findByText('/connect ABCDEFGH')).toBeInTheDocument()
     let completePoll: (value: Response) => void = () => {
@@ -233,9 +282,9 @@ describe('TelegramSettingsPage', () => {
         relink: {
           code: 'ABCDEFGH',
           expiresAt: new Date(Date.now() + 900_000).toISOString(),
-          error: null
-        }
-      })
+          error: null,
+        },
+      }),
     })
     expect(await screen.findByRole('link', { name: 'Привязать группу' })).toHaveAttribute(
       'href',
@@ -249,8 +298,8 @@ describe('TelegramSettingsPage', () => {
       [`GET ${PATH}`]: ok({
         ...view,
         bot: { ...view.bot, status: 'TOKEN_REVOKED' },
-        group: { ...view.group, rights: null }
-      })
+        group: { ...view.group, rights: null },
+      }),
     })
     expect(await screen.findByLabelText('Новый токен бота')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Отменить' })).not.toBeInTheDocument()
@@ -293,9 +342,9 @@ describe('TelegramSettingsPage', () => {
       [`GET ${PATH}`]: ok({
         ...view,
         bot: { ...view.bot, status: 'GROUP_LOST' },
-        group: { ...view.group, rights: 'not-in-group' }
+        group: { ...view.group, rights: 'not-in-group' },
       }),
-      [`POST ${PATH}/check`]: ok(view)
+      [`POST ${PATH}/check`]: ok(view),
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('Бот больше не видит группу')
     expect(screen.getByText(/^бот не видит группу с /)).toBeInTheDocument()
@@ -330,8 +379,8 @@ describe('TelegramSettingsPage', () => {
       [`GET ${PATH}`]: ok({
         ...view,
         bot: { ...view.bot, status: 'GROUP_LOST' },
-        group: { ...view.group, rights: 'not-admin' }
-      })
+        group: { ...view.group, rights: 'not-admin' },
+      }),
     })
     expect(await screen.findByText(/^у бота нет прав с /)).toBeInTheDocument()
   })

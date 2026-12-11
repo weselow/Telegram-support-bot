@@ -24,6 +24,8 @@ vi.mock('../message.service.js', () => ({
   showToSupport: vi.fn(),
 }));
 
+vi.mock('../topic.service.js', () => ({ openTopicForVisitor: vi.fn() }));
+
 vi.mock('../reply.service.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../reply.service.js')>()),
   deliverRecordedReply: vi.fn(),
@@ -207,15 +209,33 @@ describe('resend.service', () => {
       });
     });
 
-    it('should mark a visitor message undelivered when the visitor has no topic', async () => {
+    it.each(['TELEGRAM', 'WEB'] as const)('should open a new topic when resending a message of a visitor without a topic (%s)', async (channel) => {
+      const { openTopicForVisitor } = await import('../topic.service.js');
+      const withoutTopic = { ...visitor, topicId: null, tgUserId: channel === 'TELEGRAM' ? 999n : null, webSessionId: channel === 'WEB' ? 'session-123' : null };
+      const opened = { ...withoutTopic, topicId: 500 };
+      findById.mockResolvedValue({ ...failedVisitorMessage, channel });
+      findVisitor.mockResolvedValue(withoutTopic);
+      vi.mocked(openTopicForVisitor).mockResolvedValue({ visitor: opened, topicId: 500, created: true });
+      showToSupport.mockResolvedValue({ topicMessageId: 901 });
+
+      expect((await resendMessage(7, 'map-2')).status).toBe('delivered');
+
+      expect(openTopicForVisitor).toHaveBeenCalledWith(desk, withoutTopic);
+      expect(showToSupport).toHaveBeenCalledWith(desk, opened, 500, expect.objectContaining({ channel }));
+    });
+
+    it('should mark the message failed when the new topic cannot be opened', async () => {
+      const { openTopicForVisitor } = await import('../topic.service.js');
       findById.mockResolvedValue(failedVisitorMessage);
       findVisitor.mockResolvedValue({ ...visitor, topicId: null });
+      vi.mocked(openTopicForVisitor).mockRejectedValue(new Error('Cannot create topic'));
 
-      await resendMessage(7, 'map-2');
+      expect((await resendMessage(7, 'map-2')).status).toBe('failed');
 
+      expect(showToSupport).not.toHaveBeenCalled();
       expect(recordDelivery).toHaveBeenCalledWith('map-2', {
         deliveryStatus: 'FAILED',
-        deliveryError: 'TOPIC: no_topic',
+        deliveryError: 'TOPIC: Cannot create topic',
       });
     });
 
