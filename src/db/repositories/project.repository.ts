@@ -40,11 +40,11 @@ export type TimingFields = Pick<
   | 'escalationTgUserId'
 >;
 
-/** Шаг «Сайт» мастера: название, домены в хранимом виде и новые отметки шагов */
+/** Настройки сайта: название, домены в хранимом виде и необязательные отметки мастера */
 export interface UpdateSiteData {
   name: string;
   domains: readonly string[];
-  wizardSteps: Prisma.InputJsonValue;
+  wizardSteps?: Prisma.InputJsonValue | undefined;
 }
 
 /**
@@ -140,14 +140,17 @@ export const projectRepository = {
   },
 
   /**
-   * Название, домены и отметки мастера одной транзакцией: домены становятся
+   * Название, домены и переданные отметки мастера одной транзакцией: домены становятся
    * ровно присланными и в присланном порядке — лишние удаляются, новые
    * добавляются, у оставшихся переписывается место.
    */
   async updateSite(id: number, data: UpdateSiteData): Promise<Project> {
     const project = prisma.project.update({
       where: { id },
-      data: { name: data.name, wizardSteps: data.wizardSteps },
+      data: {
+        name: data.name,
+        ...(data.wizardSteps === undefined ? {} : { wizardSteps: data.wizardSteps }),
+      },
     });
     const results = await prisma.$transaction([
       prisma.projectDomain.deleteMany({

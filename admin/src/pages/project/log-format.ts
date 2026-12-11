@@ -75,7 +75,7 @@ export const ERROR_HINTS: Record<string, LogHint> = {
 /** Ссылка или короткая подпись в строке предупреждения и события; у ссылки есть path */
 export const ROW_NOTES: Record<string, { text: string; path?: string }> = {
   RATE_LIMITED: { text: 'делать ничего не нужно' },
-  WIDGET_FOREIGN_ORIGIN: { text: 'добавить домен', path: 'setup/site' },
+  WIDGET_FOREIGN_ORIGIN: { text: 'добавить домен', path: 'settings/site' },
   TIMING_SETTINGS_CHANGED: { text: 'открыть сроки', path: 'settings/timing' },
   TIMING_SETTINGS_RESET: { text: 'открыть сроки', path: 'settings/timing' },
   WIDGET_SETTINGS_CHANGED: { text: 'открыть настройки виджета', path: 'settings/widget' },

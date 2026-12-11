@@ -1,7 +1,6 @@
 import type { Project } from '../generated/prisma/client.js';
 import { projectDomainRepository } from '../db/repositories/project-domain.repository.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
-import { isOriginAllowed } from '../utils/cors.js';
 import { toUnicodeHost } from '../utils/domain.js';
 import { logger } from '../utils/logger.js';
 import { getProjectView, type ProjectView } from './admin-project.service.js';
@@ -36,12 +35,13 @@ export interface SiteSettingsView {
 }
 
 /**
- * Сигнал виджета пришёл с этого домена или его поддомена — та же проверка,
- * что пускает виджет на сайт. Отметка одна на проект, поэтому «на связи»
+ * Сигнал виджета пришёл с этого домена или его поддомена.
+ * Отметка одна на проект, поэтому «на связи»
  * стоят все домены списка, под которые попадает последний адрес.
  */
 function isSeenOn(presence: WidgetPresence, domain: string): boolean {
-  return isOriginAllowed(`https://${presence.host}`, domain);
+  const host = presence.host.toLowerCase().split(':')[0] ?? '';
+  return host === domain || host.endsWith('.' + domain);
 }
 
 async function readPresence(projectId: number): Promise<WidgetPresence | null> {
@@ -81,7 +81,7 @@ export async function getSiteSettingsView(
 
 /**
  * Сохранить название и домены — ровно присланные, уже проверенные
- * (parseSiteForm). Отметки мастера записываются те же, что были. Виджет
+ * (parseSiteForm). Отметки мастера не записываются. Виджет
  * видит новые домены не позже чем через 30 секунд (срок кэша widget-project.ts).
  */
 export async function saveSiteSettings(
@@ -89,7 +89,7 @@ export async function saveSiteSettings(
   site: SiteForm,
   scriptUrl: string
 ): Promise<SiteSettingsView | null> {
-  await projectRepository.updateSite(project.id, { ...site, wizardSteps: project.wizardSteps ?? {} });
+  await projectRepository.updateSite(project.id, site);
   logger.info(
     { accountId: project.accountId, projectId: project.id, domains: site.domains.length },
     'Site settings saved'
