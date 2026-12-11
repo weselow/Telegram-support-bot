@@ -116,6 +116,7 @@ describe('routes', () => {
     fakeServer({
       'GET /api/admin/me': ok(meOf('owner')),
       'GET /api/admin/projects/5/widget-settings': fail(503, 'UNAVAILABLE'),
+      'GET /api/admin/projects/5/timing': fail(503, 'UNAVAILABLE'),
     })
 
     const { router } = renderApp('/projects/5/settings')
@@ -132,14 +133,14 @@ describe('routes', () => {
     ])
     for (const [tab, heading] of [
       ['Telegram', 'Telegram'],
-      ['Виджет', null],
-      ['Сроки', 'Сроки'],
+      ['Виджет', /Не удалось загрузить настройки виджета/],
+      ['Сроки', /Не удалось загрузить сроки/],
       ['Тексты', 'Тексты'],
     ] as const) {
       fireEvent.click(within(tabs).getByRole('link', { name: tab }))
-      if (heading === null) {
-        // Вкладка «Виджет» — настоящий экран, у него своя проверка в WidgetSettingsPage.test.tsx
-        expect(await screen.findByText(/Не удалось загрузить настройки виджета/)).toBeInTheDocument()
+      if (heading instanceof RegExp) {
+        // Настоящие экраны — у каждого своя проверка (WidgetSettingsPage.test.tsx, TimingSettingsPage.test.tsx)
+        expect(await screen.findByText(heading)).toBeInTheDocument()
         continue
       }
       expect(await screen.findByRole('heading', { level: 2, name: heading })).toBeInTheDocument()

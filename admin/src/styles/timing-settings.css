@@ -1,0 +1,30 @@
+/* Настройки → Сроки (макет docs/saas-platform/mockups/settings-timing.html) */
+
+.with-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.with-unit .input { width: 96px; }
+.with-unit .also { color: var(--color-ash-helper); }
+.field-error p + p { margin-top: 4px; }
+
+.readiness { display: flex; align-items: baseline; gap: 8px; font-size: var(--text-caption); }
+.readiness.bad { color: var(--color-coral-text); }
+
+.scale-title { margin-bottom: 14px; }
+.scale { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0; padding: 0; list-style: none; }
+.scale li {
+  position: relative; padding: 18px 8px 0 0; border-top: 2px solid var(--color-stone-divider);
+  font-size: 12px; color: var(--color-ash-helper);
+}
+.scale li::before {
+  content: ''; position: absolute; top: -6px; left: 0; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--surface-card); border: 2px solid var(--color-royal-signal);
+}
+.scale li:last-child { border-top-color: transparent; }
+.scale strong { display: block; font-size: 14px; font-weight: 600; color: var(--color-midnight-ink); }
+
+.timezone-uses { margin-bottom: 8px; }
+.form-foot .reset { margin-left: auto; }
+
+@media (max-width: 560px) {
+  .scale { grid-template-columns: 1fr 1fr; row-gap: 16px; }
+  .scale li:nth-child(2) { border-top-color: transparent; }
+}
