@@ -20,6 +20,7 @@ const MESSAGES = {
   TIMING_SETTINGS_RESET: 'Сроки обработки обращений сброшены.',
   WIDGET_SETTINGS_CHANGED: 'Настройки виджета изменены.',
   BOT_CONNECTED: 'Бот подключён к проекту.',
+  BOT_TOKEN_REPLACED: 'Токен бота заменён.',
 } as const;
 
 export type ProjectEventCode = keyof typeof MESSAGES;

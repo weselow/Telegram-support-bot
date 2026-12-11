@@ -1,0 +1,12 @@
+.telegram-settings .props dd {
+  overflow-wrap: anywhere;
+}
+
+.telegram-settings input.mono {
+  font-family: monospace;
+  max-width: 36rem;
+}
+
+.telegram-settings .notice p + p {
+  margin-top: 0.5rem;
+}

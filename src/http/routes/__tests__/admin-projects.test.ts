@@ -968,6 +968,9 @@ describe('admin-projects', () => {
    * в области проекта добавляет сюда строку.
    */
   const PROJECT_ROUTES = [
+    ['GET', '/telegram'],
+    ['PUT', '/telegram/token'],
+    ['POST', '/telegram/check'],
     ['GET', ''],
     ['DELETE', ''],
     ['GET', '/wizard'],
