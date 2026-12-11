@@ -104,6 +104,7 @@ const PROJECT_TEXTS = {
   'onboarding.askPhoneNew': 'Проект просит телефон',
   'onboarding.askPhoneExisting': 'Проект помнит номер {phone}',
   'onboarding.askPhoneChange': 'Проект ждёт новый номер',
+  'onboarding.keepOldPhoneHint': 'Проект предлагает оставить прежний номер',
   'onboarding.phoneSaved': 'Проект сохранил номер',
   'onboarding.phoneSkipped': 'Проект понял: не сейчас',
   'onboarding.phoneConfirmed': 'Проект рад старому номеру',
@@ -633,6 +634,44 @@ describe('onboarding', () => {
       );
     });
 
+    it('should send the keep-old button under a text of its own', async () => {
+      callbackCtx.callbackQuery.data = 'onboard_phone_change';
+
+      await handleOnboardingCallback(callbackCtx as unknown as BotContext);
+
+      expect(callbackCtx.reply.mock.calls).toEqual([
+        [messages.onboarding.askPhoneChange, expect.anything()],
+        [
+          messages.onboarding.keepOldPhoneHint,
+          {
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: messages.buttons.onboardingKeepOld, callback_data: 'onboard_phone_keep' }],
+              ],
+            },
+          },
+        ],
+      ]);
+    });
+
+    // Telegram не принимает сообщение с пустым текстом: кнопка под ним до посетителя не доходит
+    it.each([
+      ['onboard_phone_skip'],
+      ['onboard_phone_yes'],
+      ['onboard_phone_change'],
+      ['onboard_phone_keep'],
+    ])('should send no empty text on %s', async (data) => {
+      callbackCtx.callbackQuery.data = data;
+
+      await handleOnboardingCallback(callbackCtx as unknown as BotContext);
+
+      const texts = callbackCtx.reply.mock.calls.map((call) => call[0]);
+      expect(texts.length).toBeGreaterThan(0);
+      for (const text of texts) {
+        expect(text, data).toMatch(/\S/);
+      }
+    });
+
     it('should answer a button of a missing visitor with the text of the project', async () => {
       callbackCtx.callbackQuery.data = 'onboard_phone_yes';
       findByTgUserId.mockResolvedValue(null);
@@ -659,6 +698,18 @@ describe('onboarding', () => {
       await handleOnboardingCallback(callbackCtx as unknown as BotContext);
 
       expect(callbackCtx.reply.mock.calls.map((call) => call[0])).toContain(text);
+    });
+
+    it('should offer to keep the old phone with the text of the project', async () => {
+      callbackCtx.callbackQuery.data = 'onboard_phone_change';
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await handleOnboardingCallback(callbackCtx as unknown as BotContext);
+
+      expect(callbackCtx.reply.mock.calls.map((call) => call[0])).toEqual([
+        'Проект ждёт новый номер',
+        'Проект предлагает оставить прежний номер',
+      ]);
     });
   });
 });

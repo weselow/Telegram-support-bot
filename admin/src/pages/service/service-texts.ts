@@ -76,6 +76,7 @@ export const TEXT_GROUPS: TextGroup[] = [
       { key: 'webToTelegram.askPhone', label: 'Вопрос о телефоне после перехода', hint: 'Посетитель перешёл с сайта в Telegram.' },
       { key: 'onboarding.askPhoneExisting', label: 'Сохранённый номер актуален?', hint: 'Номер уже есть — бот просит его подтвердить.' },
       { key: 'onboarding.askPhoneChange', label: 'Просьба прислать новый номер', hint: 'Посетитель сказал, что номер сменился.' },
+      { key: 'onboarding.keepOldPhoneHint', label: 'Подсказка: оставить прежний номер', hint: 'Посетитель нажал «Изменить»: под этим текстом бот показывает кнопку «Оставить старый».' },
       { key: 'onboarding.phoneSaved', label: 'Телефон сохранён', hint: 'Посетитель оставил номер.' },
       { key: 'onboarding.phoneSkipped', label: 'Без телефона', hint: 'Посетитель не стал оставлять номер.' },
       { key: 'onboarding.phoneConfirmed', label: 'Номер подтверждён', hint: 'Посетитель подтвердил сохранённый номер.' },

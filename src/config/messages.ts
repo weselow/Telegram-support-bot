@@ -10,6 +10,7 @@ const messagesSchema = z.object({
     askPhoneNew: z.string(),
     askPhoneExisting: z.string(),
     askPhoneChange: z.string(),
+    keepOldPhoneHint: z.string(),
     phoneSaved: z.string(),
     phoneSkipped: z.string(),
     phoneConfirmed: z.string(),

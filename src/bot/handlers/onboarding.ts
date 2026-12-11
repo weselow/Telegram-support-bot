@@ -371,7 +371,10 @@ export async function handleOnboardingCallback(ctx: BotContext): Promise<boolean
     await ctx.reply(await getVisitorText(ctx.project.projectId, 'onboarding.askPhoneChange'), {
       reply_markup: buildContactKeyboard(),
     });
-    await ctx.reply('', {
+    // В одном сообщении нельзя послать и клавиатуру контакта, и встроенную кнопку,
+    // поэтому «Оставить старый» идёт отдельно, под своим текстом: пустой текст
+    // Telegram не принимает
+    await ctx.reply(await getVisitorText(ctx.project.projectId, 'onboarding.keepOldPhoneHint'), {
       reply_markup: buildChangePhoneKeyboard(),
     });
     return true;
