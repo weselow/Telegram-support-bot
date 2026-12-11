@@ -43,6 +43,28 @@ describe('history', () => {
   });
 
   describe('historyHandler', () => {
+    it.each([
+      ['first', 'напоминание'],
+      ['second', 'напоминание'],
+      ['reminder', 'напоминание'],
+      ['escalation', 'эскалация'],
+    ])('should show the %s SLA reminder in Russian', async (level, label) => {
+      findUserByTopicId.mockResolvedValue({ id: 'user-1', projectId: PROJECT.projectId });
+      const { eventRepository } = await import('../../../db/repositories/event.repository.js');
+      vi.mocked(eventRepository.findByUserId).mockResolvedValue([{
+        id: 'event-1', userId: 'user-1', eventType: 'SLA_REMINDER',
+        createdAt: new Date('2026-12-01T10:00:00Z'), oldValue: null, newValue: level,
+        question: null, sourceUrl: null,
+      }]);
+
+      await historyHandler(ctx as unknown as BotContext);
+
+      expect(ctx.reply).toHaveBeenCalledWith(
+        expect.stringContaining(`⏰ Напоминание: ${label}`),
+        { message_thread_id: 100 }
+      );
+    });
+
     it('should look the visitor of the topic up in the bot project', async () => {
       findUserByTopicId.mockResolvedValue({ id: 'user-1', projectId: PROJECT.projectId });
 

@@ -24,7 +24,8 @@ export const EventType = {
   REOPENED: 'REOPENED',
   CLOSED: 'CLOSED',
   STATUS_CHANGED: 'STATUS_CHANGED',
-  PHONE_UPDATED: 'PHONE_UPDATED'
+  PHONE_UPDATED: 'PHONE_UPDATED',
+  SLA_REMINDER: 'SLA_REMINDER'
 } as const
 
 export type EventType = (typeof EventType)[keyof typeof EventType]

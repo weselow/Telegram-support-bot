@@ -22,6 +22,7 @@ enum EventType {
   CLOSED
   STATUS_CHANGED
   PHONE_UPDATED
+  SLA_REMINDER
 }
 
 // Направление сообщения
