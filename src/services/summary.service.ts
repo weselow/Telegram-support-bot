@@ -11,6 +11,7 @@ interface SummaryWindow {
   projectId: number;
   from: Date;
   previousFrom: Date;
+  previousUntil: Date;
   until: Date;
   timezone: string;
 }
@@ -44,7 +45,7 @@ function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
 
 /** Подсчёты в базе: ответ после первого вопроса, заметки для своих не участвуют. */
 async function countSummary(window: SummaryWindow): Promise<SummaryCounts> {
-  const { projectId, from, previousFrom, until } = window;
+  const { projectId, from, previousFrom, previousUntil, until } = window;
   const [counts] = await prisma.$queryRaw<SummaryCounts[]>(Prisma.sql`
     WITH project_users AS (
       SELECT id, created_at, COALESCE(contact_received_at, created_at) AS contact_at,
@@ -66,8 +67,8 @@ async function countSummary(window: SummaryWindow): Promise<SummaryCounts> {
     SELECT
       (SELECT COUNT(*)::int FROM project_users WHERE created_at >= ${from} AND created_at < ${until}) AS tickets,
       (SELECT COUNT(*)::int FROM project_users WHERE has_contact AND contact_at >= ${from} AND contact_at < ${until}) AS "newLeads",
-      (SELECT COUNT(*)::int FROM project_users WHERE created_at >= ${previousFrom} AND created_at < ${from}) AS "previousTickets",
-      (SELECT COUNT(*)::int FROM project_users WHERE has_contact AND contact_at >= ${previousFrom} AND contact_at < ${from}) AS "previousNewLeads",
+      (SELECT COUNT(*)::int FROM project_users WHERE created_at >= ${previousFrom} AND created_at < ${previousUntil}) AS "previousTickets",
+      (SELECT COUNT(*)::int FROM project_users WHERE has_contact AND contact_at >= ${previousFrom} AND contact_at < ${previousUntil}) AS "previousNewLeads",
       AVG(EXTRACT(EPOCH FROM ((r.reply_at AT TIME ZONE 'UTC') - (r.question_at AT TIME ZONE 'UTC'))))::float8 AS "avgFirstReplySeconds",
       AVG(CASE WHEN EXISTS (
         SELECT 1 FROM ticket_events e WHERE e.user_id = r.id
@@ -113,9 +114,12 @@ async function getWidgetPresenceSafe(projectId: number): Promise<Awaited<ReturnT
 export async function getSummary(project: Project, period: SummaryPeriod, now = new Date()) {
   const timezone = resolveProjectSettings(project).timezone;
   const length = period === '7d' ? 7 : 30;
+  const from = zonedMidnight(now, timezone, length - 1);
+  const previousFrom = zonedMidnight(now, timezone, length * 2 - 1);
   const window: SummaryWindow = {
-    projectId: project.id, timezone, until: now,
-    from: zonedMidnight(now, timezone, length - 1), previousFrom: zonedMidnight(now, timezone, length * 2 - 1),
+    projectId: project.id, timezone, until: now, from, previousFrom,
+    // Прошлый период той же длины и до того же часа: иначе утром неполные сутки сравниваются с полными.
+    previousUntil: new Date(previousFrom.getTime() + (now.getTime() - from.getTime())),
   };
   const [counts, days, openCounts, undelivered, connection, presence, events] = await Promise.all([
     countSummary(window), summaryDays(window), userRepository.countOpenByProject([project.id]),

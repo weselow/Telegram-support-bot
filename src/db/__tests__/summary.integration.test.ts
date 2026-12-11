@@ -29,12 +29,14 @@ describe('summary integration', () => {
   });
 
   // Europe/Saratov = UTC+4: период начинается с полуночи по поясу проекта.
+  // Прошлый период той же длины, что текущий: кончается за days суток до now, а не на границе текущего.
   it.each([
     [7, '2026-12-04T20:00:00Z', '2026-12-05'],
     [30, '2026-11-11T20:00:00Z', '2026-11-12'],
   ] as const)('should count tickets and new leads on the %i day borders', async (days, start, firstDate) => {
     const from = new Date(start).getTime();
-    for (const [index, createdAt] of [from - days * DAY - 1, from - days * DAY, from - 1, from, now.getTime() - 1, now.getTime()].entries()) {
+    const previousUntil = now.getTime() - days * DAY;
+    for (const [index, createdAt] of [from - days * DAY - 1, from - days * DAY, previousUntil - 1, previousUntil, from, now.getTime() - 1, now.getTime()].entries()) {
       await testPrisma.user.create({ data: { projectId: project.id, createdAt: new Date(createdAt), tgUserId: BigInt(index + 1) } });
     }
     await testPrisma.user.create({ data: { projectId: otherProject.id, createdAt: new Date(from), phone: 'контакт' } });
