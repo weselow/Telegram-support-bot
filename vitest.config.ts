@@ -21,7 +21,6 @@ export default defineConfig({
         'src/db/**',
         'src/bot/handlers/resolve.ts',
         'src/bot/handlers/phone.ts',
-        'src/bot/handlers/private-callback.ts',
         'src/bot/handlers/history.ts',
         'src/constants/**',
         'src/config/env.ts',
