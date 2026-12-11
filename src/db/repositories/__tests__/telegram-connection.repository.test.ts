@@ -5,6 +5,7 @@ vi.mock('../../client.js', () => ({
     telegramConnection: {
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       findUnique: vi.fn(),
     },
   },
@@ -27,6 +28,21 @@ function firstCallData(mock: unknown): Record<string, unknown> {
 describe('telegram-connection.repository', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each(['ACTIVE', 'GROUP_LOST', 'TOKEN_REVOKED'] as const)('should atomically change status to %s without recovering a revoked token', async (status) => {
+    vi.mocked(prisma.telegramConnection.updateMany).mockResolvedValue({ count: 1 });
+    expect(await telegramConnectionRepository.changeStatus(7, status)).toBe(true);
+    expect(prisma.telegramConnection.updateMany).toHaveBeenCalledWith({
+      where: { projectId: 7, status: { notIn: status === 'TOKEN_REVOKED' ? [status] : [status, 'TOKEN_REVOKED'] } },
+      data: { status, statusChangedAt: expect.any(Date) },
+    });
+  });
+
+  it('should leave the timestamp unchanged when the conditional update did not win', async () => {
+    vi.mocked(prisma.telegramConnection.updateMany).mockResolvedValue({ count: 0 });
+    expect(await telegramConnectionRepository.changeStatus(7, 'GROUP_LOST')).toBe(false);
+    expect(prisma.telegramConnection.update).not.toHaveBeenCalled();
   });
 
   describe('create', () => {

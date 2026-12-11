@@ -76,6 +76,12 @@ describe('index', () => {
   });
 
   describe('main', () => {
+    it('should start the service bot before the project bots', async () => {
+      await startApp();
+
+      expect(calls.indexOf('startServiceBot')).toBeLessThan(calls.indexOf('startBots'));
+    });
+
     it('should start the job workers only after the project bots are started', async () => {
       await startApp();
 

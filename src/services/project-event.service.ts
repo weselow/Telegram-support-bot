@@ -2,10 +2,17 @@ import { captureError } from '../config/sentry.js';
 import { projectEventRepository } from '../db/repositories/project-event.repository.js';
 import type { ProjectEventData } from '../db/repositories/project-event.repository.js';
 import { logger } from '../utils/logger.js';
+import {
+  STATUS_EVENTS,
+  isChatMissing,
+  isGroupMigration,
+  setConnectionStatus,
+} from './connection-watch.service.js';
 
 const MESSAGES = {
   TOKEN_REVOKED: 'Токен бота отозван. Подключите бота снова.',
   GROUP_ACCESS_LOST: 'Бот потерял доступ к группе поддержки. Проверьте права бота.',
+  GROUP_ACCESS_RESTORED: 'Бот снова видит группу поддержки.',
   RATE_LIMITED: 'Telegram временно ограничил отправку сообщений.',
   DELIVERY_FAILED: 'Не удалось доставить сообщение. Проверьте подключение бота и группы.',
   WIDGET_FOREIGN_ORIGIN: 'Виджет открыт с домена, которого нет в настройках проекта.',
@@ -44,12 +51,19 @@ export async function recordTelegramFailure(
   error: unknown,
   side: 'visitor' | 'group'
 ): Promise<void> {
+  if (isGroupMigration(error)) {
+    logger.warn({ projectId }, 'Группа преобразована в супергруппу: требуется проверить привязку');
+    return;
+  }
   const { error_code: status } = telegramErrorFields(error);
   if (status === 403 && side === 'visitor') return;
+  const lost = status === 403 || (side === 'group' && isChatMissing(error));
   if (status === 401 || status === 404) {
-    await recordProjectEvent(projectId, { kind: 'BOT', code: 'TOKEN_REVOKED', severity: 'ERROR' });
-  } else if (status === 403) {
-    await recordProjectEvent(projectId, { kind: 'GROUP', code: 'GROUP_ACCESS_LOST', severity: 'ERROR' });
+    await recordProjectEvent(projectId, STATUS_EVENTS.TOKEN_REVOKED);
+    await setConnectionStatus(projectId, 'TOKEN_REVOKED', 'telegram_failure', { eventRecorded: true });
+  } else if (lost) {
+    await recordProjectEvent(projectId, STATUS_EVENTS.GROUP_LOST);
+    await setConnectionStatus(projectId, 'GROUP_LOST', 'telegram_failure', { eventRecorded: true });
   } else if (status === 429) {
     await recordProjectEvent(projectId, { kind: 'DELIVERY', code: 'RATE_LIMITED', severity: 'WARNING' });
   } else {

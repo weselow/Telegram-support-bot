@@ -27,6 +27,7 @@ vi.mock('../handlers/private-callback.js', () => ({ privateCallbackHandler: vi.f
 vi.mock('../handlers/phone.js', () => ({ contactHandler: vi.fn() }));
 vi.mock('../handlers/history.js', () => ({ historyHandler: vi.fn() }));
 vi.mock('../handlers/connect.js', () => ({ connectHandler: vi.fn() }));
+vi.mock('../handlers/my-chat-member.js', () => ({ myChatMemberHandler: vi.fn() }));
 
 import { registerHandlers } from '../bot.js';
 import { captureError } from '../../config/sentry.js';
@@ -37,6 +38,7 @@ import { callbackHandler } from '../handlers/callback.js';
 import { supportEditHandler } from '../handlers/edit.js';
 import { privateCallbackHandler } from '../handlers/private-callback.js';
 import { connectHandler } from '../handlers/connect.js';
+import { myChatMemberHandler } from '../handlers/my-chat-member.js';
 import type { BotContext } from '../context.js';
 
 const TOKEN = '777777777:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
@@ -249,6 +251,16 @@ describe('bot', () => {
       vi.clearAllMocks();
       instance = new Bot<BotContext>(TOKEN, { botInfo: ME });
       registerHandlers(instance, OWNER);
+    });
+
+    it('should route membership updates through the project handler', async () => {
+      await instance.handleUpdate({ update_id: 901, my_chat_member: {
+        chat: groupChat(OWNER.groupId), from: STAFF, date: 1765350000,
+        old_chat_member: { status: 'member', user: ME },
+        new_chat_member: { status: 'left', user: ME },
+      } });
+      expect(myChatMemberHandler).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(myChatMemberHandler).mock.calls[0]?.[0].project).toEqual(OWNER);
     });
 
     it.each([

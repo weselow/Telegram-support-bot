@@ -174,6 +174,17 @@ describe('wizard-group.service', () => {
     expect(setProjectGroup).toHaveBeenCalledWith(7, CHAT_ID);
   });
 
+  it('should keep a 403 from getChat as an error when retrying the check', async () => {
+    const { getRedisClient } = await import('../../config/redis-client.js');
+    vi.mocked(getRedisClient).mockReturnValue({
+      get: vi.fn().mockResolvedValue(JSON.stringify({ code: 'BOT_NOT_ADMIN', chatId: CHAT_ID, fromId: 100, at: new Date().toISOString() })),
+      set: vi.fn(), del: vi.fn(),
+    } as never);
+    vi.mocked(getProjectBot).mockReturnValue({ api, botInfo: { id: 77 } } as never);
+    vi.mocked(api.getChat).mockRejectedValue({ error_code: 403, description: 'Forbidden: bot was kicked' });
+    await expect(retryGroupCheck(PROJECT as never)).rejects.toMatchObject({ error_code: 403 });
+  });
+
   it('should retry the saved check using the running project bot', async () => {
     const { getRedisClient } = await import('../../config/redis-client.js');
     vi.mocked(getRedisClient).mockReturnValue({
@@ -182,6 +193,6 @@ describe('wizard-group.service', () => {
     } as never);
     vi.mocked(getProjectBot).mockReturnValue({ api, botInfo: { id: 77 } } as never);
     expect(await retryGroupCheck(PROJECT as never)).toBeNull();
-    expect(api.getChat).toHaveBeenCalledWith(CHAT_ID);
+    expect(api.getChat).toHaveBeenCalledWith(CHAT_ID, expect.anything());
   });
 });
