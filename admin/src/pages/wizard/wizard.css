@@ -2,3 +2,12 @@
 
 .wizard-lead { margin-top: 6px; }
 .domain-row { display: flex; align-items: center; gap: 8px; }
+
+/* Шаг «Бот»: нумерованный список действий у @BotFather и поле токена (макет wizard-2-bot.html) */
+.todo { margin: 0; padding: 0; list-style: none; counter-reset: todo; display: grid; gap: 14px; }
+.todo > li { display: grid; grid-template-columns: 24px 1fr; gap: 12px; counter-increment: todo; }
+.todo > li::before { content: counter(todo) '.'; font-weight: 600; color: var(--color-royal-signal); }
+.todo p + p { margin-top: 6px; }
+.token-field { margin-top: 10px; }
+.token-row { flex-wrap: nowrap; }
+.token-input { font-family: var(--font-roboto-mono); }

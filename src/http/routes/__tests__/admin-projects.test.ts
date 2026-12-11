@@ -45,7 +45,10 @@ vi.mock('../../../services/wizard-bot.service.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../services/wizard-bot.service.js')>()),
   saveWizardBot: vi.fn(),
 }));
-vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn(), stopProjectBot: vi.fn() }));
+vi.mock('../../../bot/bot-registry.js', () => ({
+  getProjectBot: vi.fn(),
+  stopProjectBot: vi.fn(),
+}));
 vi.mock('../../../services/bot-info.service.js', () => ({ forgetProjectBotInfo: vi.fn() }));
 vi.mock('../../utils/widget-project.js', () => ({ forgetWidgetProject: vi.fn() }));
 vi.mock('../../../db/repositories/user.repository.js', () => ({
@@ -591,7 +594,13 @@ describe('admin-projects', () => {
         project({ id: 10, wizardSteps: { site: '2026-12-02T00:00:00.000Z' } })
       );
       vi.mocked(projectDomainRepository.findByProjectId).mockResolvedValue([
-        { id: 'd1', projectId: 10, domain: CYRILLIC, position: 0, createdAt: new Date('2026-12-02T00:00:00Z') },
+        {
+          id: 'd1',
+          projectId: 10,
+          domain: CYRILLIC,
+          position: 0,
+          createdAt: new Date('2026-12-02T00:00:00Z'),
+        },
       ]);
 
       const response = await app.inject({

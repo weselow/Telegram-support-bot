@@ -78,14 +78,25 @@ function pause(ms: number): Promise<void> {
 type GetMeOutcome = UserFromGetMe | 'TOKEN_REJECTED' | 'TELEGRAM_UNAVAILABLE';
 
 /** Одна попытка getMe; null — временный отказ, его стоит повторить */
-async function tryGetMe(api: Api, context: StepContext, last: boolean): Promise<GetMeOutcome | null> {
+async function tryGetMe(
+  api: Api,
+  context: StepContext,
+  last: boolean
+): Promise<GetMeOutcome | null> {
   const startedAt = Date.now();
   try {
     const me = await withDeadline((signal) => api.getMe(signal));
-    logger.info({ ...context, botId: me.id, duration_ms: Date.now() - startedAt }, 'Bot token checked');
+    logger.info(
+      { ...context, botId: me.id, duration_ms: Date.now() - startedAt },
+      'Bot token checked'
+    );
     return me;
   } catch (error) {
-    const fields = { ...context, ...telegramErrorFields(error), duration_ms: Date.now() - startedAt };
+    const fields = {
+      ...context,
+      ...telegramErrorFields(error),
+      duration_ms: Date.now() - startedAt,
+    };
     if (isTokenRefusal(error)) {
       logger.info(fields, 'Telegram rejected the bot token');
       return 'TOKEN_REJECTED';

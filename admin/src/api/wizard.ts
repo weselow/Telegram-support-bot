@@ -3,6 +3,12 @@ import { apiRequest } from './client'
 /** Шаги мастера подключения — те же имена, что в адресах /projects/:projectId/setup/<шаг> */
 export type WizardStepName = 'site' | 'bot' | 'group' | 'snippet' | 'first-message'
 
+/** Бот проекта: адрес без @ и имя; токен сервер не отдаёт */
+export interface WizardBot {
+  username: string
+  name: string | null
+}
+
 /** Мастер проекта, как его отдаёт сервер */
 export interface Wizard {
   projectId: number
@@ -13,6 +19,8 @@ export interface Wizard {
   steps: Record<WizardStepName, boolean>
   /** Шаг, с которого продолжать; null — все шаги пройдены */
   current: WizardStepName | null
+  /** Бот проекта; null — токен ещё не сохранён */
+  bot: WizardBot | null
 }
 
 /** Шаг «Сайт»: название проекта и адреса сайта, как их ввёл человек */
@@ -36,4 +44,14 @@ export function getWizard(projectId: number | string, signal?: AbortSignal): Pro
  */
 export function saveWizardSite(projectId: number, site: SiteForm): Promise<Wizard> {
   return apiRequest<Wizard>(`${wizardPath(projectId)}/site`, { method: 'PUT', body: site })
+}
+
+/**
+ * Сохранить шаг «Бот»: сервер проверяет токен у Telegram, сохраняет его
+ * зашифрованным и подключает бота. Ошибки: 400 INVALID_TOKEN — не похоже на
+ * токен, 400 TOKEN_REJECTED — Telegram не принял, 409 BOT_TAKEN — бот уже в
+ * другом проекте, 502 TELEGRAM_UNAVAILABLE и WEBHOOK_FAILED — стоит повторить.
+ */
+export function saveWizardBot(projectId: number, token: string): Promise<Wizard> {
+  return apiRequest<Wizard>(`${wizardPath(projectId)}/bot`, { method: 'PUT', body: { token } })
 }
