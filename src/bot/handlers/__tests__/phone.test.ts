@@ -66,6 +66,9 @@ const PROJECT_TEXTS = {
   'phone.noTicket': 'Проект не нашёл обращение',
   'phone.alreadySaved': 'Проект уже знает номер',
   'phone.updated': 'Проект запомнил новый номер',
+  'callbacks.userNotFound': 'Проект не нашёл посетителя',
+  'callbacks.notYourTicket': 'Проект не отдаёт чужой номер',
+  'callbacks.phoneConfirmed': 'Проект благодарит за номер',
 };
 
 describe('phone', () => {
@@ -129,6 +132,28 @@ describe('phone', () => {
       expect(ctx.editMessageReplyMarkup).not.toHaveBeenCalled();
       expect(ctx.reply).not.toHaveBeenCalled();
     });
+
+    it('should answer the refusals with the text of the project', async () => {
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      // Посетитель другого проекта
+      findById.mockResolvedValue({ ...visitor, projectId: PROJECT.projectId + 1 });
+      await handler(ctx as unknown as BotContext);
+      expect(ctx.answerCallbackQuery).toHaveBeenLastCalledWith({
+        text: 'Проект не нашёл посетителя',
+      });
+
+      // Кнопку нажал не владелец номера
+      findById.mockResolvedValue(visitor);
+      ctx.from = { id: 777 };
+      await handler(ctx as unknown as BotContext);
+      expect(ctx.answerCallbackQuery).toHaveBeenLastCalledWith({
+        text: 'Проект не отдаёт чужой номер',
+      });
+      expect(findProject).toHaveBeenCalledWith(PROJECT.projectId);
+      expect(ctx.editMessageReplyMarkup).not.toHaveBeenCalled();
+      expect(ctx.reply).not.toHaveBeenCalled();
+    });
   });
 
   describe('buildPhoneConfirmMessage', () => {
@@ -152,6 +177,17 @@ describe('phone', () => {
 
       await expect(buildPhoneConfirmMessage(PROJECT.projectId, phone)).resolves.toBe(text);
       expect(findProject).toHaveBeenCalledWith(PROJECT.projectId);
+    });
+  });
+
+  describe('phoneConfirmHandler', () => {
+    it('should confirm the phone with the text of the project', async () => {
+      ctx.callbackQuery.data = 'phone_confirm:user-1';
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      await phoneConfirmHandler(ctx as unknown as BotContext);
+
+      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: 'Проект благодарит за номер' });
     });
   });
 

@@ -45,16 +45,22 @@ export async function phoneConfirmHandler(ctx: BotContext): Promise<void> {
   const user = await userRepository.findById(userId);
 
   if (!user || !isVisitorOfBotProject(ctx, user)) {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.userNotFound });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.userNotFound'),
+    });
     return;
   }
 
   if (user.tgUserId !== BigInt(ctx.from.id)) {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.notYourTicket });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.notYourTicket'),
+    });
     return;
   }
 
-  await ctx.answerCallbackQuery({ text: messages.callbacks.phoneConfirmed });
+  await ctx.answerCallbackQuery({
+    text: await getVisitorText(ctx.project.projectId, 'callbacks.phoneConfirmed'),
+  });
 
   try {
     await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } });
@@ -79,12 +85,16 @@ export async function phoneChangeHandler(ctx: BotContext): Promise<void> {
   const user = await userRepository.findById(userId);
 
   if (!user || !isVisitorOfBotProject(ctx, user)) {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.userNotFound });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.userNotFound'),
+    });
     return;
   }
 
   if (user.tgUserId !== BigInt(ctx.from.id)) {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.notYourTicket });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.notYourTicket'),
+    });
     return;
   }
 
