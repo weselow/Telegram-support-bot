@@ -3,6 +3,7 @@ import type { Job } from 'bullmq';
 import { getRedisConnection } from '../config/redis.js';
 import { logger } from '../utils/logger.js';
 import { userRepository } from '../db/repositories/user.repository.js';
+import { eventRepository } from '../db/repositories/event.repository.js';
 import { getSupportDesk } from '../bot/bot-registry.js';
 import {
   getGroupAdmins,
@@ -164,6 +165,12 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
     await sendEscalationDm(desk, admins, dmMessage);
   }
 
+  try {
+    await eventRepository.create({ userId, eventType: 'SLA_REMINDER', newValue: level });
+  } catch (error) {
+    logger.error({ error, userId, topicId, level }, 'Не удалось записать событие отправленного напоминания');
+    captureError(error, { userId, topicId, level, action: 'recordSlaReminder' });
+  }
   logger.info({ userId, topicId, level }, 'SLA reminder sent');
 }
 

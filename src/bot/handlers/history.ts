@@ -14,6 +14,7 @@ const EVENT_LABELS: Record<EventType, string> = {
   CLOSED: '✅ Закрыт',
   STATUS_CHANGED: '📝 Статус',
   PHONE_UPDATED: '📱 Телефон',
+  SLA_REMINDER: '⏰ Напоминание',
 };
 
 function formatEvent(
@@ -46,6 +47,10 @@ function formatEvent(
       const oldPhone = event.oldValue ?? 'не указан';
       const newPhone = event.newValue ?? 'не указан';
       return `• ${date} — ${label}: ${oldPhone} → ${newPhone}`;
+    }
+    case 'SLA_REMINDER': {
+      const level = event.newValue === 'escalation' ? 'эскалация' : 'напоминание';
+      return `• ${date} — ${label}: ${level}`;
     }
     case 'CLOSED':
       return `• ${date} — ${label}`;

@@ -68,6 +68,10 @@ vi.mock('../../db/repositories/user.repository.js', () => ({
   userRepository: { findById: vi.fn() },
 }));
 
+vi.mock('../../db/repositories/event.repository.js', () => ({
+  eventRepository: { create: vi.fn() },
+}));
+
 vi.mock('../../db/repositories/project.repository.js', () => ({
   projectRepository: { findById: vi.fn() },
 }));
@@ -153,6 +157,34 @@ describe('sla.worker', () => {
   });
 
   describe('processSlaJob', () => {
+    it.each(['first', 'second', 'escalation'] as const)('should record SLA_REMINDER after the %s reminder is sent', async (level) => {
+      const { eventRepository } = await import('../../db/repositories/event.repository.js');
+      vi.mocked(eventRepository.create).mockImplementation(() => {
+        expect(sendMessage).toHaveBeenCalled();
+        return Promise.resolve({} as Awaited<ReturnType<typeof eventRepository.create>>);
+      });
+      await runJob({ userId: 'user-1', topicId: 100, level });
+      expect(eventRepository.create).toHaveBeenCalledWith({ userId: 'user-1', eventType: 'SLA_REMINDER', newValue: level });
+    });
+
+    it('should finish the reminder when recording its event fails', async () => {
+      const { eventRepository } = await import('../../db/repositories/event.repository.js');
+      const { captureError } = await import('../../config/sentry.js');
+      const { logger } = await import('../../utils/logger.js');
+      const error = new Error('Не удалось записать событие');
+      vi.mocked(eventRepository.create).mockRejectedValueOnce(error);
+      await expect(runJob({ userId: 'user-1', topicId: 100, level: 'first' })).resolves.toBeUndefined();
+      expect(captureError).toHaveBeenCalledWith(error, expect.objectContaining({ action: 'recordSlaReminder' }));
+      expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ error, userId: 'user-1' }), expect.any(String));
+    });
+
+    it('should not record a reminder that could not be sent', async () => {
+      const { eventRepository } = await import('../../db/repositories/event.repository.js');
+      sendMessage.mockRejectedValueOnce(new Error('Отказ Telegram'));
+      await expect(runJob({ userId: 'user-1', topicId: 100, level: 'first' })).rejects.toThrow('Отказ Telegram');
+      expect(eventRepository.create).not.toHaveBeenCalled();
+    });
+
     it('should send the topic reminder as html', async () => {
       await runJob({ userId: 'user-1', topicId: 100, level: 'first' });
 

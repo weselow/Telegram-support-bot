@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { adminSummaryRoutes } from './summary.js';
 import { captureError } from '../../../config/sentry.js';
 import {
   createAccountProject,
@@ -129,6 +130,7 @@ function projectScope(scope: FastifyInstance): void {
   adminTimingRoutes(scope);
   adminTextsRoutes(scope);
   adminLeadsRoutes(scope);
+  adminSummaryRoutes(scope);
   adminTicketsRoutes(scope);
 }
 
