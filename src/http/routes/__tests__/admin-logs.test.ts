@@ -352,7 +352,7 @@ describe('admin-logs', () => {
     ['page=0'],
     ['page=10001'],
     ['page=abc'],
-  ])('should answer 400 for a bad query %s', async (query) => {
+  ])('should answer 400 for a bad severity, kind, period or page: %s', async (query) => {
     const response = await app.inject({ url: `${PATH}?${query}`, headers: cookieOf(4) });
 
     expect(response.statusCode).toBe(400);
