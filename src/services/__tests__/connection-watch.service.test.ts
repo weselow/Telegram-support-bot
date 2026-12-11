@@ -86,6 +86,7 @@ describe('connection-watch.service', () => {
       7,
       expect.objectContaining({ code: 'GROUP_ACCESS_LOST' })
     );
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
   });
 
   it('should record TOKEN_REVOKED event and notify owner when getMe answers 401 at start', async () => {
@@ -106,6 +107,7 @@ describe('connection-watch.service', () => {
       'group'
     );
     expect(telegramConnectionRepository.changeStatus).toHaveBeenCalledWith(7, 'GROUP_LOST');
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
   });
 
   it('should not wait for the owner notification in the delivery path', async () => {
