@@ -222,21 +222,28 @@ function hostOfOrigin(origin: string): string | null {
 /**
  * Событие журнала «виджет открыт с чужого домена» и запомненный адрес сайта
  * (его показывает мастер). Источник — внешний запрос, поэтому не чаще раза в
- * минуту на проект (до записи); вызывать только когда Origin есть.
+ * минуту на проект (до записи); вызывать только когда Origin есть. Не бросает:
+ * сбой записи уходит в журнал и Sentry, а отказ чужому сайту (403 или закрытие
+ * веб-сокета) зовущий отправляет всё равно.
  */
 export async function recordForeignOrigin(projectId: number, origin: string): Promise<void> {
-  const limit = await checkKeyRateLimit(`widget-foreign-origin:${String(projectId)}`, {
-    maxRequests: 1,
-    windowSeconds: 60,
-  });
-  if (!limit.allowed) return;
-  const host = hostOfOrigin(origin);
-  if (host !== null) await recordForeignWidgetHost(projectId, host);
-  await recordProjectEvent(projectId, {
-    kind: 'WIDGET',
-    code: 'WIDGET_FOREIGN_ORIGIN',
-    severity: 'WARNING',
-  });
+  try {
+    const limit = await checkKeyRateLimit(`widget-foreign-origin:${String(projectId)}`, {
+      maxRequests: 1,
+      windowSeconds: 60,
+    });
+    if (!limit.allowed) return;
+    const host = hostOfOrigin(origin);
+    if (host !== null) await recordForeignWidgetHost(projectId, host);
+    await recordProjectEvent(projectId, {
+      kind: 'WIDGET',
+      code: 'WIDGET_FOREIGN_ORIGIN',
+      severity: 'WARNING',
+    });
+  } catch (error) {
+    logger.error({ error, projectId }, 'Failed to record foreign widget origin');
+    captureError(error, { action: 'recordForeignOrigin', projectId });
+  }
 }
 
 /**

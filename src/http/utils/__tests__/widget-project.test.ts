@@ -376,6 +376,24 @@ describe('widget-project', () => {
       expect(recordProjectEvent).not.toHaveBeenCalled();
     });
 
+    it('should still refuse with 403 when recording the foreign origin fails', async () => {
+      const failure = new Error('redis down');
+      vi.mocked(checkKeyRateLimit).mockRejectedValueOnce(failure);
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: `/probe?key=${KEY_A}`,
+        headers: { origin: 'https://shop-b.test' },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ error: { code: 'CORS_ERROR' } });
+      expect(captureError).toHaveBeenCalledWith(failure, {
+        action: 'recordForeignOrigin',
+        projectId: 2,
+      });
+    });
+
     it('should answer 404 WIDGET_KEY_UNKNOWN for an unknown key', async () => {
       const response = await fastify.inject({
         method: 'GET',
