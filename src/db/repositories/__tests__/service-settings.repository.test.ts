@@ -4,6 +4,7 @@ vi.mock('../../client.js', () => ({
   prisma: {
     serviceSettings: {
       findUnique: vi.fn(),
+      upsert: vi.fn(),
     },
   },
 }));
@@ -34,6 +35,20 @@ describe('service-settings.repository', () => {
       vi.mocked(prisma.serviceSettings.findUnique).mockResolvedValue(null);
 
       await expect(serviceSettingsRepository.get()).resolves.toBeNull();
+    });
+  });
+
+  describe('save', () => {
+    it('should replace texts and substitutions of the single row, creating it if missing', async () => {
+      const data = { texts: { welcome: 'Привет' }, substitutions: { service: 'Чат' } };
+
+      await serviceSettingsRepository.save(data);
+
+      expect(prisma.serviceSettings.upsert).toHaveBeenCalledWith({
+        where: { id: 1 },
+        update: data,
+        create: { id: 1, ...data },
+      });
     });
   });
 });
