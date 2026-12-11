@@ -20,7 +20,7 @@ function item(lastOccurredAt: string): LogItem {
 }
 
 describe('log-format', () => {
-  it('ведёт из предупреждения о чужом домене во вкладку «Сайт»', () => {
+  it('should link a foreign domain warning to the site settings tab', () => {
     expect(ROW_NOTES.WIDGET_FOREIGN_ORIGIN?.path).toBe('settings/site')
   })
 
