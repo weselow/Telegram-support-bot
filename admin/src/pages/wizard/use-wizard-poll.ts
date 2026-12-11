@@ -24,13 +24,15 @@ export function useWizardPoll<T>(
 
   useEffect(() => {
     if (projectId === undefined) return undefined
-    const life = { active: true, finished: false }
+    const life: { active: boolean; finished: boolean } = { active: true, finished: false }
     const alive = () => life.active
+    const over = () => life.finished
     const refresh = async () => {
       if (life.finished) return
       try {
         const next = await latest.current.load(projectId)
-        if (!alive()) return
+        // Опоздавший ответ не затирает конечное состояние
+        if (!alive() || over()) return
         setValue(next)
         setProblem(null)
         if (latest.current.done(next)) {

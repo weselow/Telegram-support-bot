@@ -74,6 +74,8 @@ export interface WizardSnippet {
   presence: { at: string; host: string } | null
   /** Сигнал пришёл с адреса из списка проекта */
   hostAllowed: boolean
+  /** Последний адрес не из списка, с которого открывали виджет; null — не открывали */
+  foreign: { at: string; host: string } | null
 }
 
 export function getWizardSnippet(projectId: number): Promise<WizardSnippet> {

@@ -56,6 +56,7 @@ vi.mock('../../../services/bot-info.service.js', () => ({
 
 vi.mock('../../../services/widget-presence.service.js', () => ({
   recordWidgetPresence: vi.fn(),
+  recordForeignWidgetHost: vi.fn(),
 }));
 
 import { chatRoutes } from '../chat.js';

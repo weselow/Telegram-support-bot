@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { getWizardFirstMessage, type WizardFirstMessage } from '../../api/wizard'
+import { describeReason } from '../project/ticket-format'
 import { useWizardPoll } from './use-wizard-poll'
 import './wizard.css'
 
@@ -20,7 +21,7 @@ export function WizardFirstMessagePage() {
       </section>
       {message?.state === 'waiting' && <div className="notice info" role="status"><span className="pulse" /><div><h3>Ждём первое сообщение</h3><p>Как только оно придёт с сайта и дойдёт до группы, подключение закончится. Страницу обновлять не нужно.</p></div></div>}
       {message?.state === 'failed' && <div className="notice bad" role="alert"><span className="dot bad" /><div><h3>Сообщение с сайта получено, но в группу не дошло</h3>
-        {message.error && <p>Причина: {message.error}</p>}
+        {message.error && <p>Причина: {describeReason(message.error)}</p>}
         <p>Ваше сообщение сохранено. Проверьте, что бот остался администратором группы и у него есть право «Управление темами».</p>
         <Link className="btn quiet small" to={`${base}/group`}>Вернуться к шагу 3</Link></div></div>}
       {message?.state === 'delivered' && <section className="card"><div className="empty">

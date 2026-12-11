@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { getWizardSnippet, type WizardSnippet } from '../../api/wizard'
+import { useWizard } from '../../layout/WizardLayout'
 import { useWizardPoll } from './use-wizard-poll'
 import './wizard.css'
 
@@ -10,12 +11,25 @@ export function snippetLine(snippet: WizardSnippet): string {
 
 const isConnected = (snippet: WizardSnippet) => snippet.presence !== null && snippet.hostAllowed
 
+/** Чужой адрес для предупреждения: открывали позже сигнала с адреса проекта (или сигнала нет) */
+function foreignHostOf(snippet: WizardSnippet | null): string | null {
+  if (!snippet) return null
+  const { foreign, presence } = snippet
+  if (foreign && (!presence || foreign.at > presence.at)) return foreign.host
+  return presence && !snippet.hostAllowed ? presence.host : null
+}
+
 export function WizardSnippetPage() {
-  const { value: snippet, problem, projectId } = useWizardPoll(getWizardSnippet, isConnected)
+  const { wizard } = useWizard()
+  const marked = wizard?.steps.snippet === true
+  const { value: snippet, problem, projectId } = useWizardPoll(
+    getWizardSnippet,
+    (value) => marked || isConnected(value),
+  )
   const base = `/projects/${String(projectId)}/setup`
   const line = snippet ? snippetLine(snippet) : ''
-  const connected = snippet !== null && isConnected(snippet)
-  const foreignHost = snippet?.presence && !snippet.hostAllowed ? snippet.presence.host : null
+  const connected = marked || (snippet !== null && isConnected(snippet))
+  const foreignHost = foreignHostOf(snippet)
   return (
     <div className="stack">
       <div><p className="caption">Шаг 4 из 5</p><h1>Одна строка кода на сайт</h1>
@@ -31,8 +45,8 @@ export function WizardSnippetPage() {
             <p className="muted">В правом нижнем углу появится кнопка чата, а мы увидим, что виджет вышел на связь.</p></li>
         </ol>
       </section>
-      {snippet && !snippet.presence && <div className="notice info" role="status"><span className="pulse" /><div><h3>Ждём, когда виджет появится на сайте</h3><p>Проверяем сами: как только кто-то откроет страницу сайта со вставленной строкой, этот шаг отметится. Страницу обновлять не нужно.</p></div></div>}
-      {connected && <div className="notice ok" role="status"><span className="dot ok" /><div><h3>Виджет вышел на связь с {snippet.presence?.host}</h3><p>Кнопка чата показывается на сайте. Осталось проверить, что сообщение доходит до группы.</p></div></div>}
+      {snippet && !snippet.presence && !connected && <div className="notice info" role="status"><span className="pulse" /><div><h3>Ждём, когда виджет появится на сайте</h3><p>Проверяем сами: как только кто-то откроет страницу сайта со вставленной строкой, этот шаг отметится. Страницу обновлять не нужно.</p></div></div>}
+      {connected && <div className="notice ok" role="status"><span className="dot ok" /><div><h3>Виджет вышел на связь{snippet?.presence && snippet.hostAllowed ? ` с ${snippet.presence.host}` : ''}</h3><p>Кнопка чата показывается на сайте. Осталось проверить, что сообщение доходит до группы.</p></div></div>}
       {foreignHost !== null && <div className="notice bad" role="alert"><span className="dot bad" /><div><h3>Виджет открыли с адреса, которого нет в списке: {foreignHost}</h3>
         <p>На таких адресах чат не показывается — так вашу строку кода не поставят на чужой сайт.</p>
         <p><strong>Что сделать:</strong> если это ваш сайт — добавьте адрес на шаге «Сайт», и чат заработает и на нём. Если адрес вам незнаком — ничего не добавляйте.</p>

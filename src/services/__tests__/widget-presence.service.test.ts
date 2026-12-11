@@ -13,7 +13,12 @@ vi.mock('../../config/sentry.js', () => ({
   captureError: vi.fn(),
 }));
 
-import { getWidgetPresence, recordWidgetPresence } from '../widget-presence.service.js';
+import {
+  getForeignWidgetHost,
+  getWidgetPresence,
+  recordForeignWidgetHost,
+  recordWidgetPresence,
+} from '../widget-presence.service.js';
 import { getRedisClient } from '../../config/redis-client.js';
 import { logger } from '../../utils/logger.js';
 import { captureError } from '../../config/sentry.js';
@@ -99,6 +104,54 @@ describe('widget-presence.service', () => {
         action: 'recordWidgetPresence',
         projectId: 7,
       });
+    });
+  });
+
+  describe('recordForeignWidgetHost', () => {
+    it('should store the time and host for 30 days under widget:foreign:<projectId>', async () => {
+      await recordForeignWidgetHost(7, 'other.example');
+
+      expect(JSON.parse((await redis.get('widget:foreign:7')) ?? 'null')).toEqual({
+        at: '2026-12-10T12:00:00.000Z',
+        host: 'other.example',
+      });
+      expect(await redis.ttl('widget:foreign:7')).toBe(THIRTY_DAYS);
+      expect(await redis.get('widget:seen:7')).toBeNull();
+    });
+
+    it('should keep the latest host', async () => {
+      await recordForeignWidgetHost(7, 'one.example');
+      vi.advanceTimersByTime(61 * 1000);
+      await recordForeignWidgetHost(7, 'two.example');
+
+      expect(await getForeignWidgetHost(7)).toEqual({
+        at: '2026-12-10T12:01:01.000Z',
+        host: 'two.example',
+      });
+    });
+
+    it('should report a Redis failure and not throw', async () => {
+      const failure = new Error('Redis down');
+      vi.mocked(getRedisClient).mockReturnValue({
+        set: vi.fn().mockRejectedValue(failure),
+      } as never);
+
+      await expect(recordForeignWidgetHost(7, 'other.example')).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        { error: failure, projectId: 7 },
+        'Failed to record foreign widget host'
+      );
+      expect(captureError).toHaveBeenCalledWith(failure, {
+        action: 'recordForeignWidgetHost',
+        projectId: 7,
+      });
+    });
+  });
+
+  describe('getForeignWidgetHost', () => {
+    it('should return null when no foreign site was seen', async () => {
+      expect(await getForeignWidgetHost(7)).toBeNull();
     });
   });
 

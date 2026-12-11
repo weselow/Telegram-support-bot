@@ -2,8 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { recordProjectEvent } from '../../../services/project-event.service.js';
 import { checkKeyRateLimit } from '../../../services/rate-limit.service.js';
+import { recordForeignWidgetHost } from '../../../services/widget-presence.service.js';
 
 vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
+
+vi.mock('../../../services/widget-presence.service.js', () => ({
+  recordForeignWidgetHost: vi.fn(),
+}));
 
 vi.mock('../../../services/rate-limit.service.js', () => ({
   checkKeyRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 0, resetInSeconds: 60 }),
@@ -323,6 +328,39 @@ describe('widget-project', () => {
         success: false,
         error: { code: 'CORS_ERROR', message: 'Origin not allowed' },
       });
+    });
+
+    it('should remember the host of a foreign origin for the project', async () => {
+      await fastify.inject({
+        method: 'GET',
+        url: `/probe?key=${KEY_A}`,
+        headers: { origin: 'https://Shop-B.test:8443' },
+      });
+
+      expect(recordForeignWidgetHost).toHaveBeenCalledWith(2, 'shop-b.test:8443');
+    });
+
+    it('should skip an origin that cannot be parsed', async () => {
+      const response = await fastify.inject({
+        method: 'GET',
+        url: `/probe?key=${KEY_A}`,
+        headers: { origin: 'not a url' },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(recordForeignWidgetHost).not.toHaveBeenCalled();
+    });
+
+    it('should not remember the host when the rate limit is exceeded', async () => {
+      vi.mocked(checkKeyRateLimit).mockResolvedValueOnce({ allowed: false, remaining: 0, resetInSeconds: 30 });
+
+      await fastify.inject({
+        method: 'GET',
+        url: `/probe?key=${KEY_A}`,
+        headers: { origin: 'https://shop-b.test' },
+      });
+
+      expect(recordForeignWidgetHost).not.toHaveBeenCalled();
     });
 
     it('should not write the foreign origin event when the rate limit is exceeded', async () => {

@@ -60,7 +60,10 @@ vi.mock('../../../db/repositories/user.repository.js', () => ({
   userRepository: { countOpenByProject: vi.fn() },
 }));
 vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
-vi.mock('../../../services/widget-presence.service.js', () => ({ getWidgetPresence: vi.fn() }));
+vi.mock('../../../services/widget-presence.service.js', () => ({
+  getWidgetPresence: vi.fn(),
+  getForeignWidgetHost: vi.fn(),
+}));
 vi.mock('../../../db/repositories/message.repository.js', () => ({
   messageRepository: { findFirstWebVisitorDelivery: vi.fn() },
 }));
@@ -74,7 +77,10 @@ import { projectDomainRepository } from '../../../db/repositories/project-domain
 import { telegramConnectionRepository } from '../../../db/repositories/telegram-connection.repository.js';
 import { saveWizardBot } from '../../../services/wizard-bot.service.js';
 import { issueGroupCode } from '../../../services/wizard-group.service.js';
-import { getWidgetPresence } from '../../../services/widget-presence.service.js';
+import {
+  getForeignWidgetHost,
+  getWidgetPresence,
+} from '../../../services/widget-presence.service.js';
 import { messageRepository } from '../../../db/repositories/message.repository.js';
 import { userRepository } from '../../../db/repositories/user.repository.js';
 import { stopProjectBot } from '../../../bot/bot-registry.js';
@@ -156,6 +162,7 @@ describe('admin-projects', () => {
       Promise.resolve(accounts.get(id) ?? null)
     );
     vi.mocked(userRepository.countOpenByProject).mockResolvedValue(new Map());
+    vi.mocked(getForeignWidgetHost).mockResolvedValue(null);
     app = Fastify();
     await app.register(adminRoutes);
     await app.ready();
@@ -841,6 +848,7 @@ describe('admin-projects', () => {
           scriptUrl: expect.stringMatching(/^https?:\/\/.+\/chat-widget\/chat-widget\.js$/) as string,
           presence: null,
           hostAllowed: false,
+          foreign: null,
         },
       });
       expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
@@ -868,6 +876,30 @@ describe('admin-projects', () => {
 
       expect(response.json()).toMatchObject({ data: { hostAllowed: false, presence: { host: 'other.example' } } });
       expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
+    });
+
+    it('should give the foreign host the widget was opened from', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({}));
+      vi.mocked(getWidgetPresence).mockResolvedValue(null);
+      vi.mocked(getForeignWidgetHost).mockResolvedValue({ at: '2026-12-11T07:00:00Z', host: 'other.example' });
+
+      const response = await call();
+
+      expect(response.json()).toMatchObject({
+        data: { presence: null, hostAllowed: false, foreign: { host: 'other.example' } },
+      });
+      expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
+    });
+
+    it('should answer without the foreign host when Redis fails on it', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({}));
+      vi.mocked(getWidgetPresence).mockResolvedValue(null);
+      vi.mocked(getForeignWidgetHost).mockRejectedValue(new Error('redis down'));
+
+      const response = await call();
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ data: { foreign: null } });
     });
 
     it('should keep the snippet mark when domains change', async () => {

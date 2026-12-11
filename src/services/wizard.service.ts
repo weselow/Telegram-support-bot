@@ -6,7 +6,11 @@ import { telegramConnectionRepository } from '../db/repositories/telegram-connec
 import { toProjectDomain, toUnicodeHost } from '../utils/domain.js';
 import { isOriginAllowedForProject } from '../utils/cors.js';
 import { logger } from '../utils/logger.js';
-import { getWidgetPresence, type WidgetPresence } from './widget-presence.service.js';
+import {
+  getForeignWidgetHost,
+  getWidgetPresence,
+  type WidgetPresence,
+} from './widget-presence.service.js';
 
 /**
  * Мастер подключения проекта: шаги, их отметки в projects.wizard_steps и
@@ -196,13 +200,18 @@ export interface WizardSnippet {
   presence: WidgetPresence | null;
   /** Сигнал пришёл с адреса из списка проекта */
   hostAllowed: boolean;
+  /** Последний адрес не из списка, с которого открывали виджет; null — не открывали */
+  foreign: WidgetPresence | null;
 }
 
-async function readPresence(projectId: number): Promise<WidgetPresence | null> {
+async function readSignal(
+  projectId: number,
+  read: (projectId: number) => Promise<WidgetPresence | null>
+): Promise<WidgetPresence | null> {
   try {
-    return await getWidgetPresence(projectId);
+    return await read(projectId);
   } catch (error) {
-    logger.warn({ error, projectId }, 'Wizard snippet: widget presence unavailable');
+    logger.warn({ error, projectId }, 'Wizard snippet: widget signal unavailable');
     return null;
   }
 }
@@ -214,7 +223,8 @@ async function readPresence(projectId: number): Promise<WidgetPresence | null> {
  * сигнала нет, а не ошибка: страница продолжает ждать.
  */
 export async function getSnippetState(project: Project, scriptUrl: string): Promise<WizardSnippet> {
-  const presence = await readPresence(project.id);
+  const presence = await readSignal(project.id, getWidgetPresence);
+  const foreign = await readSignal(project.id, getForeignWidgetHost);
   let hostAllowed = false;
   if (presence !== null) {
     const domains = await projectDomainRepository.findByProjectId(project.id);
@@ -227,7 +237,7 @@ export async function getSnippetState(project: Project, scriptUrl: string): Prom
   if (hostAllowed && marks.snippet === undefined) {
     await projectRepository.updateWizardSteps(project.id, markStepDone(marks, 'snippet'));
   }
-  return { publicKey: project.publicKey, scriptUrl, presence, hostAllowed };
+  return { publicKey: project.publicKey, scriptUrl, presence, hostAllowed, foreign };
 }
 
 /** Шаг «Первое сообщение» */

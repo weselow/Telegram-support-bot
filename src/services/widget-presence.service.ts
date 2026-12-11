@@ -55,6 +55,31 @@ export async function recordWidgetPresence(projectId: number, host: string): Pro
   }
 }
 
+function foreignKey(projectId: number): string {
+  return `widget:foreign:${String(projectId)}`;
+}
+
+/**
+ * Запомнить, что виджет проекта открыли с адреса не из списка проекта: адрес
+ * нужен шагу мастера «Код на сайт», чтобы предложить его добавить. Пишет
+ * вызывающий после своей проверки частоты. Сбой Redis не бросает: error в журнал.
+ */
+export async function recordForeignWidgetHost(projectId: number, host: string): Promise<void> {
+  try {
+    const seen: WidgetPresence = { at: new Date().toISOString(), host };
+    await getRedisClient().set(foreignKey(projectId), JSON.stringify(seen), 'EX', PRESENCE_TTL_SECONDS);
+  } catch (error) {
+    logger.error({ error, projectId }, 'Failed to record foreign widget host');
+    captureError(error, { action: 'recordForeignWidgetHost', projectId });
+  }
+}
+
+/** Последний чужой адрес, с которого открывали виджет проекта; null — за 30 дней не было. Ошибка Redis пробрасывается */
+export async function getForeignWidgetHost(projectId: number): Promise<WidgetPresence | null> {
+  const data = await getRedisClient().get(foreignKey(projectId));
+  return data ? (JSON.parse(data) as WidgetPresence) : null;
+}
+
 /** Последняя отметка виджета проекта; null — за 30 дней виджет не загружался. Ошибка Redis пробрасывается */
 export async function getWidgetPresence(projectId: number): Promise<WidgetPresence | null> {
   const data = await getRedisClient().get(presenceKey(projectId));
