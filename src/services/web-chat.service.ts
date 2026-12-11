@@ -526,8 +526,13 @@ export async function processLinkToken(
     return null;
   }
 
-  // Mark token as used
-  await webLinkTokenRepository.markUsed(linkToken.id);
+  if (!(await webLinkTokenRepository.consume(linkToken.id))) {
+    logger.warn(
+      { linkTokenId: linkToken.id, userId: visitor.id },
+      'Ссылка привязки Telegram уже использована или просрочена'
+    );
+    return null;
+  }
 
   // Link Telegram account to web user
   const user = await userRepository.linkTelegramAccount(

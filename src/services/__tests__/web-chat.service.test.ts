@@ -49,7 +49,7 @@ vi.mock('../../db/repositories/web-link-token.repository.js', () => ({
   webLinkTokenRepository: {
     create: vi.fn(),
     findValidByToken: vi.fn(),
-    markUsed: vi.fn(),
+    consume: vi.fn(),
   },
 }));
 
@@ -135,7 +135,7 @@ describe('web-chat.service', () => {
   let webLinkTokenRepository: {
     create: Mock;
     findValidByToken: Mock;
-    markUsed: Mock;
+    consume: Mock;
   };
   let bot: {
     api: { sendMessage: Mock; sendPhoto: Mock; sendDocument: Mock };
@@ -1376,16 +1376,42 @@ describe('web-chat.service', () => {
   describe('processLinkToken', () => {
     const account = { tgUserId: BigInt(123456), tgUsername: 'johndoe', tgFirstName: 'John' };
 
+    it('should refuse to link when another request has consumed the token', async () => {
+      const { logger } = await import('../../utils/logger.js');
+      webLinkTokenRepository.findValidByToken.mockResolvedValue({
+        id: 'token-1',
+        token: 'abc123',
+        userId: 'user-1',
+        expiresAt: new Date(Date.now() + 60_000),
+        usedAt: null,
+        createdAt: new Date(),
+      });
+      userRepository.findById.mockResolvedValue(mockUser);
+      webLinkTokenRepository.consume.mockResolvedValue(false);
+      userRepository.linkTelegramAccount.mockResolvedValue({ ...mockUser, ...account });
+
+      const result = await processLinkToken('abc123', 1, account);
+
+      expect(result).toBeNull();
+      expect(webLinkTokenRepository.consume).toHaveBeenCalledWith('token-1');
+      expect(userRepository.linkTelegramAccount).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        { linkTokenId: 'token-1', userId: 'user-1' },
+        'Ссылка привязки Telegram уже использована или просрочена'
+      );
+    });
+
     it('should link telegram account when token valid', async () => {
       const mockToken = { id: 'token-1', token: 'abc123', userId: 'user-1' };
       const linkedUser = { ...mockUser, tgUserId: BigInt(123456) };
       webLinkTokenRepository.findValidByToken.mockResolvedValue(mockToken);
+      webLinkTokenRepository.consume.mockResolvedValue(true);
       userRepository.findById.mockResolvedValue(mockUser);
       userRepository.linkTelegramAccount.mockResolvedValue(linkedUser);
 
       const result = await processLinkToken('abc123', 1, account);
 
-      expect(webLinkTokenRepository.markUsed).toHaveBeenCalledWith('token-1');
+      expect(webLinkTokenRepository.consume).toHaveBeenCalledWith('token-1');
       expect(userRepository.linkTelegramAccount).toHaveBeenCalledWith(
         'user-1',
         BigInt(123456),
@@ -1401,7 +1427,7 @@ describe('web-chat.service', () => {
       const result = await processLinkToken('invalid', 1, { ...account, tgUsername: null });
 
       expect(result).toBeNull();
-      expect(webLinkTokenRepository.markUsed).not.toHaveBeenCalled();
+      expect(webLinkTokenRepository.consume).not.toHaveBeenCalled();
     });
 
     it('should refuse the link of project A opened in the bot of project B and keep it', async () => {
@@ -1416,7 +1442,7 @@ describe('web-chat.service', () => {
       const result = await processLinkToken('abc123', 2, account);
 
       expect(result).toBeNull();
-      expect(webLinkTokenRepository.markUsed).not.toHaveBeenCalled();
+      expect(webLinkTokenRepository.consume).not.toHaveBeenCalled();
       expect(userRepository.linkTelegramAccount).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
         { botProjectId: 2, visitorProjectId: 1, userId: 'user-1' },
@@ -1433,7 +1459,7 @@ describe('web-chat.service', () => {
       userRepository.findById.mockResolvedValue(null);
 
       expect(await processLinkToken('abc123', 1, account)).toBeNull();
-      expect(webLinkTokenRepository.markUsed).not.toHaveBeenCalled();
+      expect(webLinkTokenRepository.consume).not.toHaveBeenCalled();
     });
   });
 });

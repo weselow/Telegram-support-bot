@@ -34,11 +34,13 @@ export const webLinkTokenRepository = {
     });
   },
 
-  async markUsed(id: string): Promise<WebLinkToken> {
-    return prisma.webLinkToken.update({
-      where: { id },
-      data: { usedAt: new Date() },
+  async consume(id: string): Promise<boolean> {
+    const now = new Date();
+    const result = await prisma.webLinkToken.updateMany({
+      where: { id, usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now },
     });
+    return result.count === 1;
   },
 
   async deleteExpired(): Promise<number> {
