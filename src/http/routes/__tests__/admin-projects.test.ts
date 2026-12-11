@@ -8,6 +8,7 @@ const { env } = vi.hoisted(() => ({
     NODE_ENV: 'test' as const,
     SERVICE_BOT_USERNAME: 'service_bot',
     SERVICE_OWNER_TG_IDS: [111n],
+    WIDGET_DOMAIN: undefined as string | undefined,
   },
 }));
 
@@ -150,6 +151,7 @@ describe('admin-projects', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    env.WIDGET_DOMAIN = undefined;
     accounts = new Map([
       [4, account({})],
       [5, account({ id: 5, tgUserId: 777n, status: 'PENDING' })],
@@ -852,6 +854,18 @@ describe('admin-projects', () => {
         },
       });
       expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
+    });
+
+    it('should build the script url from the widget domain', async () => {
+      env.WIDGET_DOMAIN = 'widget.example';
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ publicKey: KEY }));
+      vi.mocked(getWidgetPresence).mockResolvedValue(null);
+
+      const response = await call();
+
+      expect(response.json()).toMatchObject({
+        data: { scriptUrl: 'https://widget.example/chat-widget/chat-widget.js' },
+      });
     });
 
     it('should mark the snippet step when the widget signal came from a project domain', async () => {

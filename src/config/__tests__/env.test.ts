@@ -64,6 +64,16 @@ describe('env', () => {
       ).toEqual([]);
     });
 
+    it('should keep WIDGET_DOMAIN when it is set', () => {
+      expect(
+        envSchema.parse({ ...BASE_ENV, WIDGET_DOMAIN: 'widget.example.com' }).WIDGET_DOMAIN
+      ).toBe('widget.example.com');
+    });
+
+    it('should treat an empty WIDGET_DOMAIN as not set', () => {
+      expect(envSchema.parse({ ...BASE_ENV, WIDGET_DOMAIN: '' }).WIDGET_DOMAIN).toBeUndefined();
+    });
+
     it('should reject an unknown BOT_UPDATES_MODE', () => {
       expect(issuePaths({ ...BASE_ENV, BOT_UPDATES_MODE: 'both' })).toEqual(['BOT_UPDATES_MODE']);
     });
