@@ -1,0 +1,42 @@
+/* Лиды: список с поиском и отбором (макет docs/saas-platform/mockups/leads.html) */
+.table { width: 100%; border-collapse: collapse; }
+.table th { text-align: left; font-size: 12px; font-weight: 500; color: var(--color-ash-helper); padding: 0 12px 8px 0; border-bottom: 1px solid var(--color-stone-divider); }
+.table td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--color-stone-divider); vertical-align: top; }
+.table tr:last-child td { border-bottom: 0; }
+.table td:last-child, .table th:last-child { padding-right: 0; }
+.table tr.row-link:hover td { background: var(--color-fog-surface); }
+.scroll-x { overflow-x: auto; }
+.cut { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.toolbar .input { width: auto; flex: 1 1 220px; max-width: 320px; }
+.toolbar .push { margin-left: auto; }
+.chip { font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; padding: 5px 14px; border-radius: var(--radius-buttons); border: 1px solid var(--color-stone-divider); background: var(--surface-card); color: var(--color-slate-caption); }
+.chip[aria-pressed="true"] { border-color: var(--color-royal-signal); color: var(--color-royal-signal); background: var(--surface-wash); }
+.chip:focus-visible { outline: 2px solid var(--color-azure-focus); outline-offset: 2px; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+
+.lead-name { display: flex; align-items: center; gap: 8px; }
+.lead-phone { white-space: nowrap; }
+.leads-note { margin-top: 12px; }
+.leads-toggle-error { margin-bottom: 16px; }
+
+/* Переключатель «Обработан»: флажок, нарисованный дорожкой */
+.switch { position: relative; display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch i {
+  flex: none; position: relative; width: 36px; height: 20px; margin-top: 1px;
+  border-radius: 9999px; background: var(--color-stone-divider); transition: background .15s;
+}
+.switch i::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; box-shadow: var(--shadow-sm-2); transition: left .15s;
+}
+.switch input:checked + i { background: var(--color-royal-signal); }
+.switch input:checked + i::after { left: 18px; }
+.switch input:focus-visible + i { outline: 2px solid var(--color-azure-focus); outline-offset: 2px; }
+.switch input:disabled + i { opacity: .6; }
+
+@media (max-width: 860px) {
+  .table .hide-narrow { display: none; }
+}

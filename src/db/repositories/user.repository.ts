@@ -11,6 +11,69 @@ export interface CreateUserData {
   sourceCity?: string | undefined;
 }
 
+/** Отбор лидов: все, новые (не отмечены) или обработанные */
+export type LeadState = 'all' | 'new' | 'handled';
+
+export interface LeadFilter {
+  /** Поиск по имени, имени в Telegram и телефону; пустая строка — без поиска */
+  search: string;
+  state: LeadState;
+}
+
+/** Лид с текстом его первого сообщения в чат */
+export type LeadRow = User & { messages: { text: string | null }[] };
+
+export interface LeadPage {
+  rows: LeadRow[];
+  total: number;
+}
+
+/** Лид — посетитель проекта с телефоном или Telegram */
+const HAS_CONTACT: Prisma.UserWhereInput = {
+  OR: [{ phone: { not: null } }, { tgUserId: { not: null } }],
+};
+
+/** Условие отбора лидов; projectId — только из проверенного проекта */
+function leadWhere(projectId: number, filter: LeadFilter): Prisma.UserWhereInput {
+  const and: Prisma.UserWhereInput[] = [HAS_CONTACT];
+  if (filter.state === 'new') {
+    and.push({ leadHandledAt: null });
+  } else if (filter.state === 'handled') {
+    and.push({ leadHandledAt: { not: null } });
+  }
+  if (filter.search !== '') {
+    const contains = { contains: filter.search, mode: 'insensitive' as const };
+    const match: Prisma.UserWhereInput[] = [
+      { tgFirstName: contains },
+      { tgUsername: contains },
+      { phone: contains },
+    ];
+    const digits = filter.search.replace(/\D/g, '');
+    if (digits.length >= 3 && digits !== filter.search) {
+      match.push({ phone: { contains: digits } });
+    }
+    and.push({ OR: match });
+  }
+  return { projectId, AND: and };
+}
+
+/** Свежие контакты сверху; у лида без времени контакта (старые записи) — по времени появления */
+const LEAD_ORDER: Prisma.UserOrderByWithRelationInput[] = [
+  { contactReceivedAt: { sort: 'desc', nulls: 'last' } },
+  { createdAt: 'desc' },
+  { id: 'asc' },
+];
+
+/** Первое сообщение посетителя — без заметок сотрудников и ответов */
+const FIRST_MESSAGE = {
+  messages: {
+    where: { direction: 'USER_TO_SUPPORT' as const, isInternal: false, text: { not: null } },
+    orderBy: { createdAt: 'asc' as const },
+    take: 1,
+    select: { text: true },
+  },
+};
+
 export interface CreateWebUserData {
   projectId: number;
   webSessionId: string;
@@ -35,6 +98,48 @@ async function updateWithContact(id: string, data: Prisma.UserUpdateInput): Prom
 }
 
 export const userRepository = {
+  /** Страница лидов проекта по отбору и общее число подходящих */
+  async findLeadPage(
+    projectId: number,
+    filter: LeadFilter,
+    page: { skip: number; take: number }
+  ): Promise<LeadPage> {
+    const where = leadWhere(projectId, filter);
+    const [rows, total] = await prisma.$transaction([
+      prisma.user.findMany({
+        where,
+        orderBy: LEAD_ORDER,
+        skip: page.skip,
+        take: page.take,
+        include: FIRST_MESSAGE,
+      }),
+      prisma.user.count({ where }),
+    ]);
+    return { rows, total };
+  },
+
+  /** Лиды проекта по отбору для выгрузки, не больше limit */
+  async findLeadsForExport(projectId: number, filter: LeadFilter, limit: number): Promise<LeadRow[]> {
+    return prisma.user.findMany({
+      where: leadWhere(projectId, filter),
+      orderBy: LEAD_ORDER,
+      take: limit,
+      include: FIRST_MESSAGE,
+    });
+  },
+
+  /**
+   * Отметить лид обработанным (handledAt — время) или снять отметку (null).
+   * Чужой проект, посетитель без контактов или нет такого — false, ничего не меняется.
+   */
+  async setLeadHandled(projectId: number, id: string, handledAt: Date | null): Promise<boolean> {
+    const { count } = await prisma.user.updateMany({
+      where: { id, projectId, ...HAS_CONTACT },
+      data: { leadHandledAt: handledAt },
+    });
+    return count > 0;
+  },
+
   /**
    * Открытые обращения (не CLOSED) по проектам — одним запросом с группировкой.
    * Проекта без открытых обращений в ответе нет.
