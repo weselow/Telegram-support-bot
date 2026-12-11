@@ -333,7 +333,9 @@ export async function handleOnboardingCallback(ctx: BotContext): Promise<boolean
 
   const user = await userRepository.findByTgUserId(ctx.project.projectId, tgUserId);
   if (!user) {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.userNotFound });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.userNotFound'),
+    });
     return true;
   }
 

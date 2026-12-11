@@ -2,6 +2,7 @@ import { isVisitorOfBotProject, supportDeskOf, type BotContext } from '../contex
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { autoChangeStatus } from '../../services/status.service.js';
 import { messages } from '../../config/messages.js';
+import { getVisitorText } from '../../services/visitor-texts.service.js';
 import { logger } from '../../utils/logger.js';
 
 function parseResolveCallback(data: string): string | null {
@@ -44,18 +45,24 @@ export async function resolveCallbackHandler(ctx: BotContext): Promise<void> {
 
   const user = await userRepository.findById(userId);
   if (!user || !isVisitorOfBotProject(ctx, user)) {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.ticketNotFound });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.ticketNotFound'),
+    });
     return;
   }
 
   // Verify the callback is from the ticket owner
   if (user.tgUserId !== BigInt(ctx.from.id)) {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.notYourTicket });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.notYourTicket'),
+    });
     return;
   }
 
   if (user.status === 'CLOSED') {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.alreadyClosed });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.alreadyClosed'),
+    });
     return;
   }
 
@@ -63,13 +70,17 @@ export async function resolveCallbackHandler(ctx: BotContext): Promise<void> {
   const result = await autoChangeStatus(supportDeskOf(ctx), user, 'CLIENT_RESOLVED');
 
   if (result.changed) {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.thanksClosed });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.thanksClosed'),
+    });
 
     // Notify in topic (only if user has a topic)
     if (user.topicId) {
       await notifyTopic(ctx, userId, user.topicId);
     }
   } else {
-    await ctx.answerCallbackQuery({ text: messages.callbacks.closeError });
+    await ctx.answerCallbackQuery({
+      text: await getVisitorText(ctx.project.projectId, 'callbacks.closeError'),
+    });
   }
 }

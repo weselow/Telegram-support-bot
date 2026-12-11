@@ -109,6 +109,7 @@ const PROJECT_TEXTS = {
   'ticketCreateError': 'Проект не открыл обращение',
   'deliveryFailed': 'Проект не доставил',
   'unsupportedMessageType': 'Проект не понял сообщение',
+  'callbacks.userNotFound': 'Проект не нашёл посетителя',
 };
 
 type MockContext = {
@@ -628,6 +629,20 @@ describe('onboarding', () => {
         BigInt(123456),
         expect.objectContaining({ step: 'awaiting_phone' }),
       );
+    });
+
+    it('should answer a button of a missing visitor with the text of the project', async () => {
+      callbackCtx.callbackQuery.data = 'onboard_phone_yes';
+      findByTgUserId.mockResolvedValue(null);
+      findProject.mockResolvedValue({ ...PROJECT_ROW, texts: PROJECT_TEXTS });
+
+      const handled = await handleOnboardingCallback(callbackCtx as unknown as BotContext);
+
+      expect(handled).toBe(true);
+      expect(callbackCtx.answerCallbackQuery).toHaveBeenCalledWith({
+        text: 'Проект не нашёл посетителя',
+      });
+      expect(callbackCtx.editMessageReplyMarkup).not.toHaveBeenCalled();
     });
 
     it.each([
