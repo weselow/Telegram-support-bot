@@ -223,6 +223,17 @@ describe('autoclose.worker', () => {
       expect(notify).toHaveBeenCalledWith(user, defaultSettings.autoclose.days);
     });
 
+    it('should tell the widget about the closed status through the channel module', async () => {
+      // Посетитель начал в виджете и привязал личку: статус нужен виджету
+      const user = buildVisitor({ tgUserId: 777n, webSessionId: 'session-1' });
+      findById.mockResolvedValue(user);
+      const notify = vi.spyOn(visitorChannels.WEB, 'notifyStatusChanged').mockResolvedValue();
+
+      await runJob();
+
+      expect(notify).toHaveBeenCalledWith(user, 'CLOSED');
+    });
+
     it('should write to the support topic whatever the visitor channel', async () => {
       findById.mockResolvedValue(buildVisitor({ webSessionId: 'session-1' }));
 
@@ -240,7 +251,9 @@ describe('autoclose.worker', () => {
       await runJob();
 
       expect(sendMessage).not.toHaveBeenCalledWith(expect.any(Number), CLIENT_TEXT);
-      expect(sendToUser).not.toHaveBeenCalled();
+      // Виджету уходит только новый статус, без текста автозакрытия
+      expect(sendToUser).toHaveBeenCalledTimes(1);
+      expect(sendToUser).toHaveBeenCalledWith('user-1', 'status', { status: 'CLOSED' });
     });
 
     it('should still write to the topic when the personal chat refuses the message', async () => {
