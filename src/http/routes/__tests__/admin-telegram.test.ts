@@ -4,6 +4,7 @@ import type { Project } from '../../../generated/prisma/client.js';
 
 vi.mock('../../../services/telegram-settings.service.js', () => ({
   getTelegramSettings: vi.fn(),
+  getTelegramBotUsername: vi.fn(),
   checkTelegramSettings: vi.fn(),
   replaceBotToken: vi.fn(),
   reportTelegramSettingsFailure: vi.fn(),
@@ -27,6 +28,7 @@ import { adminTelegramRoutes } from '../admin/telegram.js';
 import {
   checkTelegramSettings,
   getTelegramSettings,
+  getTelegramBotUsername,
   replaceBotToken,
   reportTelegramSettingsFailure,
 } from '../../../services/telegram-settings.service.js';
@@ -40,6 +42,7 @@ describe('admin-telegram', () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     vi.mocked(getTelegramSettings).mockResolvedValue(view);
+    vi.mocked(getTelegramBotUsername).mockResolvedValue('support_bot');
     vi.mocked(checkTelegramSettings).mockResolvedValue(view);
     vi.mocked(replaceBotToken).mockResolvedValue(null);
     app = Fastify();
@@ -85,7 +88,6 @@ describe('admin-telegram', () => {
   });
 
   it.each([
-    ['TOKEN_REJECTED', 400],
     ['TELEGRAM_UNAVAILABLE', 502],
     ['BOT_NOT_CONNECTED', 409],
     ['OTHER_BOT', 409],
@@ -96,6 +98,27 @@ describe('admin-telegram', () => {
     expect(response.statusCode).toBe(status);
     expect(response.json()).toMatchObject({ error: { code: refusal } });
     expect(response.body).not.toContain(token);
+  });
+
+  it('should answer 400 TOKEN_REJECTED when Telegram does not accept the token', async () => {
+    vi.mocked(replaceBotToken).mockResolvedValue('TOKEN_REJECTED');
+    const response = await app.inject({ method: 'PUT', url: `${PATH}/token`, payload: { token } });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: { code: 'TOKEN_REJECTED' } });
+  });
+
+  it('should name the connected bot in the OTHER_BOT refusal', async () => {
+    vi.mocked(replaceBotToken).mockResolvedValue('OTHER_BOT');
+    vi.mocked(getTelegramBotUsername).mockResolvedValue('original_bot');
+    const response = await app.inject({ method: 'PUT', url: `${PATH}/token`, payload: { token } });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'OTHER_BOT',
+        message: 'Это токен другого бота. Подойдёт только токен @original_bot.',
+      },
+    });
+    expect(getTelegramSettings).not.toHaveBeenCalled();
   });
 
   it.each(['GET', 'POST', 'PUT'] as const)(

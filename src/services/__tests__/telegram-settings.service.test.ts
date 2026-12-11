@@ -36,6 +36,7 @@ import { captureError } from '../../config/sentry.js';
 import { logger } from '../../utils/logger.js';
 import {
   checkTelegramSettings,
+  getTelegramBotUsername,
   getTelegramSettings,
   replaceBotToken,
 } from '../telegram-settings.service.js';
@@ -95,13 +96,19 @@ describe('telegram-settings.service', () => {
     });
   });
 
-  it('should refuse the token of another bot and change nothing', async () => {
+  it('should refuse the token of another bot with 409 OTHER_BOT and change nothing', async () => {
     vi.mocked(askTelegram).mockResolvedValue({ ...me, id: 999999 });
     expect(await replaceBotToken(project, token)).toBe('OTHER_BOT');
     expect(connections.update).not.toHaveBeenCalled();
     expect(connectProjectBot).not.toHaveBeenCalled();
     expect(forgetProjectBotInfo).not.toHaveBeenCalled();
     expect(recordProjectEvent).not.toHaveBeenCalled();
+  });
+
+  it('should read the connected bot username without consulting the registry', async () => {
+    expect(await getTelegramBotUsername(project)).toBe('support_bot');
+    expect(getProjectBot).not.toHaveBeenCalled();
+    expect(checkProjectConnection).not.toHaveBeenCalled();
   });
 
   it.each(['TOKEN_REJECTED', 'TELEGRAM_UNAVAILABLE'] as const)(
@@ -119,11 +126,16 @@ describe('telegram-settings.service', () => {
     expect(connections.update).not.toHaveBeenCalled();
   });
 
-  it('should keep the new token when the bot does not start without leaking the token', async () => {
+  it('should answer 502 WEBHOOK_FAILED when the bot does not start, keeping the new token', async () => {
     vi.mocked(connectProjectBot).mockRejectedValue(new Error(`https://telegram/bot${token}`));
     expect(await replaceBotToken(project, token)).toBe('WEBHOOK_FAILED');
     expect(connections.update).toHaveBeenCalled();
     expect(recordProjectEvent).not.toHaveBeenCalled();
+  });
+
+  it('should not write the token to the log or the answer', async () => {
+    vi.mocked(connectProjectBot).mockRejectedValue(new Error(`https://telegram/bot${token}`));
+    expect(JSON.stringify(await replaceBotToken(project, token))).not.toContain(token);
     const calls = [
       ...vi.mocked(logger.error).mock.calls,
       ...vi.mocked(logger.warn).mock.calls,
@@ -141,13 +153,37 @@ describe('telegram-settings.service', () => {
       ...connection,
       status: 'TOKEN_REVOKED',
     });
-    await replaceBotToken(project, token);
-    expect(connections.update).toHaveBeenCalledWith(
-      10,
-      expect.objectContaining({ status: 'ACTIVE' })
+    vi.mocked(connectProjectBot).mockRejectedValueOnce(new Error('network'));
+    expect(await replaceBotToken(project, token)).toBe('WEBHOOK_FAILED');
+    expect(await replaceBotToken(project, token)).toBeNull();
+    expect(connections.update).toHaveBeenNthCalledWith(3, 10, { status: 'ACTIVE' });
+    expect(vi.mocked(connections.update).mock.invocationCallOrder[2]).toBeGreaterThan(
+      vi.mocked(connectProjectBot).mock.invocationCallOrder[1] ?? 0
     );
     expect(scheduleConnectionResend).toHaveBeenCalledWith(10, time);
+    expect(scheduleConnectionResend).toHaveBeenCalledTimes(1);
+    expect(recordProjectEvent).toHaveBeenCalledExactlyOnceWith(10, {
+      kind: 'BOT',
+      code: 'BOT_TOKEN_REPLACED',
+      severity: 'INFO',
+    });
     expect(setConnectionStatus).not.toHaveBeenCalled();
+  });
+
+  it('should keep the revoked status and schedule nothing when the bot does not start', async () => {
+    vi.mocked(connections.findByProjectId).mockResolvedValue({
+      ...connection,
+      status: 'TOKEN_REVOKED',
+    });
+    vi.mocked(connectProjectBot).mockRejectedValue(new Error('network'));
+    expect(await replaceBotToken(project, token)).toBe('WEBHOOK_FAILED');
+    expect(connections.update).toHaveBeenCalledExactlyOnceWith(10, {
+      botToken: token,
+      botName: me.first_name,
+      botUsername: me.username,
+    });
+    expect(scheduleConnectionResend).not.toHaveBeenCalled();
+    expect(recordProjectEvent).not.toHaveBeenCalled();
   });
 
   it('should give the bot, the group, who linked it and the rights without secrets', async () => {
@@ -251,6 +287,12 @@ describe('telegram-settings.service', () => {
     expect((await getTelegramSettings(project)).group?.rights).toBe(
       error_code === 403 ? 'not-in-group' : null
     );
+    if (error_code === 403) {
+      expect(logger.warn).toHaveBeenCalled();
+      expect(captureError).not.toHaveBeenCalled();
+    } else {
+      expect(captureError).toHaveBeenCalled();
+    }
   });
 
   it('should check the connection and save the new status', async () => {
@@ -263,5 +305,7 @@ describe('telegram-settings.service', () => {
     vi.mocked(checkProjectConnection).mockRejectedValue(new Error('Бот проекта не запущен'));
     expect((await checkTelegramSettings(project)).group?.rights).toBeNull();
     expect(setConnectionStatus).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
   });
 });

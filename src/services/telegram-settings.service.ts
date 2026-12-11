@@ -49,14 +49,22 @@ function telegramErrorCode(error: unknown): number | undefined {
     : undefined;
 }
 
+function failureContext(error: unknown, projectId: number, action: string) {
+  return {
+    projectId,
+    action,
+    code: telegramErrorCode(error),
+    trace_id: `telegram-settings:${String(projectId)}`,
+  };
+}
+
 export function reportTelegramSettingsFailure(
   error: unknown,
   projectId: number,
   action: string,
   level: 'warn' | 'error' = 'warn'
 ): void {
-  const code = telegramErrorCode(error);
-  const context = { projectId, action, code, trace_id: `telegram-settings:${String(projectId)}` };
+  const context = failureContext(error, projectId, action);
   logger[level](context, 'Не удалось выполнить действие с Telegram');
   captureError(new Error('Не удалось выполнить действие с Telegram'), context);
 }
@@ -92,10 +100,15 @@ async function inspectRights(
     if (rights === null) return unknown;
     return { rights, checkedAt: new Date().toISOString() };
   } catch (error) {
+    if (telegramErrorCode(error) === 403) {
+      logger.warn(
+        failureContext(error, connection.projectId, 'inspectTelegramRights'),
+        'Бот не видит группу'
+      );
+      return { rights: 'not-in-group', checkedAt: new Date().toISOString() };
+    }
     reportTelegramSettingsFailure(error, connection.projectId, 'inspectTelegramRights');
-    return telegramErrorCode(error) === 403
-      ? { rights: 'not-in-group', checkedAt: new Date().toISOString() }
-      : unknown;
+    return unknown;
   }
 }
 
@@ -133,6 +146,11 @@ async function linkedBy(project: Project, connection: TelegramConnection) {
     : { name: `сотрудник (${String(connection.groupLinkedByTgUserId)})`, username: null };
 }
 
+/** Имя прежнего бота для отказа OTHER_BOT, без обращения к Telegram и реестру. */
+export async function getTelegramBotUsername(project: Project): Promise<string | null> {
+  return (await telegramConnectionRepository.findByProjectId(project.id))?.botUsername ?? null;
+}
+
 /** Только выбранные поля: шифр токена и секрет webhook никогда не попадают в ответ. */
 export async function getTelegramSettings(project: Project): Promise<TelegramSettingsView> {
   const connection = await telegramConnectionRepository.findByProjectId(project.id);
@@ -160,7 +178,14 @@ export async function checkTelegramSettings(project: Project): Promise<TelegramS
     const status = await checkProjectConnection(project.id);
     await setConnectionStatus(project.id, status, 'settings_check');
   } catch (error) {
-    reportTelegramSettingsFailure(error, project.id, 'checkTelegramSettings');
+    if (error instanceof Error && error.message === 'Бот проекта не запущен') {
+      logger.warn(
+        failureContext(error, project.id, 'checkTelegramSettings'),
+        'Бот проекта не запущен'
+      );
+    } else {
+      reportTelegramSettingsFailure(error, project.id, 'checkTelegramSettings');
+    }
     const view = await getTelegramSettings(project);
     if (view.group) {
       view.group.rights = null;
@@ -186,9 +211,11 @@ export async function replaceBotToken(
     botToken: token,
     botUsername: me.username,
     botName: me.first_name,
-    ...(current.status === 'TOKEN_REVOKED' ? { status: 'ACTIVE' as const } : {}),
   });
   if (!(await reconnectBot(project.id))) return 'WEBHOOK_FAILED';
+  if (current.status === 'TOKEN_REVOKED') {
+    await telegramConnectionRepository.update(project.id, { status: 'ACTIVE' });
+  }
   await finishTokenReplacement(current);
   return null;
 }

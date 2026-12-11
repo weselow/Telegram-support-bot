@@ -11,7 +11,8 @@ import { isBotToken } from '../wizard/bot-token'
 import '../../styles/telegram-settings.css'
 
 type LoadState =
-  | { status: 'loading' | 'not-found' }
+  | { status: 'loading' }
+  | { status: 'not-found' }
   | { status: 'error'; message: string }
   | { status: 'ready'; view: TelegramSettings }
 const TOKEN_ERRORS: Record<string, string> = {
@@ -224,6 +225,12 @@ const RIGHTS = {
 function GroupProblem({ view, projectId }: ViewProps) {
   const rights = view.group?.rights
   if (view.bot?.status === 'TOKEN_REVOKED') return null
+  if (rights === 'ok')
+    return view.bot?.status === 'GROUP_LOST' ? (
+      <p className="notice">
+        Бот снова видит группу. Нажмите «Проверить связь», чтобы обновить состояние.
+      </p>
+    ) : null
   const noRights = rights === 'not-admin' || rights === 'no-topics-right'
   if (!noRights && view.bot?.status !== 'GROUP_LOST' && rights !== 'not-in-group') return null
   return (
@@ -231,7 +238,7 @@ function GroupProblem({ view, projectId }: ViewProps) {
       <div>
         <h3>
           {noRights
-            ? 'У бота нет прав для работы с темами'
+            ? 'Бот больше не администратор в группе — обращения не доходят'
             : 'Бот больше не видит группу — обращения некуда доставлять'}
         </h3>
         <p>
@@ -248,7 +255,10 @@ function groupState(view: TelegramSettings) {
   if (view.bot?.status === 'TOKEN_REVOKED') return 'не можем проверить, пока не работает бот'
   if (view.group?.rights === 'ok') return `на связи, проверено ${date(view.group.checkedAt)}`
   if (view.group?.rights == null) return 'не можем проверить связь'
-  return `требуется восстановить связь; состояние изменилось ${date(view.bot?.statusChangedAt ?? null)}`
+  const problem = view.group.rights === 'not-in-group' ? 'бот не видит группу' : 'у бота нет прав'
+  return view.bot?.status !== 'ACTIVE' && view.bot?.statusChangedAt
+    ? `${problem} с ${date(view.bot.statusChangedAt)}`
+    : problem
 }
 
 function GroupCard({

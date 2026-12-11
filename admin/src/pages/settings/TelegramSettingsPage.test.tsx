@@ -33,7 +33,7 @@ function open(answers: Record<string, FakeAnswer | FakeAnswer[]> = {}) {
 async function editToken(value = `123456:${'a'.repeat(35)}`) {
   fireEvent.click(await screen.findByRole('button', { name: 'Заменить токен…' }))
   fireEvent.change(screen.getByLabelText('Новый токен бота'), { target: { value } })
-  fireEvent.click(screen.getByRole('button', { name: 'Проверить', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить' }))
 }
 
 describe('TelegramSettingsPage', () => {
@@ -96,7 +96,7 @@ describe('TelegramSettingsPage', () => {
     expect(screen.getByLabelText('Новый токен бота')).toHaveValue('')
   })
 
-  it('should show the lost group with the check action', async () => {
+  it('should show the lost group with the check connection action', async () => {
     open({
       [`GET ${PATH}`]: ok({
         ...view,
@@ -106,6 +106,7 @@ describe('TelegramSettingsPage', () => {
       [`POST ${PATH}/check`]: ok(view),
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('Бот больше не видит группу')
+    expect(screen.getByText(/^бот не видит группу с /)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Проверить связь' }))
     expect(await screen.findByText('Связь проверена')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -115,13 +116,44 @@ describe('TelegramSettingsPage', () => {
     'should show missing rights %s with a link to the journal',
     async (rights) => {
       open({ [`GET ${PATH}`]: ok({ ...view, group: { ...view.group, rights } }) })
-      expect(await screen.findByRole('alert')).toHaveTextContent(/права|право/)
+      expect(await screen.findByRole('heading', { level: 3 })).toHaveTextContent(
+        'Бот больше не администратор в группе — обращения не доходят'
+      )
+      expect(screen.getByText('у бота нет прав')).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Открыть журнал' })).toHaveAttribute(
         'href',
         '/projects/5/logs'
       )
     }
   )
+
+  it('should omit the old active timestamp when the bot cannot see the group', async () => {
+    open({ [`GET ${PATH}`]: ok({ ...view, group: { ...view.group, rights: 'not-in-group' } }) })
+    expect(await screen.findByText('бот не видит группу')).toBeInTheDocument()
+    expect(screen.queryByText(/^бот не видит группу с /)).not.toBeInTheDocument()
+  })
+
+  it('should show when the bot lost its rights for a lost connection', async () => {
+    open({
+      [`GET ${PATH}`]: ok({
+        ...view,
+        bot: { ...view.bot, status: 'GROUP_LOST' },
+        group: { ...view.group, rights: 'not-admin' },
+      }),
+    })
+    expect(await screen.findByText(/^у бота нет прав с /)).toBeInTheDocument()
+  })
+
+  it('should offer a check instead of a lost group warning when live rights are ok', async () => {
+    open({ [`GET ${PATH}`]: ok({ ...view, bot: { ...view.bot, status: 'GROUP_LOST' } }) })
+    expect(await screen.findByText(/^на связи, проверено/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Бот снова видит группу. Нажмите «Проверить связь», чтобы обновить состояние.'
+      )
+    ).toBeInTheDocument()
+  })
 
   it('should send to the wizard when the bot is not connected', async () => {
     open({ [`GET ${PATH}`]: ok({ bot: null, group: null }) })
@@ -163,9 +195,9 @@ describe('TelegramSettingsPage', () => {
         : normalFetch(input, init)
     )
     await editToken()
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Проверить', exact: true })).toBeDisabled()
-    )
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Проверить' })).toBeDisabled()
+    })
     finish?.(new Response(JSON.stringify(ok(view).body), { status: 200 }))
     expect(await screen.findByText('Токен заменён')).toBeInTheDocument()
   })

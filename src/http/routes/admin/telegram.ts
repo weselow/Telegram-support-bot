@@ -3,6 +3,7 @@ import { parseBotToken } from '../../../services/wizard-bot.service.js';
 import {
   checkTelegramSettings,
   getTelegramSettings,
+  getTelegramBotUsername,
   replaceBotToken,
   reportTelegramSettingsFailure,
   type TokenRefusal,
@@ -32,10 +33,12 @@ const REFUSALS: Record<TokenRefusal | 'INVALID_TOKEN', { status: number; message
   },
 };
 
-function refuse(reply: FastifyReply, code: keyof typeof REFUSALS) {
-  return reply
-    .code(REFUSALS[code].status)
-    .send({ success: false, error: { code, message: REFUSALS[code].message } });
+function refuse(reply: FastifyReply, code: keyof typeof REFUSALS, username?: string | null) {
+  const message =
+    code === 'OTHER_BOT' && username
+      ? `Это токен другого бота. Подойдёт только токен @${username}.`
+      : REFUSALS[code].message;
+  return reply.code(REFUSALS[code].status).send({ success: false, error: { code, message } });
 }
 
 async function handle(request: FastifyRequest, reply: FastifyReply) {
@@ -48,6 +51,9 @@ async function handle(request: FastifyRequest, reply: FastifyReply) {
       const token = parseBotToken(request.body);
       if (token === null) return await refuse(reply, 'INVALID_TOKEN');
       const refusal = await replaceBotToken(project, token);
+      if (refusal === 'OTHER_BOT') {
+        return await refuse(reply, refusal, await getTelegramBotUsername(project));
+      }
       if (refusal !== null) return await refuse(reply, refusal);
     }
     const data =
@@ -57,12 +63,10 @@ async function handle(request: FastifyRequest, reply: FastifyReply) {
     return await reply.send({ success: true, data });
   } catch (error) {
     reportTelegramSettingsFailure(error, project.id, 'adminTelegramSettings', 'error');
-    return await reply
-      .code(500)
-      .send({
-        success: false,
-        error: { code: 'INTERNAL_ERROR', message: 'Не удалось обработать настройки Telegram.' },
-      });
+    return await reply.code(500).send({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Не удалось обработать настройки Telegram.' },
+    });
   } finally {
     logger.info(
       { ...context, statusCode: reply.statusCode, duration_ms: Date.now() - started },
