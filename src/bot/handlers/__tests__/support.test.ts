@@ -43,6 +43,7 @@ vi.mock('../../../db/repositories/message.repository.js', () => ({
     updateDmMessageId: vi.fn(),
     recordDelivery: vi.fn(),
     findByTopicMessageId: vi.fn(),
+    createInternalNote: vi.fn(),
   },
 }));
 
@@ -163,52 +164,38 @@ describe('support', () => {
       expect(findUserByTopicId).not.toHaveBeenCalled();
     });
 
-    it('should ignore internal messages starting with //', async () => {
-      mockCtx.message = {
-        message_id: 1,
-        message_thread_id: 100,
-        text: '// This is internal note',
-      };
+    it.each([
+      ['text', { text: '// This is internal note' }],
+      ['text', { text: '#internal Do not send to user' }],
+      ['caption', { caption: '// Internal photo' }],
+      ['caption', { caption: '#internal Secret photo' }],
+    ])('should save an internal note from %s and not deliver it', async (_kind, content) => {
+      findUserByTopicId.mockResolvedValue({ id: 'user-1' });
+      mockCtx.from = { id: 42, is_bot: false, first_name: 'Ольга', last_name: 'К' } as never;
+      mockCtx.message = { message_id: 5, message_thread_id: 100, ...content };
 
       await supportMessageHandler(mockCtx as unknown as BotContext);
 
-      expect(findUserByTopicId).not.toHaveBeenCalled();
+      const { messageRepository } = await import('../../../db/repositories/message.repository.js');
+      expect(messageRepository.createInternalNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          topicMessageId: 5,
+          authorTgUserId: 42n,
+          authorName: 'Ольга К',
+          text: content.text ?? content.caption,
+        })
+      );
+      expect(deliverSupportReply).not.toHaveBeenCalled();
     });
 
-    it('should ignore internal messages starting with #internal', async () => {
-      mockCtx.message = {
-        message_id: 1,
-        message_thread_id: 100,
-        text: '#internal Do not send to user',
-      };
+    it('should not save a note when no user owns the topic', async () => {
+      findUserByTopicId.mockResolvedValue(null);
+      mockCtx.message = { message_id: 5, message_thread_id: 100, text: '// note' };
 
       await supportMessageHandler(mockCtx as unknown as BotContext);
 
-      expect(findUserByTopicId).not.toHaveBeenCalled();
-    });
-
-    it('should ignore internal captions starting with //', async () => {
-      mockCtx.message = {
-        message_id: 1,
-        message_thread_id: 100,
-        caption: '// Internal photo',
-      };
-
-      await supportMessageHandler(mockCtx as unknown as BotContext);
-
-      expect(findUserByTopicId).not.toHaveBeenCalled();
-    });
-
-    it('should ignore internal captions starting with #internal', async () => {
-      mockCtx.message = {
-        message_id: 1,
-        message_thread_id: 100,
-        caption: '#internal Secret photo',
-      };
-
-      await supportMessageHandler(mockCtx as unknown as BotContext);
-
-      expect(findUserByTopicId).not.toHaveBeenCalled();
+      const { messageRepository } = await import('../../../db/repositories/message.repository.js');
+      expect(messageRepository.createInternalNote).not.toHaveBeenCalled();
     });
   });
 

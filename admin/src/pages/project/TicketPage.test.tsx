@@ -17,6 +17,7 @@ function message(overrides: Partial<TicketMessage> = {}): TicketMessage {
     mediaDuration: null,
     delivery: 'delivered',
     deliveryError: null,
+    deliveryStartedAt: null,
     isInternal: false,
     authorName: null,
     createdAt: '2026-11-29T15:20:00.000Z',
@@ -55,6 +56,25 @@ function openTicket(answers: Record<string, FakeAnswer | FakeAnswer[]>) {
 describe('TicketPage', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('should show how long a delivery has been pending', async () => {
+    openTicket({
+      [`GET ${PATH}`]: ok(
+        conversation([
+          message({
+            id: 'm-1',
+            direction: 'SUPPORT_TO_USER',
+            delivery: 'pending',
+            deliveryStartedAt: new Date(Date.now() - 12 * 60000 - 5000).toISOString(),
+          }),
+          message({ id: 'm-2', direction: 'SUPPORT_TO_USER', delivery: 'pending' }),
+        ]),
+      ),
+    })
+
+    expect(await screen.findByText('отправляется уже 12 мин')).toBeInTheDocument()
+    expect(screen.getByText('отправляется')).toBeInTheDocument()
   })
 
   it('should show the conversation with delivery marks, staff replies, attachments and notes apart', async () => {

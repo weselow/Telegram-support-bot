@@ -56,6 +56,8 @@ export interface TicketMessage {
   delivery: Delivery
   /** Причина отказа вида «МЕСТО: причина»; null — отказа не было */
   deliveryError: string | null
+  /** Когда сообщение стало «доставляется» (ISO); null — неизвестно, у старых записей */
+  deliveryStartedAt: string | null
   /** Заметка для своих: посетитель её не видел */
   isInternal: boolean
   authorName: string | null

@@ -53,6 +53,22 @@ function Attachment({ message }: { message: TicketMessage }) {
   )
 }
 
+/** Сколько длится доставка: «меньше минуты», «5 мин», «2 ч 10 мин»; null — начало неизвестно */
+function pendingFor(startedAt: string | null, now: number = Date.now()): string | null {
+  if (startedAt === null) {
+    return null
+  }
+  const minutes = Math.max(0, Math.floor((now - new Date(startedAt).getTime()) / 60000))
+  if (minutes < 1) {
+    return 'меньше минуты'
+  }
+  if (minutes < 60) {
+    return `${String(minutes)} мин`
+  }
+  const rest = minutes % 60
+  return rest === 0 ? `${String(Math.floor(minutes / 60))} ч` : `${String(Math.floor(minutes / 60))} ч ${String(rest)} мин`
+}
+
 /** Подпись состояния доставки у сообщения */
 function deliveryText(message: TicketMessage): string {
   const toVisitor = message.direction === 'SUPPORT_TO_USER'
@@ -63,7 +79,8 @@ function deliveryText(message: TicketMessage): string {
     return toVisitor ? 'не доставлено посетителю' : 'не доставлено в группу'
   }
   if (message.delivery === 'pending') {
-    return 'отправляется'
+    const length = pendingFor(message.deliveryStartedAt)
+    return length === null ? 'отправляется' : `отправляется уже ${length}`
   }
   return toVisitor ? 'у посетителя' : 'в группе'
 }

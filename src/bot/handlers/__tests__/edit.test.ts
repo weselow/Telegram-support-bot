@@ -19,6 +19,8 @@ vi.mock('../../../services/reply.service.js', () => ({
 vi.mock('../../../db/repositories/message.repository.js', () => ({
   messageRepository: {
     findByTopicMessageId: vi.fn(),
+    findInternalNoteByTopicMessageId: vi.fn(),
+    updateInternalNoteText: vi.fn(),
   },
 }));
 
@@ -158,13 +160,17 @@ describe('edit', () => {
     });
 
     it.each([['// note'], ['#internal note']])(
-      'should ignore internal message %s',
+      'should update the text of internal note %s without touching the visitor',
       async (text) => {
+        const { messageRepository } = await import('../../../db/repositories/message.repository.js');
+        findUserByTopicId.mockResolvedValue({ id: 'user-1' });
+        (messageRepository.findInternalNoteByTopicMessageId as Mock).mockResolvedValue({ id: 'note-1' });
         ctx.editedMessage = { message_id: 7, message_thread_id: 100, text };
 
         await supportEditHandler(ctx as unknown as BotContext);
 
-        expect(findUserByTopicId).not.toHaveBeenCalled();
+        expect(messageRepository.updateInternalNoteText).toHaveBeenCalledWith('note-1', text);
+        expect(editSupportReply).not.toHaveBeenCalled();
       }
     );
 
