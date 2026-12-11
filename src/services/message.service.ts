@@ -4,6 +4,7 @@ import type { Message } from 'grammy/types';
 import type { MediaType, MessageChannel, MessageMap, User } from '../generated/prisma/client.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import { logger } from '../utils/logger.js';
+import { recordTelegramFailure } from './project-event.service.js';
 import type { SupportDesk } from './support-desk.js';
 import type { TelegramFile, UploadedFile, VisitorMessage } from './visitor-message.service.js';
 
@@ -136,6 +137,20 @@ async function uploadToTopic(
  * посетителя уходит в тему поддержки. null — сообщение такого вида не показать.
  */
 export async function showToSupport(
+  desk: SupportDesk,
+  visitor: MarkedVisitor,
+  topicId: number,
+  message: VisitorMessage
+): Promise<ShownMessage | null> {
+  try {
+    return await sendToSupport(desk, visitor, topicId, message);
+  } catch (error) {
+    await recordTelegramFailure(desk.projectId, error);
+    throw error;
+  }
+}
+
+async function sendToSupport(
   desk: SupportDesk,
   visitor: MarkedVisitor,
   topicId: number,

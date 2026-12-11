@@ -16,6 +16,7 @@ import { getWidgetGreeting } from '../../services/widget-settings.service.js';
 import { logger } from '../../utils/logger.js';
 import { isOriginAllowedForProject, isOriginCheckEnabled } from '../../utils/cors.js';
 import { captureError } from '../../config/sentry.js';
+import { recordProjectEvent } from '../../services/project-event.service.js';
 import { SESSION_OF_OTHER_PROJECT } from '../../constants/errors.js';
 import { resolveWidgetProject, type WidgetProject } from '../utils/widget-project.js';
 import {
@@ -155,6 +156,7 @@ async function admitProject(
     return null;
   }
   if (isOriginRejected(request, project)) {
+    await recordProjectEvent(project.id, { kind: 'WIDGET', code: 'WIDGET_FOREIGN_ORIGIN', severity: 'WARNING' });
     socket.close(CLOSE_ORIGIN_NOT_ALLOWED, 'Origin not allowed');
     return null;
   }

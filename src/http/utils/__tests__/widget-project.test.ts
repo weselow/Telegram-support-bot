@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { recordProjectEvent } from '../../../services/project-event.service.js';
+
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
 
 vi.mock('../../../config/env.js', () => ({
   env: {
@@ -258,6 +261,9 @@ describe('widget-project', () => {
       });
 
       expect(response.statusCode).toBe(403);
+      expect(recordProjectEvent).toHaveBeenCalledWith(2, {
+        kind: 'WIDGET', code: 'WIDGET_FOREIGN_ORIGIN', severity: 'WARNING',
+      });
       expect(response.headers['access-control-allow-origin']).toBeUndefined();
       expect(response.json()).toEqual({
         success: false,

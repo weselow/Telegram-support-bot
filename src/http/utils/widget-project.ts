@@ -11,6 +11,7 @@ import {
   type ProjectOriginPolicy,
 } from '../../utils/cors.js';
 import { logger } from '../../utils/logger.js';
+import { recordProjectEvent } from '../../services/project-event.service.js';
 
 /** Публичный ключ проекта: 'pk_' и 32 шестнадцатеричных знака (правило базы projects_public_key_format) */
 const PUBLIC_KEY_PATTERN = /^pk_[0-9a-f]{32}$/;
@@ -229,6 +230,7 @@ export async function openWidgetRequest(
 
   const origin = request.headers.origin;
   if (origin === undefined || !isOriginAllowedForProject(origin, project)) {
+    await recordProjectEvent(project.id, { kind: 'WIDGET', code: 'WIDGET_FOREIGN_ORIGIN', severity: 'WARNING' });
     await reply.status(403).send({
       success: false,
       error: { code: 'CORS_ERROR', message: 'Origin not allowed' },

@@ -13,6 +13,7 @@ import { buildPhoneConfirmKeyboard, buildPhoneConfirmMessage } from './phone.js'
 import { getVisitorText } from '../../services/visitor-texts.service.js';
 import { logger } from '../../utils/logger.js';
 import { captureError, addBreadcrumb } from '../../config/sentry.js';
+import { recordProjectEvent } from '../../services/project-event.service.js';
 
 export async function privateMessageHandler(ctx: BotContext): Promise<void> {
   if (!ctx.from || !ctx.message) {
@@ -90,6 +91,7 @@ export async function privateMessageHandler(ctx: BotContext): Promise<void> {
       }
       if (error.error_code === 403) {
         logger.error({ topicId: user.topicId }, 'Bot removed from support group or topic deleted');
+        await recordProjectEvent(ctx.project.projectId, { kind: 'GROUP', code: 'GROUP_ACCESS_LOST', severity: 'ERROR' });
         await ctx.reply(await getVisitorText(ctx.project.projectId, 'technicalError'));
         return;
       }

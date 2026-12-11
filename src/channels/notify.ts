@@ -1,6 +1,7 @@
 import type { User } from '../generated/prisma/client.js';
 import { captureError } from '../config/sentry.js';
 import { logger } from '../utils/logger.js';
+import { recordTelegramFailure } from '../services/project-event.service.js';
 import { getVisitorChannels, visitorChannels } from './index.js';
 import type { VisitorChannel } from './types.js';
 
@@ -13,7 +14,7 @@ import type { VisitorChannel } from './types.js';
  * для журнала.
  */
 export async function notifyVisitorChannels(
-  visitor: Pick<User, 'id' | 'tgUserId' | 'webSessionId'>,
+  visitor: Pick<User, 'id' | 'projectId' | 'tgUserId' | 'webSessionId'>,
   action: string,
   notify: (channel: VisitorChannel) => Promise<void> | undefined
 ): Promise<void> {
@@ -21,6 +22,7 @@ export async function notifyVisitorChannels(
     try {
       await notify(visitorChannels[name]);
     } catch (error) {
+      await recordTelegramFailure(visitor.projectId, error);
       captureError(error, { userId: visitor.id, channel: name, action });
       logger.error(
         { error, userId: visitor.id, channel: name, action },

@@ -33,6 +33,9 @@ import { projectDomainRepository } from '../../db/repositories/project-domain.re
 import { telegramConnectionRepository } from '../../db/repositories/telegram-connection.repository.js';
 import { captureError } from '../../config/sentry.js';
 import { logger } from '../../utils/logger.js';
+import { recordProjectEvent } from '../project-event.service.js';
+
+vi.mock('../project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
 
 const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
 const SECRET_PART = TOKEN.split(':')[1] ?? '';
@@ -179,6 +182,9 @@ describe('wizard-bot.service', () => {
         botToken: TOKEN,
       });
       expect(connectProjectBot).toHaveBeenCalledWith(10);
+      expect(recordProjectEvent).toHaveBeenCalledWith(10, {
+        kind: 'BOT', code: 'BOT_CONNECTED', severity: 'INFO',
+      });
       expect(forgetProjectBotInfo).toHaveBeenCalledWith(10, 'bot saved in wizard');
       expect(savedMarks()).toEqual({ site: AT, bot: expect.any(String) as string });
       expect(view).toMatchObject({ steps: { site: true, bot: true }, current: 'group' });

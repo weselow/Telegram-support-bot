@@ -6,6 +6,7 @@ import {
   saveWidgetSettings,
 } from '../../../services/widget-settings.service.js';
 import { logger } from '../../../utils/logger.js';
+import { recordProjectEvent } from '../../../services/project-event.service.js';
 import { getAdminProject } from '../../utils/admin-project.js';
 
 const WIDGET_SETTINGS_PATH = '/api/admin/projects/:projectId/widget-settings';
@@ -43,6 +44,7 @@ async function putSettings(request: FastifyRequest, reply: FastifyReply) {
   }
   try {
     const data = await saveWidgetSettings(id, settings);
+    await recordProjectEvent(id, { kind: 'SETTINGS', code: 'WIDGET_SETTINGS_CHANGED', severity: 'INFO' });
     return await reply.send({ success: true, data });
   } catch (error) {
     return failInternal(reply, error, 'saveWidgetSettings', id);

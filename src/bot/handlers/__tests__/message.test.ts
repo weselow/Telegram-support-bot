@@ -4,6 +4,9 @@ import type { Project } from '../../../generated/prisma/client.js';
 import { GrammyError } from 'grammy';
 import { privateMessageHandler } from '../message.js';
 import { messages } from '../../../config/messages.js';
+import { recordProjectEvent } from '../../../services/project-event.service.js';
+
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
 
 vi.mock('../../../services/ticket.service.js', () => ({
   findUserByTgId: vi.fn(),
@@ -246,6 +249,9 @@ describe('message', () => {
       await privateMessageHandler(mockCtx as unknown as BotContext);
 
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.technicalError);
+      expect(recordProjectEvent).toHaveBeenCalledWith(PROJECT.projectId, {
+        kind: 'GROUP', code: 'GROUP_ACCESS_LOST', severity: 'ERROR',
+      });
     });
 
     it('should start onboarding when the user has no ticket yet', async () => {

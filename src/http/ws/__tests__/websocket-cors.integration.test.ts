@@ -3,6 +3,9 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import WebSocket from 'ws';
 import { getTestDatabaseUrl } from '../../../db/__tests__/test-database-url.js';
 import { DEFAULT_PROJECT_ID } from '../../../constants/project.js';
+import { recordProjectEvent } from '../../../services/project-event.service.js';
+
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
 
 // Create shared test prisma instance
 const { testPrisma: prisma } = await vi.hoisted(async () => {
@@ -157,6 +160,9 @@ describe('WebSocket CORS Integration', () => {
       const result = await waitForClose(ws);
 
       expect(result.code).toBe(4003);
+      expect(recordProjectEvent).toHaveBeenCalledWith(DEFAULT_PROJECT_ID, {
+        kind: 'WIDGET', code: 'WIDGET_FOREIGN_ORIGIN', severity: 'WARNING',
+      });
       expect(result.reason).toBe('Origin not allowed');
       expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
         { projectId: DEFAULT_PROJECT_ID, origin: 'https://evil.com' },
