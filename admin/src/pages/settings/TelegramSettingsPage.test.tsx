@@ -354,7 +354,7 @@ describe('TelegramSettingsPage', () => {
   })
 
   it.each(['not-admin', 'no-topics-right'])(
-    'should show missing rights %s with a link to the journal',
+    'should show the missing rights %s with a link to the journal',
     async (rights) => {
       open({ [`GET ${PATH}`]: ok({ ...view, group: { ...view.group, rights } }) })
       expect(await screen.findByRole('heading', { level: 3 })).toHaveTextContent(

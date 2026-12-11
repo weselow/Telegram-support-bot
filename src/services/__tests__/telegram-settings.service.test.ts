@@ -12,10 +12,12 @@ vi.mock('../../bot/bot-registry.js', () => ({
   connectProjectBot: vi.fn(),
 }));
 vi.mock('../wizard-bot.service.js', () => ({ askTelegram: vi.fn() }));
-vi.mock('../connection-watch.service.js', () => ({
-  checkProjectConnection: vi.fn(),
-  setConnectionStatus: vi.fn(),
-}));
+vi.mock('../connection-watch.service.js', async () => {
+  const { isBotNotRunningError } = await vi.importActual<
+    typeof import('../connection-watch.service.js')
+  >('../connection-watch.service.js');
+  return { checkProjectConnection: vi.fn(), isBotNotRunningError, setConnectionStatus: vi.fn() };
+});
 vi.mock('../bot-info.service.js', () => ({ forgetProjectBotInfo: vi.fn() }));
 vi.mock('../project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
 vi.mock('../../jobs/queues.js', () => ({ scheduleConnectionResend: vi.fn() }));
@@ -186,7 +188,7 @@ describe('telegram-settings.service', () => {
     expect(recordProjectEvent).not.toHaveBeenCalled();
   });
 
-  it('should give the bot, the group, who linked it and the rights without secrets', async () => {
+  it('should give the bot, the group, who linked it and the bot rights without the token', async () => {
     vi.mocked(accountRepository.findById).mockResolvedValue({
       tgUserId: 555n,
       name: 'Иван',
@@ -302,10 +304,22 @@ describe('telegram-settings.service', () => {
   });
 
   it('should leave status unchanged when the bot cannot be checked', async () => {
-    vi.mocked(checkProjectConnection).mockRejectedValue(new Error('Бот проекта не запущен'));
+    const { checkProjectConnection: checkActualConnection } = await vi.importActual<
+      typeof import('../connection-watch.service.js')
+    >('../connection-watch.service.js');
+    vi.mocked(getProjectBot).mockReturnValue(null);
+    vi.mocked(checkProjectConnection).mockImplementation(checkActualConnection);
     expect((await checkTelegramSettings(project)).group?.rights).toBeNull();
     expect(setConnectionStatus).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalled();
     expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it('should report an unrelated connection error to Sentry', async () => {
+    vi.mocked(checkProjectConnection).mockRejectedValue(new Error('Сеть недоступна'));
+    expect((await checkTelegramSettings(project)).group?.rights).toBeNull();
+    expect(setConnectionStatus).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalled();
+    expect(captureError).toHaveBeenCalled();
   });
 });
