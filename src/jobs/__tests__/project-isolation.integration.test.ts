@@ -187,5 +187,25 @@ describe('project isolation in background jobs', () => {
       expect(botB.sendMessage).not.toHaveBeenCalled();
       expect(deskB.sendMessage).not.toHaveBeenCalled();
     });
+
+    it('should close and tell project B only when the job is for project B', async () => {
+      await processor('autoclose')(job({ userId: visitorB.id, topicId: TOPIC, days: 3 }));
+
+      expect((await testPrisma.user.findUnique({ where: { id: visitorB.id } }))?.status).toBe(
+        'CLOSED'
+      );
+      expect((await testPrisma.user.findUnique({ where: { id: visitorA.id } }))?.status).toBe(
+        'WAITING_CLIENT'
+      );
+      expect(await testPrisma.ticketEvent.count({ where: { userId: visitorA.id } })).toBe(0);
+      expect(botB.sendMessage).toHaveBeenCalledWith(Number(TG_USER), expect.any(String));
+      expect(deskB.sendMessage).toHaveBeenCalledWith(
+        GROUP_B,
+        expect.any(String),
+        expect.objectContaining({ message_thread_id: TOPIC })
+      );
+      expect(botA.sendMessage).not.toHaveBeenCalled();
+      expect(deskA.sendMessage).not.toHaveBeenCalled();
+    });
   });
 });

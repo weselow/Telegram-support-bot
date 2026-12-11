@@ -1,6 +1,6 @@
 # Тесты на изоляцию проектов (9u9.5.7)
 
-Добавлены четыре файла интеграционных тестов `project-isolation.integration.test.ts` — в
+Добавлены 33 интеграционные проверки в четырёх файлах `project-isolation.integration.test.ts` — в
 `src/db/__tests__`, `src/http/routes/__tests__`, `src/jobs/__tests__` и
 `src/bot/handlers/__tests__`. В каждом два проекта с одним и тем же Telegram-номером посетителя,
 номером темы, file_id или доменом: запрос, задача очереди или ответ сотрудника одного проекта
@@ -13,10 +13,12 @@ web_link_tokens через processLinkToken, project_domains, telegram_connectio
 (реестр ботов, BullMQ, веб-сокет, таймеры SLA) — так видно, куда ушла бы отправка. Проект A
 заводится первым: запрос без отбора по проекту вернул бы его запись и на вопрос про проект B.
 Временным удалением отбора по проекту проверено, что тесты падают: findByTopicId,
-findByMediaFileIdForVisitor, isSessionOfOtherProject, projectDomain.remove.
+findByMediaFileIdForVisitor, isSessionOfOtherProject, projectDomain.remove. Автозакрытие проверено
+в обе стороны (задача для A и для B): поиск обращения только по номеру темы роняет проверку
+задачи для проекта B.
 
 При поломке смотреть первым: подмену `bot-registry` в тестах — если у реестра появится новая
 функция, которую зовёт проверяемый код, её надо добавить в подмену.
 
-Не тронуто: лиды (появятся в 9u9.9.5), отказ веб-сокета для сессии чужого проекта
-(`src/http/ws/websocket.ts`, проверка есть в коде, отдельного теста нет).
+Не тронуто: лиды (появятся в 9u9.9.5). Отказ веб-сокета для сессии чужого проекта здесь не
+повторён — он уже покрыт в `src/http/ws/__tests__/websocket-cors.integration.test.ts`.
