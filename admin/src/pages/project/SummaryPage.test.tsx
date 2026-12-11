@@ -60,8 +60,10 @@ describe('SummaryPage', () => {
       [`GET ${PATH}`]: ok({ ...summary, tickets: 0, newLeads: 0, avgFirstReplySeconds: null, answeredBeforeReminderShare: null }),
       'GET /api/admin/projects/5/tickets': ok({ tickets: [], total: 0 }),
     })
-    expect(await screen.findByText('Обращений ещё не было')).toBeInTheDocument()
+    expect(await screen.findByText(/Здесь появятся числа/)).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Ключевые числа' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Обращения по дням' })).not.toBeInTheDocument()
   })
 
   it('should show an error and reload the summary', async () => {

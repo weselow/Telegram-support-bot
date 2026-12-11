@@ -3,6 +3,7 @@ import { resolveProjectSettings } from '../config/settings.js';
 import { prisma } from '../db/client.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import { userRepository } from '../db/repositories/user.repository.js';
+import { logger } from '../utils/logger.js';
 import { getWidgetPresence } from './widget-presence.service.js';
 
 export type SummaryPeriod = '7d' | '30d';
@@ -22,6 +23,24 @@ interface SummaryCounts {
   answeredBeforeReminderShare: number | null;
 }
 interface SummaryDay { date: string; tickets: number }
+
+/** Сдвиг пояса относительно UTC в миллисекундах на момент at. */
+function zoneOffsetMs(at: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(at));
+  const get = (type: string): number => Number(parts.find((part) => part.type === type)?.value);
+  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - Math.floor(at / 1000) * 1000;
+}
+
+/** Полночь по поясу проекта за daysBack суток до суток, в которые попадает now. */
+function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
+  const local = new Date(now.getTime() + zoneOffsetMs(now.getTime(), timeZone));
+  const guess = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysBack);
+  const first = guess - zoneOffsetMs(guess, timeZone);
+  return new Date(guess - zoneOffsetMs(first, timeZone));
+}
 
 /** Подсчёты в базе: ответ после первого вопроса, заметки для своих не участвуют. */
 async function countSummary(window: SummaryWindow): Promise<SummaryCounts> {
@@ -80,19 +99,29 @@ async function summaryDays(window: SummaryWindow): Promise<SummaryDay[]> {
   `);
 }
 
+/** Отметка виджета второстепенна: сбой Redis не роняет сводку. */
+async function getWidgetPresenceSafe(projectId: number): Promise<Awaited<ReturnType<typeof getWidgetPresence>>> {
+  try {
+    return await getWidgetPresence(projectId);
+  } catch (error) {
+    logger.warn({ err: error, projectId }, 'Summary: widget presence unavailable');
+    return null;
+  }
+}
+
 /** Сводка проверенного проекта за последние 7 или 30 суток; верхняя граница не входит. */
 export async function getSummary(project: Project, period: SummaryPeriod, now = new Date()) {
   const timezone = resolveProjectSettings(project).timezone;
-  const duration = (period === '7d' ? 7 : 30) * 86_400_000;
+  const length = period === '7d' ? 7 : 30;
   const window: SummaryWindow = {
     projectId: project.id, timezone, until: now,
-    from: new Date(now.getTime() - duration), previousFrom: new Date(now.getTime() - duration * 2),
+    from: zonedMidnight(now, timezone, length - 1), previousFrom: zonedMidnight(now, timezone, length * 2 - 1),
   };
   const [counts, days, openCounts, undelivered, connection, presence, events] = await Promise.all([
     countSummary(window), summaryDays(window), userRepository.countOpenByProject([project.id]),
     messageRepository.countFailedInProject(project.id),
     prisma.telegramConnection.findUnique({ where: { projectId: project.id }, select: { status: true, statusChangedAt: true } }),
-    getWidgetPresence(project.id),
+    getWidgetPresenceSafe(project.id),
     prisma.projectEvent.findMany({ where: { projectId: project.id }, orderBy: [{ lastOccurredAt: 'desc' }, { id: 'asc' }], take: 5 }),
   ]);
   return {

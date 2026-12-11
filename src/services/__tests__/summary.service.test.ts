@@ -15,12 +15,14 @@ vi.mock('../../db/repositories/user.repository.js', () => ({
 vi.mock('../../db/repositories/message.repository.js', () => ({
   messageRepository: { countFailedInProject: vi.fn() },
 }));
+vi.mock('../../utils/logger.js', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('../widget-presence.service.js', () => ({ getWidgetPresence: vi.fn() }));
 
 import { prisma } from '../../db/client.js';
 import { userRepository } from '../../db/repositories/user.repository.js';
 import { messageRepository } from '../../db/repositories/message.repository.js';
 import { getWidgetPresence } from '../widget-presence.service.js';
+import { logger } from '../../utils/logger.js';
 import { getSummary } from '../summary.service.js';
 
 const project = { id: 10, timezone: 'Europe/Saratov' } as Project;
@@ -61,14 +63,16 @@ describe('summary.service', () => {
     expect((await getSummary(project, '7d', now)).openNow).toBe(3);
   });
 
-  it.each(['7d', '30d'] as const)('should parameterize the %s period and timezone', async (period) => {
+  it.each([
+    ['7d', '2026-12-04T20:00:00Z', '2026-11-27T20:00:00Z'],
+    ['30d', '2026-11-11T20:00:00Z', '2026-10-12T20:00:00Z'],
+  ] as const)('should start the %s period at midnight of the project timezone', async (period, start, previousStart) => {
     await getSummary(project, period, now);
     const query = vi.mocked(prisma.$queryRaw).mock.calls[0]?.[0];
     expect(query).toHaveProperty('values');
     const values = (query as { values: unknown[] }).values;
-    const days = period === '7d' ? 7 : 30;
-    expect(values).toContainEqual(new Date(now.getTime() - days * 86_400_000));
-    expect(values).toContainEqual(new Date(now.getTime() - days * 2 * 86_400_000));
+    expect(values).toContainEqual(new Date(start));
+    expect(values).toContainEqual(new Date(previousStart));
     expect(values).toContain(10);
     const dayQuery = vi.mocked(prisma.$queryRaw).mock.calls[1]?.[0] as { values: unknown[] };
     expect(dayQuery.values).toContain('Europe/Saratov');
@@ -77,6 +81,12 @@ describe('summary.service', () => {
   it.each([null, '', 'неизвестно'])('should use the default for timezone %s', async (timezone) => {
     const result = await getSummary({ ...project, timezone }, '7d', now);
     expect(result.timezone).toBe(defaultSettings.timezone);
+  });
+
+  it('should answer with an empty widget mark and a warning when Redis fails', async () => {
+    vi.mocked(getWidgetPresence).mockRejectedValue(new Error('Redis недоступен'));
+    expect((await getSummary(project, '7d', now)).widget).toEqual({ lastSeenAt: null });
+    expect(logger.warn).toHaveBeenCalled();
   });
 
   it('should propagate a database error instead of showing empty metrics', async () => {

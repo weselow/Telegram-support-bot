@@ -16,19 +16,24 @@ describe('summary integration', () => {
   beforeEach(async () => {
     await cleanDatabase();
     const account = await testPrisma.account.create({ data: { name: 'Владелец' } });
-    project = await testPrisma.project.create({ data: { accountId: account.id, name: 'Сайт', publicKey: 'pk_summary', timezone: 'Europe/Saratov' } });
-    otherProject = await testPrisma.project.create({ data: { accountId: account.id, name: 'Другой', publicKey: 'pk_other_summary' } });
+    project = await testPrisma.project.create({ data: { accountId: account.id, name: 'Сайт', publicKey: 'pk_' + 'a'.repeat(32), timezone: 'Europe/Saratov' } });
+    otherProject = await testPrisma.project.create({ data: { accountId: account.id, name: 'Другой', publicKey: 'pk_' + 'b'.repeat(32) } });
   });
 
   it('should return zeros and nulls for a project without tickets', async () => {
     const result = await getSummary(project, '7d', now);
     expect(result).toMatchObject({ tickets: 0, newLeads: 0, openNow: 0, undelivered: 0, avgFirstReplySeconds: null, answeredBeforeReminderShare: null, previous: { tickets: 0, newLeads: 0 } });
     expect(result.days.every((day) => day.tickets === 0)).toBe(true);
-    expect(result.days.length).toBeGreaterThanOrEqual(7);
+    expect(result.days).toHaveLength(7);
+    expect(result.days.at(-1)?.date).toBe('2026-12-11');
   });
 
-  it.each([7, 30] as const)('should count tickets and new leads on the %i day borders', async (days) => {
-    const from = now.getTime() - days * DAY;
+  // Europe/Saratov = UTC+4: период начинается с полуночи по поясу проекта.
+  it.each([
+    [7, '2026-12-04T20:00:00Z', '2026-12-05'],
+    [30, '2026-11-11T20:00:00Z', '2026-11-12'],
+  ] as const)('should count tickets and new leads on the %i day borders', async (days, start, firstDate) => {
+    const from = new Date(start).getTime();
     for (const [index, createdAt] of [from - days * DAY - 1, from - days * DAY, from - 1, from, now.getTime() - 1, now.getTime()].entries()) {
       await testPrisma.user.create({ data: { projectId: project.id, createdAt: new Date(createdAt), tgUserId: BigInt(index + 1) } });
     }
@@ -38,6 +43,8 @@ describe('summary integration', () => {
     const result = await getSummary(project, days === 7 ? '7d' : '30d', now);
     expect(result).toMatchObject({ tickets: 2, newLeads: 3, previous: { tickets: 2, newLeads: 2 } });
     expect(result.days.reduce((sum, day) => sum + day.tickets, 0)).toBe(2);
+    expect(result.days).toHaveLength(days);
+    expect(result.days[0]?.date).toBe(firstDate);
   });
 
   it('should bucket days in the project timezone', async () => {

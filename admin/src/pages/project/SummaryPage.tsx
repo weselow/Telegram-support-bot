@@ -71,7 +71,7 @@ function Metrics({ summary }: { summary: Summary }) {
     { label: 'Обращений', value: summary.tickets, note: comparison(summary.tickets, summary.previous.tickets) },
     { label: 'Новых лидов', value: summary.newLeads, note: comparison(summary.newLeads, summary.previous.newLeads) },
     { label: 'Открыто сейчас', value: summary.openNow, note: 'Все незакрытые обращения проекта' },
-    { label: 'До первого ответа', value: durationOf(summary.avgFirstReplySeconds), note: 'Среднее по обращениям с ответом, за всё время суток' },
+    { label: 'До первого ответа', value: durationOf(summary.avgFirstReplySeconds), note: 'в среднем, только по обращениям с ответом' },
     { label: 'Ответили без напоминания', value: summary.answeredBeforeReminderShare === null ? '—' : `${String(Math.round(summary.answeredBeforeReminderShare * 100))}%`, note: 'Старые обращения без событий считаются обращениями без напоминания.' },
     { label: 'Не доставлено', value: summary.undelivered, note: 'Сообщения с подтверждённым отказом доставки' },
   ]
@@ -129,9 +129,9 @@ function SummaryContent({ data, base }: { data: SummaryData; base: string }) {
     <BrokenConnection summary={data.summary} base={base} />
     <Connections data={data} base={base} />
     {data.tickets.length === 0 && <div className="notice info"><p>Здесь появятся числа, когда посетители начнут писать. Откройте свой сайт и напишите в чат, чтобы проверить подключение.</p></div>}
-    <Metrics summary={data.summary} />
-    <div className="summary-grid"><DailyChart days={data.summary.days} /><RecentEvents summary={data.summary} base={base} /></div>
-    <RecentTickets data={data} base={base} />
+    {data.tickets.length > 0 && <Metrics summary={data.summary} />}
+    <div className="summary-grid">{data.tickets.length > 0 && <DailyChart days={data.summary.days} />}<RecentEvents summary={data.summary} base={base} /></div>
+    {data.tickets.length > 0 && <RecentTickets data={data} base={base} />}
   </>
 }
 
