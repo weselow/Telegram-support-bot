@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LogItem } from '../../api/logs'
-import { errorsCaption, groupByDay, noErrorsTitle, repeatsText, zoneLabel } from './log-format'
+import { errorsCaption, groupByDay, noErrorsTitle, repeatsText, ROW_NOTES, zoneLabel } from './log-format'
 
 const ZONE = 'Europe/Saratov'
 /** 11:05 по Саратову (UTC+4) */
@@ -20,6 +20,10 @@ function item(lastOccurredAt: string): LogItem {
 }
 
 describe('log-format', () => {
+  it('ведёт из предупреждения о чужом домене во вкладку «Сайт»', () => {
+    expect(ROW_NOTES.WIDGET_FOREIGN_ORIGIN?.path).toBe('settings/site')
+  })
+
   describe('groupByDay', () => {
     it('should group events by the days of the project time zone, the newest day first', () => {
       const days = groupByDay(

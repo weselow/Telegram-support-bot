@@ -132,7 +132,7 @@ describe('LogsPage', () => {
     expect(within(limited).queryByText('Почему это важно и что сделать')).not.toBeInTheDocument()
 
     expect(within(foreign).getByText('18:40')).toBeInTheDocument()
-    expect(within(foreign).getByRole('link', { name: 'добавить домен' })).toHaveAttribute('href', '/projects/5/setup/site')
+    expect(within(foreign).getByRole('link', { name: 'добавить домен' })).toHaveAttribute('href', '/projects/5/settings/site')
 
     expect(within(timing).getByText('12:00')).toBeInTheDocument()
     expect(timing).toHaveTextContent('Событие · Настройки')

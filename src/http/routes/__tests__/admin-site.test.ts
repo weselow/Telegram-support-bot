@@ -363,7 +363,6 @@ describe('admin-site', () => {
       expect(projectRepository.updateSite).toHaveBeenCalledWith(10, {
         name: 'Новое имя',
         domains: ['www.mebel-dom.example', CYRILLIC],
-        wizardSteps: marks,
       });
       expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
       expect(recordProjectEvent).toHaveBeenCalledWith(10, {
