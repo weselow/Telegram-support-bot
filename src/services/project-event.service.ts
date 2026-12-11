@@ -2,7 +2,12 @@ import { captureError } from '../config/sentry.js';
 import { projectEventRepository } from '../db/repositories/project-event.repository.js';
 import type { ProjectEventData } from '../db/repositories/project-event.repository.js';
 import { logger } from '../utils/logger.js';
-import { isGroupMigration, setConnectionStatus } from './connection-watch.service.js';
+import {
+  STATUS_EVENTS,
+  isChatMissing,
+  isGroupMigration,
+  setConnectionStatus,
+} from './connection-watch.service.js';
 
 const MESSAGES = {
   TOKEN_REVOKED: 'Токен бота отозван. Подключите бота снова.',
@@ -52,10 +57,13 @@ export async function recordTelegramFailure(
   }
   const { error_code: status } = telegramErrorFields(error);
   if (status === 403 && side === 'visitor') return;
+  const lost = status === 403 || (side === 'group' && isChatMissing(error));
   if (status === 401 || status === 404) {
-    await setConnectionStatus(projectId, 'TOKEN_REVOKED', 'telegram_failure');
-  } else if (status === 403) {
-    await setConnectionStatus(projectId, 'GROUP_LOST', 'telegram_failure');
+    await recordProjectEvent(projectId, STATUS_EVENTS.TOKEN_REVOKED);
+    await setConnectionStatus(projectId, 'TOKEN_REVOKED', 'telegram_failure', { eventRecorded: true });
+  } else if (lost) {
+    await recordProjectEvent(projectId, STATUS_EVENTS.GROUP_LOST);
+    await setConnectionStatus(projectId, 'GROUP_LOST', 'telegram_failure', { eventRecorded: true });
   } else if (status === 429) {
     await recordProjectEvent(projectId, { kind: 'DELIVERY', code: 'RATE_LIMITED', severity: 'WARNING' });
   } else {

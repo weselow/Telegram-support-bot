@@ -268,9 +268,7 @@ describe('bot-registry', () => {
 
         await expect(startBots()).resolves.toBeUndefined();
 
-        expect(telegramConnectionRepository.update).toHaveBeenCalledWith(1, {
-          status: 'TOKEN_REVOKED',
-        });
+        expect(telegramConnectionRepository.update).not.toHaveBeenCalled();
         expect(recordTelegramFailure).toHaveBeenCalledWith(1, expect.objectContaining({ error_code: code }), 'group');
         expect(getProjectBot(1)).toBeNull();
         expect(findWebhookTarget(FIRST_ID)).toBeNull();
@@ -356,18 +354,16 @@ describe('bot-registry', () => {
       });
     });
 
-    it('should keep the process alive when the revoked mark cannot be written', async () => {
+    it('should leave the revoked state to recordTelegramFailure, not write it directly', async () => {
       answerGetMe({ '1:token': apiError(401, 'Unauthorized') });
-      const failure = new Error('database is down');
-      vi.mocked(telegramConnectionRepository.update).mockRejectedValue(failure);
 
       await expect(startBots()).resolves.toBeUndefined();
 
-      expect(captureError).toHaveBeenCalledWith(failure, {
-        action: 'markTokenRevoked',
-        projectId: 1,
-        connectionId: FIRST_ID,
-      });
+      expect(telegramConnectionRepository.update).not.toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ status: 'TOKEN_REVOKED' })
+      );
+      expect(recordTelegramFailure).toHaveBeenCalledTimes(1);
     });
 
     it('should not touch webhooks before HTTP is up', async () => {

@@ -129,15 +129,6 @@ async function readToken(context: ConnectionContext): Promise<string | null> {
   }
 }
 
-async function markTokenRevoked(context: ConnectionContext): Promise<void> {
-  try {
-    await telegramConnectionRepository.update(context.projectId, { status: 'TOKEN_REVOKED' });
-  } catch (error) {
-    logger.error({ ...context, error }, 'Could not mark bot token as revoked');
-    captureError(error, { action: 'markTokenRevoked', ...context });
-  }
-}
-
 /**
  * Отказ getMe. Отозванный токен — забота владельца, а не поломка: состояние
  * связки и предупреждение. Сеть и ошибки Telegram на его стороне ничего не
@@ -146,7 +137,6 @@ async function markTokenRevoked(context: ConnectionContext): Promise<void> {
 async function handleInitFailure(error: unknown, context: ConnectionContext): Promise<void> {
   if (error instanceof GrammyError && REVOKED_TOKEN_CODES.has(error.error_code)) {
     logger.warn({ ...context, code: error.error_code }, 'Bot token revoked, bot not started');
-    await markTokenRevoked(context);
     await recordTelegramFailure(context.projectId, error, 'group');
     return;
   }

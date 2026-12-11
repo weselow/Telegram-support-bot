@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Api } from 'grammy';
+import { Api, GrammyError } from 'grammy';
 import { checkProjectConnection, setConnectionStatus } from '../connection-watch.service.js';
 import { recordTelegramFailure } from '../project-event.service.js';
 import { telegramConnectionRepository } from '../../db/repositories/telegram-connection.repository.js';
@@ -65,26 +65,66 @@ describe('connection-watch.service', () => {
       recordTelegramFailure(7, { error_code: 403 }, 'group'),
       recordTelegramFailure(7, { error_code: 403 }, 'group'),
     ]);
-    expect(sendMessage).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
     expect(sendMessage).toHaveBeenCalledWith(
       '100',
       expect.stringContaining('https://support.example/admin/'),
       expect.anything(),
       expect.anything()
     );
-    expect(projectEventRepository.record).toHaveBeenCalledTimes(1);
+    expect(projectEventRepository.record).toHaveBeenCalledTimes(2);
+  });
+
+  it('should write the failure event on every refusal, but only once per status change', async () => {
+    vi.mocked(telegramConnectionRepository.changeStatus)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    await recordTelegramFailure(7, { error_code: 403 }, 'group');
+    await recordTelegramFailure(7, { error_code: 403 }, 'group');
+    expect(projectEventRepository.record).toHaveBeenCalledTimes(2);
+    expect(projectEventRepository.record).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ code: 'GROUP_ACCESS_LOST' })
+    );
+  });
+
+  it('should record TOKEN_REVOKED event and notify owner when getMe answers 401 at start', async () => {
+    const error = new GrammyError('Unauthorized', { ok: false, error_code: 401, description: 'Unauthorized' }, 'getMe', {});
+    await recordTelegramFailure(7, error, 'group');
+    expect(telegramConnectionRepository.changeStatus).toHaveBeenCalledWith(7, 'TOKEN_REVOKED');
+    expect(projectEventRepository.record).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ code: 'TOKEN_REVOKED' })
+    );
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+  });
+
+  it('should set GROUP_LOST when the group was deleted (400 chat not found on send)', async () => {
+    await recordTelegramFailure(
+      7,
+      { error_code: 400, description: 'Bad Request: chat not found' },
+      'group'
+    );
+    expect(telegramConnectionRepository.changeStatus).toHaveBeenCalledWith(7, 'GROUP_LOST');
+  });
+
+  it('should not wait for the owner notification in the delivery path', async () => {
+    sendMessage.mockReturnValue(new Promise(() => undefined));
+    await expect(setConnectionStatus(7, 'GROUP_LOST', 'telegram_failure')).resolves.toBeUndefined();
   });
 
   it.each([401, 404])('should set TOKEN_REVOKED on %s from Telegram', async (error_code) => {
     await recordTelegramFailure(7, { error_code, description: 'synthetic-secret' }, 'visitor');
     expect(telegramConnectionRepository.changeStatus).toHaveBeenCalledWith(7, 'TOKEN_REVOKED');
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled());
     expect(JSON.stringify(sendMessage.mock.calls)).not.toContain('synthetic-secret');
   });
 
   it('should record restoration and two notifications when the connection flaps', async () => {
     await setConnectionStatus(7, 'GROUP_LOST', 'my_chat_member');
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
     await setConnectionStatus(7, 'ACTIVE', 'my_chat_member');
-    expect(sendMessage).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2));
     expect(projectEventRepository.record).toHaveBeenLastCalledWith(
       7,
       expect.objectContaining({
@@ -98,7 +138,7 @@ describe('connection-watch.service', () => {
   it('should not fail when the owner blocked the service bot', async () => {
     sendMessage.mockRejectedValue({ error_code: 403, description: 'synthetic-secret' });
     await expect(setConnectionStatus(7, 'GROUP_LOST', 'telegram_failure')).resolves.toBeUndefined();
-    expect(logger.warn).toHaveBeenCalled();
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalled());
     expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain('synthetic-secret');
   });
 
@@ -109,8 +149,8 @@ describe('connection-watch.service', () => {
         vi.mocked(accountRepository.findById).mockResolvedValue({ tgUserId: null } as never);
       else vi.mocked(getServiceBot).mockReturnValue(null);
       await setConnectionStatus(7, 'GROUP_LOST', 'my_chat_member');
+      await vi.waitFor(() => expect(logger.warn).toHaveBeenCalled());
       expect(sendMessage).not.toHaveBeenCalled();
-      expect(logger.warn).toHaveBeenCalled();
       expect(projectEventRepository.record).toHaveBeenCalledTimes(1);
     }
   );
@@ -197,6 +237,26 @@ describe('connection-watch.service', () => {
       expect(await checkProjectConnection(7)).toBe(
         error_code === 401 || error_code === 404 ? 'TOKEN_REVOKED' : 'GROUP_LOST'
       );
+    });
+
+    it.each([403, 400])('should return GROUP_LOST on getChat %s without a probe', async (error_code) => {
+      vi.mocked(api.getChat).mockRejectedValue({ error_code, description: 'Bad Request: chat not found' });
+      expect(await checkProjectConnection(7)).toBe('GROUP_LOST');
+    });
+
+    it('should rethrow 403 for the wizard probe as before', async () => {
+      vi.mocked(api.getChat).mockRejectedValue({ error_code: 403, description: 'Forbidden: bot was kicked' });
+      await expect(checkProjectConnection(7, { api, chatId: -1007, botId: 77 })).rejects.toMatchObject({
+        error_code: 403,
+      });
+    });
+
+    it('should report chat not found as GROUP_MIGRATED for the wizard probe', async () => {
+      vi.mocked(api.getChat).mockRejectedValue({ error_code: 400, description: 'Bad Request: chat not found' });
+      expect(await checkProjectConnection(7, { api, chatId: -1007, botId: 77 })).toMatchObject({
+        status: 'GROUP_LOST',
+        refusal: 'GROUP_MIGRATED',
+      });
     });
 
     it('should classify getChatMember 401 as TOKEN_REVOKED', async () => {

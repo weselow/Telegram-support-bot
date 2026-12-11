@@ -10,7 +10,7 @@ import { telegramConnectionRepository } from '../db/repositories/telegram-connec
 import { logger } from '../utils/logger.js';
 import { recordProjectEvent, type ProjectEventInput } from './project-event.service.js';
 
-const STATUS_EVENTS = {
+export const STATUS_EVENTS = {
   ACTIVE: { kind: 'GROUP', code: 'GROUP_ACCESS_RESTORED', severity: 'INFO' },
   GROUP_LOST: { kind: 'GROUP', code: 'GROUP_ACCESS_LOST', severity: 'ERROR' },
   TOKEN_REVOKED: { kind: 'BOT', code: 'TOKEN_REVOKED', severity: 'ERROR' },
@@ -79,7 +79,8 @@ async function notifyOwner(projectId: number, status: TelegramConnectionStatus):
 export async function setConnectionStatus(
   projectId: number,
   status: TelegramConnectionStatus,
-  reason: string
+  reason: string,
+  options: { eventRecorded?: boolean } = {}
 ): Promise<void> {
   const started = Date.now();
   const context = { projectId, status, reason, trace_id: `connection:${String(projectId)}` };
@@ -89,8 +90,9 @@ export async function setConnectionStatus(
       { ...context, duration_ms: Date.now() - started },
       'Состояние связи проекта изменено'
     );
-    await recordProjectEvent(projectId, STATUS_EVENTS[status]);
-    await notifyOwner(projectId, status);
+    if (!options.eventRecorded) await recordProjectEvent(projectId, STATUS_EVENTS[status]);
+    // Не ждём: отправка владельцу не должна задерживать доставку (notifyOwner сама ловит ошибки)
+    void notifyOwner(projectId, status);
   } catch (error) {
     logger.error(
       { ...context, duration_ms: Date.now() - started },
@@ -135,7 +137,7 @@ async function inspectGroup({ api, chatId, botId }: ConnectionProbe): Promise<Gr
   return { status: 'ACTIVE', chat };
 }
 
-function isChatMissing(error: unknown): boolean {
+export function isChatMissing(error: unknown): boolean {
   return (
     connectionErrorCode(error) === 400 &&
     typeof error === 'object' &&
@@ -146,7 +148,12 @@ function isChatMissing(error: unknown): boolean {
   );
 }
 
-async function probeGroup(projectId: number, probe: ConnectionProbe): Promise<GroupInspection> {
+/** wizard — проверка мастера: отказ 403 пробрасывается, как до слежения за связью. */
+async function probeGroup(
+  projectId: number,
+  probe: ConnectionProbe,
+  wizard: boolean
+): Promise<GroupInspection> {
   const started = Date.now();
   const context = { projectId, trace_id: `connection:${String(projectId)}` };
   try {
@@ -165,7 +172,7 @@ async function probeGroup(projectId: number, probe: ConnectionProbe): Promise<Gr
     if (isGroupMigration(error))
       return { status: 'GROUP_LOST', refusal: 'GROUP_MIGRATED', migrated: true };
     if (code === 401 || code === 404) return { status: 'TOKEN_REVOKED' };
-    if (code === 403 || isChatMissing(error))
+    if (isChatMissing(error) || (code === 403 && !wizard))
       return { status: 'GROUP_LOST', refusal: 'GROUP_MIGRATED' };
     throw error;
   }
@@ -182,7 +189,7 @@ export async function checkProjectConnection(
   projectId: number,
   probe?: ConnectionProbe
 ): Promise<TelegramConnectionStatus | GroupInspection> {
-  if (probe) return probeGroup(projectId, probe);
+  if (probe) return probeGroup(projectId, probe, true);
   const connection = await telegramConnectionRepository.findByProjectId(projectId);
   if (!connection) throw new Error('У проекта нет подключения Telegram');
   if (connection.status === 'TOKEN_REVOKED') return 'TOKEN_REVOKED';
@@ -190,11 +197,11 @@ export async function checkProjectConnection(
   const { getProjectBot } = await import('../bot/bot-registry.js');
   const bot = getProjectBot(projectId);
   if (!bot) throw new Error('Бот проекта не запущен');
-  const result = await probeGroup(projectId, {
-    api: bot.api,
-    chatId: Number(connection.groupId),
-    botId: Number(connection.botId),
-  });
+  const result = await probeGroup(
+    projectId,
+    { api: bot.api, chatId: Number(connection.groupId), botId: Number(connection.botId) },
+    false
+  );
   // Миграцию нельзя принимать за потерю доступа: нужен новый номер группы.
   if (result.status === 'GROUP_LOST' && result.migrated) {
     throw new Error('Группа преобразована в супергруппу: требуется проверить привязку');
