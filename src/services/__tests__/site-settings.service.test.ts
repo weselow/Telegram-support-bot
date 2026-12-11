@@ -65,7 +65,7 @@ describe('site-settings.service', () => {
 
   describe('getSiteSettingsView', () => {
     it.each(['localhost', 'localhost:5174'])(
-      'не отмечает домены при сигнале с %s в режиме разработки',
+      'should not mark domains for a signal from %s in development',
       async (host) => {
         vi.mocked(getWidgetPresence).mockResolvedValue({ host, at: SEEN_AT });
 
@@ -76,7 +76,7 @@ describe('site-settings.service', () => {
     );
 
     it.each(['site.example', 'www.site.example', 'WWW.SITE.EXAMPLE', 'www.site.example:8080'])(
-      'отмечает только свой домен при сигнале с %s',
+      'should mark only the matching domain for a signal from %s',
       async (host) => {
         vi.mocked(getWidgetPresence).mockResolvedValue({ host, at: SEEN_AT });
 
@@ -87,7 +87,7 @@ describe('site-settings.service', () => {
     );
 
     it.each(['notsite.example', 'site.example.foreign.test'])(
-      'не отмечает домен при сигнале с похожего адреса %s',
+      'should not mark a domain for a signal from a similar address %s',
       async (host) => {
         vi.mocked(getWidgetPresence).mockResolvedValue({ host, at: SEEN_AT });
 
@@ -97,7 +97,7 @@ describe('site-settings.service', () => {
       }
     );
 
-    it('сопоставляет кириллический домен с сигналом в punycode', async () => {
+    it('should match a Cyrillic domain to a signal in punycode', async () => {
       vi.mocked(getWidgetPresence).mockResolvedValue({
         host: `www.${DOMAINS[2] ?? ''}`,
         at: SEEN_AT,
@@ -110,7 +110,7 @@ describe('site-settings.service', () => {
   });
 
   describe('saveSiteSettings', () => {
-    it('сохраняет настройки без записи прочитанных ранее отметок мастера', async () => {
+    it('should save settings without writing previously read wizard steps', async () => {
       const site = { name: 'Новое имя', domains: ['site.example'] };
 
       await saveSiteSettings(project, site, SCRIPT_URL);
