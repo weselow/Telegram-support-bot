@@ -157,6 +157,7 @@ describe('reply.service', () => {
         mediaType: undefined,
         mediaDuration: undefined,
         deliveryStatus: 'PENDING',
+        deliveryStartedAt: expect.any(Date),
       });
       expect(telegramDeliver).toHaveBeenCalledWith(linkedVisitor, textReply, record);
       expect(updateDmMessageId).toHaveBeenCalledWith('map-1', 555);

@@ -1341,6 +1341,7 @@ export const MessageMapScalarFieldEnum = {
   mediaDuration: 'mediaDuration',
   deliveryStatus: 'deliveryStatus',
   deliveryError: 'deliveryError',
+  deliveryStartedAt: 'deliveryStartedAt',
   isInternal: 'isInternal',
   authorTgUserId: 'authorTgUserId',
   authorName: 'authorName',

@@ -2,7 +2,7 @@ import type { BotContext } from '../context.js';
 import { resolveCallbackHandler } from './resolve.js';
 import { phoneConfirmHandler, phoneChangeHandler } from './phone.js';
 import { handleOnboardingCallback } from './onboarding.js';
-import { messages } from '../../config/messages.js';
+import { getVisitorText } from '../../services/visitor-texts.service.js';
 
 export async function privateCallbackHandler(ctx: BotContext): Promise<void> {
   if (!ctx.callbackQuery?.data) {
@@ -29,5 +29,7 @@ export async function privateCallbackHandler(ctx: BotContext): Promise<void> {
     return phoneChangeHandler(ctx);
   }
 
-  await ctx.answerCallbackQuery({ text: messages.callbacks.unknownCommand });
+  await ctx.answerCallbackQuery({
+    text: await getVisitorText(ctx.project.projectId, 'callbacks.unknownCommand'),
+  });
 }

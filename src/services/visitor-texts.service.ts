@@ -39,6 +39,14 @@ export const VISITOR_TEXT_KEYS = [
   'phone.alreadySaved',
   'phone.updated',
   'autoclose.client',
+  'callbacks.ticketNotFound',
+  'callbacks.notYourTicket',
+  'callbacks.userNotFound',
+  'callbacks.alreadyClosed',
+  'callbacks.thanksClosed',
+  'callbacks.closeError',
+  'callbacks.phoneConfirmed',
+  'callbacks.unknownCommand',
 ] as const;
 
 export type VisitorTextKey = (typeof VISITOR_TEXT_KEYS)[number];

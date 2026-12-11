@@ -35,6 +35,20 @@ export interface CreateWebMessageData {
   mediaDuration?: number | undefined;
   deliveryStatus?: DeliveryStatus | undefined;
   deliveryError?: string | null | undefined;
+  /** Когда сообщение стало «доставляется»; только для показа срока */
+  deliveryStartedAt?: Date | undefined;
+}
+
+/** Заметка сотрудника для своих (// или #internal): посетителю не уходит никогда */
+export interface CreateInternalNoteData {
+  userId: string;
+  topicMessageId: number;
+  text: string;
+  mediaFileId?: string | undefined;
+  mediaType?: MediaType | undefined;
+  mediaDuration?: number | undefined;
+  authorTgUserId: bigint;
+  authorName: string | null;
 }
 
 /**
@@ -116,7 +130,7 @@ export const messageRepository = {
   async claimForResend(id: string): Promise<boolean> {
     const { count } = await prisma.messageMap.updateMany({
       where: { id, deliveryStatus: 'FAILED' },
-      data: { deliveryStatus: 'PENDING', deliveryError: null },
+      data: { deliveryStatus: 'PENDING', deliveryError: null, deliveryStartedAt: new Date() },
     });
     return count === 1;
   },
@@ -151,8 +165,41 @@ export const messageRepository = {
         mediaDuration: data.mediaDuration ?? null,
         deliveryStatus: data.deliveryStatus ?? null,
         deliveryError: data.deliveryError ?? null,
+        deliveryStartedAt: data.deliveryStartedAt ?? null,
       },
     });
+  },
+
+  /** Сохранить заметку для своих: в переписке кабинета видна, посетителю и в его историю не идёт */
+  async createInternalNote(data: CreateInternalNoteData): Promise<MessageMap> {
+    return prisma.messageMap.create({
+      data: {
+        userId: data.userId,
+        topicMessageId: data.topicMessageId,
+        direction: 'SUPPORT_TO_USER',
+        channel: 'TELEGRAM',
+        text: data.text,
+        mediaFileId: data.mediaFileId ?? null,
+        mediaType: data.mediaType ?? null,
+        mediaDuration: data.mediaDuration ?? null,
+        isInternal: true,
+        authorTgUserId: data.authorTgUserId,
+        authorName: data.authorName,
+      },
+    });
+  },
+
+  /** Заметка для своих по сообщению в теме — для правки её текста */
+  async findInternalNoteByTopicMessageId(
+    userId: string,
+    topicMessageId: number
+  ): Promise<MessageMap | null> {
+    return prisma.messageMap.findFirst({ where: { userId, topicMessageId, isInternal: true } });
+  },
+
+  /** Заменить текст заметки после правки в теме */
+  async updateInternalNoteText(id: string, text: string): Promise<MessageMap> {
+    return prisma.messageMap.update({ where: { id }, data: { text } });
   },
 
   /**
@@ -182,6 +229,53 @@ export const messageRepository = {
       orderBy: { createdAt: after ? 'asc' : 'desc' },
       take: Math.min(limit, 100),
     });
+  },
+
+  /**
+   * Переписка для владельца проекта: все записи обращения, заметки для своих и
+   * недоставленные тоже, от старых к новым. Не для посетителя — см. getHistory.
+   * Длиннее limit — берутся последние limit записей.
+   */
+  async findAdminHistory(userId: string, limit: number): Promise<MessageMap[]> {
+    const rows = await prisma.messageMap.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+    return rows.reverse();
+  },
+
+  /**
+   * Сколько у каждого из обращений сообщений «не доставлено» и «доставляется».
+   * Обращения без таких сообщений в ответе нет.
+   */
+  async countUndeliveredByUsers(
+    userIds: string[]
+  ): Promise<Map<string, { failed: number; pending: number }>> {
+    const result = new Map<string, { failed: number; pending: number }>();
+    if (userIds.length === 0) {
+      return result;
+    }
+    const rows = await prisma.messageMap.groupBy({
+      by: ['userId', 'deliveryStatus'],
+      where: { userId: { in: userIds }, deliveryStatus: { in: ['FAILED', 'PENDING'] } },
+      _count: { _all: true },
+    });
+    for (const row of rows) {
+      const counts = result.get(row.userId) ?? { failed: 0, pending: 0 };
+      if (row.deliveryStatus === 'FAILED') {
+        counts.failed = row._count._all;
+      } else {
+        counts.pending = row._count._all;
+      }
+      result.set(row.userId, counts);
+    }
+    return result;
+  },
+
+  /** Сколько сообщений проекта не доставлено */
+  async countFailedInProject(projectId: number): Promise<number> {
+    return prisma.messageMap.count({ where: { deliveryStatus: 'FAILED', user: { projectId } } });
   },
 
   /**

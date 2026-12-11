@@ -291,6 +291,14 @@ describe('visitor-texts.service', () => {
         'phone.alreadySaved',
         'phone.updated',
         'autoclose.client',
+        'callbacks.ticketNotFound',
+        'callbacks.notYourTicket',
+        'callbacks.userNotFound',
+        'callbacks.alreadyClosed',
+        'callbacks.thanksClosed',
+        'callbacks.closeError',
+        'callbacks.phoneConfirmed',
+        'callbacks.unknownCommand',
       ]);
     });
 
@@ -301,6 +309,15 @@ describe('visitor-texts.service', () => {
     it('should leave out the texts that go to the staff group', () => {
       expect(VISITOR_TEXT_KEYS).not.toContain('reopened');
       expect(VISITOR_TEXT_KEYS).not.toContain('resolve.clientClosed');
+    });
+
+    // Три ответа на кнопки статусов в группе поддержки уходят сотрудникам
+    // (bot/handlers/callback.ts); statusChanged ещё и с подстановкой {status},
+    // которой у текстов посетителя нет.
+    it('should leave out the callback answers that go to the staff group', () => {
+      expect(VISITOR_TEXT_KEYS).not.toContain('callbacks.statusChanged');
+      expect(VISITOR_TEXT_KEYS).not.toContain('callbacks.statusAlreadySet');
+      expect(VISITOR_TEXT_KEYS).not.toContain('callbacks.statusChangeError');
     });
 
     it('should point every key to a string in config/messages.json', () => {
