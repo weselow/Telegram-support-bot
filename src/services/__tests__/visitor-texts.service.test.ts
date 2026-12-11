@@ -340,6 +340,7 @@ describe('visitor-texts.service', () => {
         'onboarding.askPhoneNew',
         'onboarding.askPhoneExisting',
         'onboarding.askPhoneChange',
+        'onboarding.keepOldPhoneHint',
         'onboarding.phoneSaved',
         'onboarding.phoneSkipped',
         'onboarding.phoneConfirmed',

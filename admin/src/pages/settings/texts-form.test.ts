@@ -27,6 +27,7 @@ const ALL_KEYS = [
   'onboarding.askPhoneNew',
   'onboarding.askPhoneExisting',
   'onboarding.askPhoneChange',
+  'onboarding.keepOldPhoneHint',
   'onboarding.phoneSaved',
   'onboarding.phoneSkipped',
   'onboarding.phoneConfirmed',
@@ -260,6 +261,8 @@ describe('texts-form', () => {
 
       expect(labels).toHaveLength(ALL_KEYS.length)
       expect(new Set(labels).size).toBe(ALL_KEYS.length)
+      // Без подписи поле называется именем ключа — это не своя подпись
+      expect(labels.filter((label) => ALL_KEYS.includes(label))).toEqual([])
     })
   })
 

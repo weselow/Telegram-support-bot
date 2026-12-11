@@ -90,6 +90,19 @@ describe('service-texts', () => {
       ])
     })
 
+    it('should name the hint that offers to keep the old phone', () => {
+      const key = 'onboarding.keepOldPhoneHint'
+
+      const groups = groupTexts([{ key, text: key, defaultText: key, customProjects: 0 }])
+
+      expect(groups.map((group) => group.title)).toEqual(['Просьба оставить телефон'])
+      expect(groups[0]?.items[0]).toMatchObject({
+        key,
+        label: 'Подсказка: оставить прежний номер',
+        hint: 'Посетитель нажал «Изменить»: под этим текстом бот показывает кнопку «Оставить старый».',
+      })
+    })
+
     it('should leave the three answers to the staff group out', () => {
       const known = TEXT_GROUPS.flatMap((group) => group.items.map((item) => item.key))
 

@@ -15,6 +15,7 @@ export const VISITOR_TEXT_KEYS = [
   'onboarding.askPhoneNew',
   'onboarding.askPhoneExisting',
   'onboarding.askPhoneChange',
+  'onboarding.keepOldPhoneHint',
   'onboarding.phoneSaved',
   'onboarding.phoneSkipped',
   'onboarding.phoneConfirmed',
