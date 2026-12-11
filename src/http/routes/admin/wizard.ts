@@ -146,11 +146,14 @@ async function checkGroup(request: FastifyRequest, reply: FastifyReply) {
   }
 }
 
-/** Адрес скрипта виджета: домен сервиса, а без него — адрес, по которому открыт кабинет */
+/**
+ * Адрес скрипта виджета — для кода вставки, который остаётся на чужих сайтах
+ * навсегда. Берётся с домена виджета (WIDGET_DOMAIN), без него — с домена
+ * сервиса, а без обоих — с адреса, по которому открыт кабинет
+ */
 export function widgetScriptUrl(request: FastifyRequest): string {
-  const origin = env.SUPPORT_DOMAIN
-    ? `https://${env.SUPPORT_DOMAIN}`
-    : `${request.protocol}://${request.host}`;
+  const domain = env.WIDGET_DOMAIN ?? env.SUPPORT_DOMAIN;
+  const origin = domain ? `https://${domain}` : `${request.protocol}://${request.host}`;
   return `${origin}/chat-widget/chat-widget.js`;
 }
 

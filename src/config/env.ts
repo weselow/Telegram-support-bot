@@ -65,6 +65,12 @@ const envFields = z.object({
     z.coerce.number().int().min(0).default(1)
   ),
   SUPPORT_DOMAIN: z.string().optional(),
+  // Адрес, с которого сайты грузят виджет (например, widget.example.com). Код
+  // вставки с этим адресом остаётся на чужих сайтах навсегда, поэтому адрес
+  // виджета отдельный от SUPPORT_DOMAIN. Не задан — берётся SUPPORT_DOMAIN.
+  // Пустая переменная — как незаданная: иначе в коде вставки вышел бы адрес
+  // без домена (https:///chat-widget/chat-widget.js).
+  WIDGET_DOMAIN: z.preprocess((value) => (value === '' ? undefined : value), z.string().optional()),
 
   // Как приходят обновления ботов. webhook — Telegram сам присылает их на
   // https://SUPPORT_DOMAIN/telegram/webhook/<номер связки>, поэтому без

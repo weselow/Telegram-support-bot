@@ -13,6 +13,7 @@ const { env } = vi.hoisted(() => ({
     SERVICE_BOT_USERNAME: 'service_bot',
     SERVICE_OWNER_TG_IDS: [111n],
     SUPPORT_DOMAIN: undefined as string | undefined,
+    WIDGET_DOMAIN: undefined as string | undefined,
   },
 }));
 
@@ -170,6 +171,7 @@ describe('admin-site', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     env.SUPPORT_DOMAIN = 'chat.example';
+    env.WIDGET_DOMAIN = undefined;
     accounts = new Map([
       [4, account({})],
       [5, account({ id: 5, tgUserId: 777n, status: 'PENDING' })],
@@ -238,6 +240,22 @@ describe('admin-site', () => {
           },
         },
       });
+    });
+
+    it('should build the snippet address from the widget domain when it is set', async () => {
+      env.WIDGET_DOMAIN = 'widget.example';
+
+      const response = await app.inject({ url: PATH, headers: cookieOf(4) });
+
+      expect(response.json<{ data: { scriptUrl: string } }>().data.scriptUrl).toBe(
+        'https://widget.example/chat-widget/chat-widget.js'
+      );
+    });
+
+    it('should build the snippet address from the service domain without the widget domain', async () => {
+      const response = await app.inject({ url: PATH, headers: cookieOf(4) });
+
+      expect(response.json<{ data: { scriptUrl: string } }>().data.scriptUrl).toBe(SCRIPT_URL);
     });
 
     it('should build the snippet address from the cabinet address without the service domain', async () => {
