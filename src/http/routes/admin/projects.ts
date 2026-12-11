@@ -15,6 +15,7 @@ import { adminMediaRoute } from '../media.routes.js';
 import { adminWidgetSettingsRoutes } from './widget-settings.js';
 import { adminTimingRoutes } from './timing.js';
 import { adminLeadsRoutes } from './leads.js';
+import { adminTicketsRoutes } from './tickets.js';
 
 const PROJECTS_PATH = '/api/admin/projects';
 
@@ -126,6 +127,7 @@ function projectScope(scope: FastifyInstance): void {
   adminWidgetSettingsRoutes(scope);
   adminTimingRoutes(scope);
   adminLeadsRoutes(scope);
+  adminTicketsRoutes(scope);
 }
 
 /** Проекты аккаунта; регистрируется в закрытой части админки (за requireAdminSession) */

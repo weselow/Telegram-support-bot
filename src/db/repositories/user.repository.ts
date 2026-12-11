@@ -74,6 +74,55 @@ const FIRST_MESSAGE = {
   },
 };
 
+/** Отбор обращений: состояние, поиск и «только недоставленные» */
+export interface TicketFilter {
+  /** Поиск по имени, имени в Telegram, телефону и словам из сообщений; пустая строка — без поиска */
+  search: string;
+  status: TicketStatus | 'all';
+  /** Только те, где есть сообщение с отметкой «не доставлено» */
+  undeliveredOnly: boolean;
+}
+
+/** Обращение в списке: первое сообщение посетителя и число сообщений без заметок для своих */
+export type TicketRow = User & {
+  messages: { text: string | null }[];
+  _count: { messages: number };
+};
+
+export interface TicketPage {
+  rows: TicketRow[];
+  total: number;
+}
+
+/** Свежие обращения сверху */
+const TICKET_ORDER: Prisma.UserOrderByWithRelationInput[] = [{ createdAt: 'desc' }, { id: 'asc' }];
+
+/** Условие отбора обращений; projectId — только из проверенного проекта */
+function ticketWhere(projectId: number, filter: TicketFilter): Prisma.UserWhereInput {
+  const and: Prisma.UserWhereInput[] = [];
+  if (filter.status !== 'all') {
+    and.push({ status: filter.status });
+  }
+  if (filter.undeliveredOnly) {
+    and.push({ messages: { some: { deliveryStatus: 'FAILED' } } });
+  }
+  if (filter.search !== '') {
+    const contains = { contains: filter.search, mode: 'insensitive' as const };
+    const match: Prisma.UserWhereInput[] = [
+      { tgFirstName: contains },
+      { tgUsername: contains },
+      { phone: contains },
+      { messages: { some: { isInternal: false, text: contains } } },
+    ];
+    const digits = filter.search.replace(/\D/g, '');
+    if (digits.length >= 3 && digits !== filter.search) {
+      match.push({ phone: { contains: digits } });
+    }
+    and.push({ OR: match });
+  }
+  return { projectId, AND: and };
+}
+
 export interface CreateWebUserData {
   projectId: number;
   webSessionId: string;
@@ -116,6 +165,34 @@ export const userRepository = {
       prisma.user.count({ where }),
     ]);
     return { rows, total };
+  },
+
+  /** Страница обращений проекта по отбору, свежие сверху, и общее число подходящих */
+  async findTicketPage(
+    projectId: number,
+    filter: TicketFilter,
+    page: { skip: number; take: number }
+  ): Promise<TicketPage> {
+    const where = ticketWhere(projectId, filter);
+    const [rows, total] = await prisma.$transaction([
+      prisma.user.findMany({
+        where,
+        orderBy: TICKET_ORDER,
+        skip: page.skip,
+        take: page.take,
+        include: {
+          ...FIRST_MESSAGE,
+          _count: { select: { messages: { where: { isInternal: false } } } },
+        },
+      }),
+      prisma.user.count({ where }),
+    ]);
+    return { rows, total };
+  },
+
+  /** Обращение проекта по номеру; чужое или несуществующее — null (проект проверяется парой) */
+  async findTicketInProject(projectId: number, id: string): Promise<User | null> {
+    return prisma.user.findFirst({ where: { id, projectId } });
   },
 
   /** Лиды проекта по отбору для выгрузки, не больше limit */
