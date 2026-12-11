@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { captureError } from '../config/sentry.js';
 import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
 import type { SupportDesk } from '../services/support-desk.js';
+import { useGroupRuntime } from '../services/wizard-group.service.js';
 import { logger } from '../utils/logger.js';
 import { registerHandlers } from './bot.js';
 import type { BotContext, ProjectScope } from './context.js';
@@ -370,3 +371,5 @@ export async function stopBots(): Promise<void> {
   botsByConnection.clear();
   logger.info({ stopped: entries.length }, 'Bots stopped');
 }
+
+useGroupRuntime({ setProjectGroup, getProjectBot });

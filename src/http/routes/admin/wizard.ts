@@ -8,7 +8,7 @@ import {
   type BotStepRefusal,
 } from '../../../services/wizard-bot.service.js';
 import { logger } from '../../../utils/logger.js';
-import { getGroupState, issueGroupCode, retryGroupCheck } from '../../../bot/handlers/connect.js';
+import { getGroupState, issueGroupCode, retryGroupCheck } from '../../../services/wizard-group.service.js';
 import { getAdminProject } from '../../utils/admin-project.js';
 
 /**
@@ -117,7 +117,13 @@ async function getGroup(request: FastifyRequest, reply: FastifyReply) {
 async function newGroupCode(request: FastifyRequest, reply: FastifyReply) {
   const project = getAdminProject(request);
   try {
-    await issueGroupCode(project.id);
+    const issued = await issueGroupCode(project.id);
+    if (issued === 'ALREADY_LINKED') {
+      return await reply.code(409).send({
+        success: false,
+        error: { code: 'GROUP_ALREADY_LINKED', message: 'A group is already linked to this project' },
+      });
+    }
     return await reply.send({ success: true, data: await getGroupState(project.id) });
   } catch (error) {
     return failInternal(reply, error, 'newAdminWizardGroupCode', project.id);

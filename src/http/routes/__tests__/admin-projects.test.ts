@@ -41,6 +41,10 @@ vi.mock('../../../db/repositories/project-domain.repository.js', () => ({
 vi.mock('../../../db/repositories/telegram-connection.repository.js', () => ({
   telegramConnectionRepository: { findByProjectId: vi.fn() },
 }));
+vi.mock('../../../services/wizard-group.service.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../services/wizard-group.service.js')>()),
+  issueGroupCode: vi.fn(),
+}));
 vi.mock('../../../services/wizard-bot.service.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../services/wizard-bot.service.js')>()),
   saveWizardBot: vi.fn(),
@@ -64,6 +68,7 @@ import { projectRepository } from '../../../db/repositories/project.repository.j
 import { projectDomainRepository } from '../../../db/repositories/project-domain.repository.js';
 import { telegramConnectionRepository } from '../../../db/repositories/telegram-connection.repository.js';
 import { saveWizardBot } from '../../../services/wizard-bot.service.js';
+import { issueGroupCode } from '../../../services/wizard-group.service.js';
 import { userRepository } from '../../../db/repositories/user.repository.js';
 import { stopProjectBot } from '../../../bot/bot-registry.js';
 import { forgetProjectBotInfo } from '../../../services/bot-info.service.js';
@@ -596,6 +601,16 @@ describe('admin-projects', () => {
       });
       expect(response.statusCode).toBe(404);
       expect(response.json()).toMatchObject({ error: { code: 'PROJECT_NOT_FOUND' } });
+    });
+
+    it('should refuse a new group code with 409 when the group is already linked', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 10, accountId: 4 }));
+      vi.mocked(issueGroupCode).mockResolvedValue('ALREADY_LINKED');
+      const response = await app.inject({
+        method: 'POST', url: '/api/admin/projects/10/wizard/group/code', headers: cookieOf(4),
+      });
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: { code: 'GROUP_ALREADY_LINKED' } });
     });
 
     it('should give the steps, the step to go on from and the domains in cyrillic', async () => {

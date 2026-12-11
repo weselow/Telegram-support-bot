@@ -56,7 +56,7 @@ export function saveWizardBot(projectId: number, token: string): Promise<Wizard>
   return apiRequest<Wizard>(`${wizardPath(projectId)}/bot`, { method: 'PUT', body: { token } })
 }
 
-export type GroupError = 'BASIC_GROUP' | 'TOPICS_DISABLED' | 'BOT_NOT_ADMIN' | 'TOPICS_RIGHT_MISSING' | 'OTHER_PERSON' | 'GROUP_TAKEN'
+export type GroupError = 'BASIC_GROUP' | 'TOPICS_DISABLED' | 'BOT_NOT_ADMIN' | 'TOPICS_RIGHT_MISSING' | 'OTHER_PERSON' | 'GROUP_TAKEN' | 'GROUP_MIGRATED'
 
 export interface WizardGroup {
   status: 'waiting' | 'failed' | 'connected'

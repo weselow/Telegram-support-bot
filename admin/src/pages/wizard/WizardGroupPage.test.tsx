@@ -29,6 +29,7 @@ describe('WizardGroupPage', () => {
     ['BOT_NOT_ADMIN', 'Бот в группе, но он не администратор'],
     ['TOPICS_RIGHT_MISSING', 'Боту не дали право «Управление темами»'],
     ['OTHER_PERSON', 'Код отправил другой человек'],
+    ['GROUP_MIGRATED', 'Группа стала супергруппой — отправьте команду с кодом ещё раз'],
     ['GROUP_TAKEN', 'Эта группа уже привязана к другому проекту'],
   ])('should show %s with its own heading %s', async (error, heading) => {
     openGroup(error)
