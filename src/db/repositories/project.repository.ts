@@ -76,6 +76,11 @@ export const projectRepository = {
     return prisma.project.findUnique({ where: { publicKey } });
   },
 
+  /** Тексты всех проектов — посчитать, где владельцы написали свои */
+  async findAllTexts(): Promise<Pick<Project, 'id' | 'texts'>[]> {
+    return prisma.project.findMany({ select: { id: true, texts: true } });
+  },
+
   async findByAccountId(accountId: number): Promise<Project[]> {
     return prisma.project.findMany({ where: { accountId }, orderBy: { id: 'asc' } });
   },
@@ -158,6 +163,11 @@ export const projectRepository = {
       project,
     ]);
     return results[results.length - 1] as Project;
+  },
+
+  /** Отметки шагов мастера целиком */
+  async updateWizardSteps(id: number, wizardSteps: Prisma.InputJsonValue): Promise<Project> {
+    return prisma.project.update({ where: { id }, data: { wizardSteps } });
   },
 
   /** true — принимать обращения с любых сайтов, без проверки домена */

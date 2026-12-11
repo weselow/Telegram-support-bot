@@ -12,6 +12,7 @@ function wizardOf(overrides: Partial<Wizard> = {}): Wizard {
     domains: ['mebel-dom.example', 'мебель-дом.рф'],
     steps: { site: true, bot: false, group: false, snippet: false, 'first-message': false },
     current: 'bot',
+    bot: null,
     ...overrides,
   }
 }
@@ -65,7 +66,7 @@ describe('WizardSitePage', () => {
     type('Ещё один адрес сайта 1', 'https://www.mebel-dom.example/')
     fireEvent.click(screen.getByRole('button', { name: NEXT }))
 
-    await screen.findByRole('heading', { name: 'Шаг 2. Бот' })
+    await screen.findByRole('heading', { name: 'Бот, который будет передавать сообщения' })
     expect(router.state.location.pathname).toBe('/projects/20/setup/bot')
     // «Назад» не возвращает на пустой шаг 1: повторная отправка создала бы второй проект
     expect(router.state.historyAction).toBe('REPLACE')
@@ -150,7 +151,7 @@ describe('WizardSitePage', () => {
     type('Адрес сайта', 'мебель-дом.рф')
     fireEvent.click(screen.getByRole('button', { name: NEXT }))
 
-    await screen.findByRole('heading', { name: 'Шаг 2. Бот' })
+    await screen.findByRole('heading', { name: 'Бот, который будет передавать сообщения' })
     expect(router.state.location.pathname).toBe('/projects/7/setup/bot')
     expect(router.state.historyAction).toBe('PUSH')
     expect(sentBody(fetchMock, 'PUT /api/admin/projects/7/wizard/site')).toEqual({

@@ -84,8 +84,18 @@ function stepClass(index: number, current: number, done: boolean): string | unde
   return done ? 'done' : undefined
 }
 
+/** Подпись шага в списке: пройденный сайт — его адрес, пройденный бот — его @адрес */
+function stepNote(path: string, hint: string, wizard: Wizard | null, done: boolean): string {
+  if (done && path === 'site' && wizard?.domains[0]) {
+    return wizard.domains[0]
+  }
+  if (done && path === 'bot' && wizard?.bot) {
+    return `@${wizard.bot.username}`
+  }
+  return hint
+}
+
 function WizardSteps({ wizard, current }: { wizard: Wizard | null; current: number }) {
-  const site = wizard?.domains[0]
   return (
     <ol className="steps">
       {WIZARD_STEPS.map((step, index) => {
@@ -98,7 +108,7 @@ function WizardSteps({ wizard, current }: { wizard: Wizard | null; current: numb
           >
             <div>
               <strong>{step.label}</strong>
-              {step.path === 'site' && done && site ? site : step.hint}
+              {stepNote(step.path, step.hint, wizard, done)}
             </div>
           </li>
         )

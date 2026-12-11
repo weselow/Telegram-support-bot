@@ -2,6 +2,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { captureError } from '../../../config/sentry.js';
 import { parseSiteForm, type SiteFormError } from '../../../services/admin-project.service.js';
 import { getWizardView, saveWizardSite } from '../../../services/wizard.service.js';
+import {
+  parseBotToken,
+  saveWizardBot,
+  type BotStepRefusal,
+} from '../../../services/wizard-bot.service.js';
 import { logger } from '../../../utils/logger.js';
 import { getAdminProject } from '../../utils/admin-project.js';
 
@@ -62,8 +67,45 @@ async function saveSite(request: FastifyRequest, reply: FastifyReply) {
   }
 }
 
+const BOT_STEP_REFUSALS: Record<BotStepRefusal, { status: number; message: string }> = {
+  INVALID_TOKEN: { status: 400, message: 'This does not look like a bot token' },
+  TOKEN_REJECTED: { status: 400, message: 'Telegram did not accept the bot token' },
+  BOT_TAKEN: { status: 409, message: 'This bot is connected to another project' },
+  TELEGRAM_UNAVAILABLE: { status: 502, message: 'Telegram did not answer, try again' },
+  WEBHOOK_FAILED: { status: 502, message: 'Could not connect the bot to Telegram, try again' },
+};
+
+function sendBotRefusal(reply: FastifyReply, code: BotStepRefusal) {
+  const { status, message } = BOT_STEP_REFUSALS[code];
+  return reply.code(status).send({ success: false, error: { code, message } });
+}
+
+/**
+ * PUT .../wizard/bot { token } — проверить токен у Telegram, сохранить связку
+ * и поставить webhook. Токен не пишется ни в журнал, ни в ответ.
+ */
+async function saveBot(request: FastifyRequest, reply: FastifyReply) {
+  const project = getAdminProject(request);
+  const token = parseBotToken(request.body);
+  if (token === null) {
+    logger.info({ projectId: project.id, reason: 'INVALID_TOKEN' }, 'Wizard bot step refused');
+    return sendBotRefusal(reply, 'INVALID_TOKEN');
+  }
+  try {
+    const result = await saveWizardBot(project, token);
+    if (typeof result === 'string') {
+      logger.info({ projectId: project.id, reason: result }, 'Wizard bot step refused');
+      return await sendBotRefusal(reply, result);
+    }
+    return await reply.send({ success: true, data: result });
+  } catch (error) {
+    return failInternal(reply, error, 'saveAdminWizardBot', project.id);
+  }
+}
+
 /** Маршруты мастера в области проекта */
 export function adminWizardRoutes(scope: FastifyInstance): void {
   scope.get(WIZARD_PATH, getWizard);
   scope.put(`${WIZARD_PATH}/site`, saveSite);
+  scope.put(`${WIZARD_PATH}/bot`, saveBot);
 }

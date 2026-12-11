@@ -23,6 +23,7 @@ vi.mock('../../utils/logger.js', () => ({
 vi.mock('../../db/repositories/telegram-connection.repository.js', () => ({
   telegramConnectionRepository: {
     findStartable: vi.fn(),
+    findByProjectId: vi.fn(),
     getBotToken: vi.fn(),
     update: vi.fn(),
   },
@@ -33,6 +34,7 @@ vi.mock('../bot.js', () => ({
 }));
 
 import {
+  connectProjectBot,
   enqueueUpdate,
   ensureWebhook,
   findWebhookTarget,
@@ -587,6 +589,71 @@ describe('bot-registry', () => {
 
     it('should refuse a project whose bot is not running', async () => {
       await expect(ensureWebhook(99)).rejects.toThrow('Bot of project 99 is not running');
+    });
+  });
+
+  describe('connectProjectBot', () => {
+    beforeEach(() => {
+      vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue(
+        connection(1, FIRST_ID)
+      );
+    });
+
+    it('should start the bot of a new connection and set its webhook', async () => {
+      await connectProjectBot(1);
+
+      expect(getProjectBot(1)?.botInfo.id).toBe(1);
+      expect(findWebhookTarget(FIRST_ID)?.webhookSecret).toBe('secret-1');
+      expect(Api.prototype.setWebhook).toHaveBeenCalledWith(
+        `https://support.example.com/telegram/webhook/${FIRST_ID}`,
+        expect.objectContaining({ secret_token: 'secret-1' }),
+        expect.anything()
+      );
+    });
+
+    it('should replace the running bot of the project with the saved one', async () => {
+      await startBots();
+      const before = getProjectBot(1);
+      vi.mocked(telegramConnectionRepository.getBotToken).mockResolvedValue('7:token');
+
+      await connectProjectBot(1);
+
+      expect(getProjectBot(1)).not.toBe(before);
+      expect(getProjectBot(1)?.botInfo.id).toBe(7);
+      expect(Api.prototype.deleteWebhook).toHaveBeenCalledTimes(1);
+      expect(getProjectBot(2)?.botInfo.id).toBe(2);
+    });
+
+    it('should refuse when the bot does not answer getMe', async () => {
+      answerGetMe({ '1:token': apiError(401, 'Unauthorized') });
+
+      await expect(connectProjectBot(1)).rejects.toThrow('did not start');
+
+      expect(getProjectBot(1)).toBeNull();
+    });
+
+    it('should refuse when the webhook cannot be set, keeping the bot', async () => {
+      vi.mocked(Api.prototype.setWebhook).mockRejectedValue(networkFailure('setWebhook'));
+
+      await expect(connectProjectBot(1)).rejects.toThrow(HttpError);
+
+      expect(getProjectBot(1)?.botInfo.id).toBe(1);
+    });
+
+    it('should refuse a project without a connection', async () => {
+      vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue(null);
+
+      await expect(connectProjectBot(1)).rejects.toThrow('has no Telegram connection');
+    });
+
+    it('should poll instead of setting a webhook in polling mode', async () => {
+      env.BOT_UPDATES_MODE = 'polling';
+      const start = vi.spyOn(Bot.prototype, 'start').mockResolvedValue(undefined);
+
+      await connectProjectBot(1);
+
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(Api.prototype.setWebhook).not.toHaveBeenCalled();
     });
   });
 

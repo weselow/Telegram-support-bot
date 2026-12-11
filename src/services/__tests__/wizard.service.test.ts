@@ -10,6 +10,9 @@ vi.mock('../../db/repositories/project.repository.js', () => ({
 vi.mock('../../db/repositories/project-domain.repository.js', () => ({
   projectDomainRepository: { findByProjectId: vi.fn() },
 }));
+vi.mock('../../db/repositories/telegram-connection.repository.js', () => ({
+  telegramConnectionRepository: { findByProjectId: vi.fn() },
+}));
 
 import {
   getWizardView,
@@ -18,7 +21,9 @@ import {
   readWizardMarks,
   saveWizardSite,
   toSiteDomain,
+  unmarkStep,
 } from '../wizard.service.js';
+import { telegramConnectionRepository } from '../../db/repositories/telegram-connection.repository.js';
 import { projectRepository } from '../../db/repositories/project.repository.js';
 import { projectDomainRepository } from '../../db/repositories/project-domain.repository.js';
 import { logger } from '../../utils/logger.js';
@@ -143,7 +148,33 @@ describe('wizard.service', () => {
     });
   });
 
+  describe('unmarkStep', () => {
+    it('should drop the step and keep the others', () => {
+      const at = '2026-12-01T00:00:00.000Z';
+
+      expect(unmarkStep({ site: at, bot: at, group: at }, 'group')).toEqual({ site: at, bot: at });
+      expect(unmarkStep({ site: at }, 'bot')).toEqual({ site: at });
+    });
+  });
+
   describe('getWizardView', () => {
+    beforeEach(() => {
+      vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue(null);
+    });
+
+    it('should give the username and the name of the saved bot', async () => {
+      vi.mocked(projectDomainRepository.findByProjectId).mockResolvedValue([]);
+      vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue({
+        botUsername: 'mebel_dom_support_bot',
+        botName: 'Поддержка Мебель Дом',
+      } as Awaited<ReturnType<typeof telegramConnectionRepository.findByProjectId>>);
+
+      const view = await getWizardView(project({}));
+
+      expect(view.bot).toEqual({ username: 'mebel_dom_support_bot', name: 'Поддержка Мебель Дом' });
+      expect(telegramConnectionRepository.findByProjectId).toHaveBeenCalledWith(10);
+    });
+
     it('should give the first unmarked step as current and the domains in cyrillic', async () => {
       vi.mocked(projectDomainRepository.findByProjectId).mockResolvedValue([
         domainRow(CYRILLIC),
@@ -162,6 +193,7 @@ describe('wizard.service', () => {
         domains: ['сервер-для-1с.рф', 'site.example'],
         steps: { site: true, bot: true, group: false, snippet: false, 'first-message': false },
         current: 'group',
+        bot: null,
       });
     });
 
@@ -189,6 +221,10 @@ describe('wizard.service', () => {
   });
 
   describe('saveWizardSite', () => {
+    beforeEach(() => {
+      vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue(null);
+    });
+
     it('should save name, domains and the site mark, keep later marks and log', async () => {
       const marks = { site: '2026-12-01T00:00:00.000Z', bot: '2026-12-01T00:01:00.000Z' };
       vi.mocked(projectRepository.updateSite).mockImplementation((id, data) =>

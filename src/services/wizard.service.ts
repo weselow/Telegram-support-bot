@@ -1,6 +1,7 @@
 import type { Prisma, Project } from '../generated/prisma/client.js';
 import { projectDomainRepository } from '../db/repositories/project-domain.repository.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
+import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
 import { toProjectDomain, toUnicodeHost } from '../utils/domain.js';
 import { logger } from '../utils/logger.js';
 
@@ -96,6 +97,18 @@ export function markStepDone(marks: WizardMarks, step: WizardStep, at = new Date
   return { ...marks, [step]: marks[step] ?? at.toISOString() };
 }
 
+/** Отметки без шага: шаг снова не пройден */
+export function unmarkStep(marks: WizardMarks, step: WizardStep): WizardMarks {
+  const { [step]: _dropped, ...rest } = marks;
+  return rest;
+}
+
+/** Бот проекта для показа: адрес и имя, без токена */
+export interface WizardBot {
+  username: string;
+  name: string | null;
+}
+
 /** Мастер, каким его видит кабинет */
 export interface WizardView {
   projectId: number;
@@ -106,11 +119,20 @@ export interface WizardView {
   steps: Record<WizardStep, boolean>;
   /** Шаг, с которого продолжать; null — все шаги пройдены */
   current: WizardStep | null;
+  /** Бот проекта; null — токен ещё не сохранён */
+  bot: WizardBot | null;
+}
+
+/** Бот связки проекта; null — связки нет */
+async function findWizardBot(projectId: number): Promise<WizardBot | null> {
+  const connection = await telegramConnectionRepository.findByProjectId(projectId);
+  return connection ? { username: connection.botUsername, name: connection.botName } : null;
 }
 
 function toWizardView(
   project: Pick<Project, 'id' | 'name' | 'wizardSteps'>,
-  domains: readonly string[]
+  domains: readonly string[],
+  bot: WizardBot | null
 ): WizardView {
   const marks = readWizardMarks(project.wizardSteps);
   const steps = Object.fromEntries(
@@ -122,15 +144,20 @@ function toWizardView(
     domains: domains.map(toUnicodeHost),
     steps,
     current: WIZARD_STEPS.find((step) => !steps[step]) ?? null,
+    bot,
   };
 }
 
 /** Мастер проекта (принадлежность проверяет хук маршрута) */
 export async function getWizardView(project: Project): Promise<WizardView> {
-  const domains = await projectDomainRepository.findByProjectId(project.id);
+  const [domains, bot] = await Promise.all([
+    projectDomainRepository.findByProjectId(project.id),
+    findWizardBot(project.id),
+  ]);
   return toWizardView(
     project,
-    domains.map((entry) => entry.domain)
+    domains.map((entry) => entry.domain),
+    bot
   );
 }
 
@@ -155,5 +182,5 @@ export async function saveWizardSite(project: Project, site: SiteForm): Promise<
     'Wizard site step saved'
   );
   // Порядок ввода — тот же, что при чтении из базы (findByProjectId, position)
-  return toWizardView(updated, site.domains);
+  return toWizardView(updated, site.domains, await findWizardBot(project.id));
 }

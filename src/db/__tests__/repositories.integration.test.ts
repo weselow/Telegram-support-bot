@@ -7,6 +7,8 @@ import {
 } from './test-client.js';
 import { messageRepository } from '../repositories/message.repository.js';
 import { userRepository } from '../repositories/user.repository.js';
+import { projectRepository } from '../repositories/project.repository.js';
+import { serviceSettingsRepository } from '../repositories/service-settings.repository.js';
 import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
 
 const PUBLIC_KEY_FORMAT = /^pk_[0-9a-f]{32}$/;
@@ -760,6 +762,31 @@ describe('Repositories Integration Tests', () => {
       await expect(
         testPrisma.account.create({ data: { tgUsername: '@Viktor' } })
       ).rejects.toThrow();
+    });
+  });
+
+  describe('Service settings', () => {
+    it('should save texts and substitutions into the single row', async () => {
+      await serviceSettingsRepository.save({
+        texts: { welcome: 'Привет, {name}' },
+        substitutions: { service: 'Чат' },
+      });
+
+      const settings = await serviceSettingsRepository.get();
+      expect(settings?.texts).toEqual({ welcome: 'Привет, {name}' });
+      expect(settings?.substitutions).toEqual({ service: 'Чат' });
+      expect(await testPrisma.serviceSettings.count()).toBe(1);
+    });
+
+    it('should list the texts of every project', async () => {
+      const own = await testPrisma.project.create({
+        data: { accountId: 1, name: 'Свой', publicKey: `pk_${'a'.repeat(32)}`, texts: { welcome: 'Свой' } },
+      });
+
+      const all = await projectRepository.findAllTexts();
+
+      expect(all).toContainEqual({ id: own.id, texts: { welcome: 'Свой' } });
+      expect(all).toContainEqual({ id: DEFAULT_PROJECT_ID, texts: null });
     });
   });
 

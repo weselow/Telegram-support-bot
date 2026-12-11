@@ -5,6 +5,7 @@ import { adminAuthRoutes } from './auth.js';
 import { adminApplicationRoute, adminServiceRoutes } from './invites.js';
 import { adminMeRoute } from './me.js';
 import { adminProjectRoutes } from './projects.js';
+import { adminServiceSettingsRoutes } from './service-settings.js';
 
 /**
  * Все маршруты админки (/api/admin/*). Вход и выход открыты; остальное — в
@@ -30,6 +31,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     await scope.register(function serviceOwnerOnly(service: FastifyInstance) {
       service.addHook('preHandler', requireServiceOwner);
       adminServiceRoutes(service);
+      adminServiceSettingsRoutes(service);
     });
   });
 }
