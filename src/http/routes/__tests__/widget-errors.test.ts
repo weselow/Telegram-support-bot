@@ -42,9 +42,20 @@ vi.mock('../../../services/rate-limit.service.js', () => ({
   checkKeyRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 19, resetInSeconds: 60 }),
 }));
 
+// Отказ по чужому Origin запоминает адрес (Redis) и пишет событие журнала (база)
+vi.mock('../../../services/widget-presence.service.js', () => ({
+  recordForeignWidgetHost: vi.fn(),
+}));
+
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
+
+// Юнит-тест не ходит в настоящий Redis: клиент подменён пустой заглушкой
+vi.mock('../../../config/redis-client.js', () => ({ getRedisClient: vi.fn() }));
+
 import { widgetErrorsRoutes } from '../widget-errors.js';
 import { captureMessage } from '../../../config/sentry.js';
 import { checkKeyRateLimit } from '../../../services/rate-limit.service.js';
+import { getRedisClient } from '../../../config/redis-client.js';
 
 const mockCaptureMessage = vi.mocked(captureMessage);
 const mockCheckKeyRateLimit = vi.mocked(checkKeyRateLimit);
@@ -94,6 +105,19 @@ describe('Widget Errors Route', () => {
         success: false,
         error: { code: 'CORS_ERROR', message: 'Origin not allowed' },
       });
+    });
+
+    it('should refuse a foreign origin without going to Redis', async () => {
+      const response = await fastify.inject({
+        method: 'OPTIONS',
+        url: '/api/widget/errors',
+        headers: {
+          origin: 'https://evil.com',
+        },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(getRedisClient).not.toHaveBeenCalled();
     });
   });
 
