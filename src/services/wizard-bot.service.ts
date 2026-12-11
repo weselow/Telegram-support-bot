@@ -113,7 +113,7 @@ async function tryGetMe(
 }
 
 /** Бот токена по ответу Telegram; временный отказ повторяется один раз с паузой */
-async function askTelegram(token: string, context: StepContext): Promise<GetMeOutcome> {
+export async function askTelegram(token: string, context: StepContext): Promise<GetMeOutcome> {
   const api = new Api(token);
   for (let attempt = 1; ; attempt++) {
     const outcome = await tryGetMe(api, context, attempt >= GET_ME_ATTEMPTS);
