@@ -41,7 +41,7 @@ vi.mock('../../../db/repositories/message.repository.js', () => ({
   messageRepository: {
     createWebMessage: vi.fn(),
     updateDmMessageId: vi.fn(),
-    deleteById: vi.fn(),
+    recordDelivery: vi.fn(),
     findByTopicMessageId: vi.fn(),
   },
 }));
@@ -429,7 +429,7 @@ describe('support', () => {
     let telegramDeliver: Mock;
     let webDeliver: Mock;
     let createWebMessage: Mock;
-    let deleteById: Mock;
+    let recordDelivery: Mock;
 
     beforeEach(async () => {
       findUserByTopicId.mockResolvedValue(linkedUser);
@@ -445,9 +445,13 @@ describe('support', () => {
       telegramDeliver = telegram.telegramVisitor.deliverReply as Mock;
       webDeliver = web.webVisitor.deliverReply as Mock;
       createWebMessage = repository.messageRepository.createWebMessage as Mock;
-      deleteById = repository.messageRepository.deleteById as Mock;
+      recordDelivery = repository.messageRepository.recordDelivery as Mock;
 
       createWebMessage.mockResolvedValue(record);
+      recordDelivery.mockImplementation((_id: string, outcome: object) => ({
+        ...record,
+        ...outcome,
+      }));
       telegramDeliver.mockResolvedValue({ delivered: true, messageId: 555 });
       webDeliver.mockResolvedValue({ delivered: true });
     });
@@ -481,7 +485,10 @@ describe('support', () => {
       await supportMessageHandler(mockCtx as unknown as BotContext);
 
       expect(webDeliver).toHaveBeenCalledWith(linkedUser, neutralReply, record);
-      expect(deleteById).not.toHaveBeenCalled();
+      expect(recordDelivery).toHaveBeenCalledWith(
+        'map-1',
+        expect.objectContaining({ deliveryStatus: 'DELIVERED' })
+      );
       expect(mockCtx.reply).toHaveBeenCalledWith(
         '// ⚠️ в Telegram не доставлено: посетитель заблокировал бота; в чат на сайте доставлено',
         { message_thread_id: 100 }
@@ -493,13 +500,16 @@ describe('support', () => {
       );
     });
 
-    it('should leave no record and warn the operator when both channels refuse', async () => {
+    it('should mark the reply undelivered and warn the operator when both channels refuse', async () => {
       telegramDeliver.mockRejectedValue(botBlockedError);
       webDeliver.mockRejectedValue(new Error('Socket closed'));
 
       await supportMessageHandler(mockCtx as unknown as BotContext);
 
-      expect(deleteById).toHaveBeenCalledWith('map-1');
+      expect(recordDelivery).toHaveBeenCalledWith('map-1', {
+        deliveryStatus: 'FAILED',
+        deliveryError: 'TELEGRAM: Forbidden: bot was blocked by the user; WEB: Socket closed',
+      });
       expect(mockCtx.reply).toHaveBeenCalledWith(messages.support.botBlocked, {
         message_thread_id: 100,
       });
