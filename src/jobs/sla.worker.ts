@@ -9,9 +9,14 @@ import {
   formatAdminMentions,
   sendDmToAdmins,
 } from '../services/group.service.js';
+import type { AdminInfo } from '../services/group.service.js';
+import type { SupportDesk } from '../services/support-desk.js';
 import { messages, formatMessage } from '../config/messages.js';
 import type { Settings } from '../config/settings.js';
-import { getProjectSettings } from '../services/project-settings.service.js';
+import {
+  getEscalationRecipient,
+  getProjectSettings,
+} from '../services/project-settings.service.js';
 import { captureError, addBreadcrumb } from '../config/sentry.js';
 import { escapeHtml } from '../utils/telegram-html.js';
 import type { SlaJobData } from './queues.js';
@@ -42,6 +47,48 @@ function buildSlaMessage(level: SlaJobData['level'], minutes: number): string {
     return formatMessage(messages.sla.escalation, { hours: minutes / 60 });
   }
   return formatMessage(level === 'first' ? messages.sla.first : messages.sla.second, { minutes });
+}
+
+/**
+ * Личное «сообщение старшему»: выбранному на вкладке «Сроки», иначе владельцу
+ * аккаунта. Старший не известен, не нажимал у бота «Старт» или его не удалось
+ * прочитать — сообщение уходит администраторам группы, как до выбора старшего:
+ * сообщение в теме уже ушло, и повтор задачи задвоил бы его.
+ */
+async function sendEscalationDm(
+  desk: SupportDesk,
+  admins: AdminInfo[],
+  message: string
+): Promise<void> {
+  const { projectId } = desk;
+  let senior: bigint | null;
+  try {
+    senior = await getEscalationRecipient(projectId);
+  } catch (error) {
+    logger.error({ error, projectId }, 'Cannot read the escalation senior, admins notified instead');
+    captureError(error, { action: 'getEscalationRecipient', projectId });
+    senior = null;
+  }
+  if (senior === null) {
+    await sendDmToAdmins(desk.api, admins, message);
+    return;
+  }
+  const seniorId = Number(senior);
+  try {
+    await desk.api.sendMessage(seniorId, message, { parse_mode: 'HTML' });
+    logger.info({ projectId, seniorId }, 'Escalation DM sent to the senior');
+  } catch (error) {
+    logger.error(
+      { error, projectId, seniorId },
+      'Escalation DM to the senior failed (bot not started?), admins notified instead'
+    );
+    captureError(error, { action: 'sendEscalationDm', projectId, seniorId });
+    await sendDmToAdmins(
+      desk.api,
+      admins.filter((admin) => admin.userId !== seniorId),
+      message
+    );
+  }
 }
 
 async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
@@ -114,7 +161,7 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
       topicLink,
     });
 
-    await sendDmToAdmins(desk.api, admins, dmMessage);
+    await sendEscalationDm(desk, admins, dmMessage);
   }
 
   logger.info({ userId, topicId, level }, 'SLA reminder sent');

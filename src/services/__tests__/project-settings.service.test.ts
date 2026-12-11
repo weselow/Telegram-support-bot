@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { defaultSettings } from '../../config/settings.js';
-import { getProjectSettings, getSettingsForUser } from '../project-settings.service.js';
+import {
+  getEscalationRecipient,
+  getProjectSettings,
+  getSettingsForUser,
+} from '../project-settings.service.js';
 
 vi.mock('../../utils/logger.js', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -8,6 +12,10 @@ vi.mock('../../utils/logger.js', () => ({
 
 vi.mock('../../db/repositories/project.repository.js', () => ({
   projectRepository: { findById: vi.fn() },
+}));
+
+vi.mock('../../db/repositories/account.repository.js', () => ({
+  accountRepository: { findById: vi.fn() },
 }));
 
 vi.mock('../../db/repositories/user.repository.js', () => ({
@@ -101,6 +109,37 @@ describe('project-settings.service', () => {
       findUser.mockResolvedValue(null);
 
       await expect(getSettingsForUser('user-1')).rejects.toThrow('not found');
+    });
+  });
+
+  describe('getEscalationRecipient', () => {
+    it('should take the senior chosen in the project', async () => {
+      findProject.mockResolvedValue({ id: 1, accountId: 4, escalationTgUserId: 600n });
+
+      expect(await getEscalationRecipient(1)).toBe(600n);
+    });
+
+    it('should take the account owner when no senior is chosen', async () => {
+      const { accountRepository } = await import('../../db/repositories/account.repository.js');
+      findProject.mockResolvedValue({ id: 1, accountId: 4, escalationTgUserId: null });
+      vi.mocked(accountRepository.findById).mockResolvedValue({ id: 4, tgUserId: 555n } as never);
+
+      expect(await getEscalationRecipient(1)).toBe(555n);
+      expect(accountRepository.findById).toHaveBeenCalledWith(4);
+    });
+
+    it('should know nobody when the owner has no Telegram number yet', async () => {
+      const { accountRepository } = await import('../../db/repositories/account.repository.js');
+      findProject.mockResolvedValue({ id: 1, accountId: 4, escalationTgUserId: null });
+      vi.mocked(accountRepository.findById).mockResolvedValue({ id: 4, tgUserId: null } as never);
+
+      expect(await getEscalationRecipient(1)).toBeNull();
+    });
+
+    it('should know nobody for a missing project', async () => {
+      findProject.mockResolvedValue(null);
+
+      expect(await getEscalationRecipient(1)).toBeNull();
     });
   });
 });

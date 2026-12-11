@@ -13,6 +13,7 @@ import { getAdminProject, requireAdminProject } from '../../utils/admin-project.
 import { adminWizardRoutes, sendSiteFormRefusal } from './wizard.js';
 import { adminMediaRoute } from '../media.routes.js';
 import { adminWidgetSettingsRoutes } from './widget-settings.js';
+import { adminTimingRoutes } from './timing.js';
 
 const PROJECTS_PATH = '/api/admin/projects';
 
@@ -122,6 +123,7 @@ function projectScope(scope: FastifyInstance): void {
   adminWizardRoutes(scope);
   adminMediaRoute(scope);
   adminWidgetSettingsRoutes(scope);
+  adminTimingRoutes(scope);
 }
 
 /** Проекты аккаунта; регистрируется в закрытой части админки (за requireAdminSession) */

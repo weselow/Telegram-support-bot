@@ -72,6 +72,10 @@ vi.mock('../../db/repositories/project.repository.js', () => ({
   projectRepository: { findById: vi.fn() },
 }));
 
+vi.mock('../../db/repositories/account.repository.js', () => ({
+  accountRepository: { findById: vi.fn() },
+}));
+
 const sendMessage = vi.fn();
 
 const getSupportDesk = vi.fn();
@@ -106,6 +110,7 @@ describe('sla.worker', () => {
   let findProject: Mock;
   let getGroupAdmins: Mock;
   let sendDmToAdmins: Mock;
+  let findAccount: Mock;
 
   async function runJob(data: SlaJobData): Promise<void> {
     const { startSlaWorker } = await import('../sla.worker.js');
@@ -133,6 +138,10 @@ describe('sla.worker', () => {
     findProject = (await import('../../db/repositories/project.repository.js')).projectRepository
       .findById as Mock;
     findProject.mockResolvedValue(buildProject());
+    // Владелец без Telegram-номера: старший не известен, сообщение уходит администраторам
+    findAccount = (await import('../../db/repositories/account.repository.js')).accountRepository
+      .findById as Mock;
+    findAccount.mockResolvedValue({ id: 1, tgUserId: null });
 
     const group = await import('../../services/group.service.js');
     getGroupAdmins = group.getGroupAdmins as Mock;
@@ -373,6 +382,64 @@ describe('sla.worker', () => {
         'Пользователь: &lt;b&gt;Ку&lt;/b&gt; &amp; &lt;a href="http://зло"&gt;клик&lt;/a&gt;'
       );
       expect(dmText()).not.toContain('<b>Ку</b>');
+    });
+
+    function seniorDms(): unknown[][] {
+      return sendMessage.mock.calls.filter((call) => call[0] !== PROJECT_GROUP_ID);
+    }
+
+    it('should send the dm to the senior chosen in the project and not to the admins', async () => {
+      findProject.mockResolvedValue(buildProject({ escalationTgUserId: 600n }));
+      findAccount.mockResolvedValue({ id: 1, tgUserId: 555n });
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
+
+      expect(seniorDms()).toEqual([
+        [600, expect.stringContaining('SLA BREACH'), { parse_mode: 'HTML' }],
+      ]);
+      expect(sendDmToAdmins).not.toHaveBeenCalled();
+    });
+
+    it('should send the dm to the account owner when no senior is chosen', async () => {
+      findAccount.mockResolvedValue({ id: 1, tgUserId: 555n });
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
+
+      expect(seniorDms().map((call) => call[0])).toEqual([555]);
+      expect(sendDmToAdmins).not.toHaveBeenCalled();
+    });
+
+    it('should notify the other admins and report when the senior has not started the bot', async () => {
+      const { captureError } = await import('../../config/sentry.js');
+      findProject.mockResolvedValue(buildProject({ escalationTgUserId: 42n }));
+      getGroupAdmins.mockResolvedValue([
+        { userId: 42, firstName: 'Иван', username: undefined, isOwner: true },
+        { userId: 43, firstName: 'Ольга', username: undefined, isOwner: false },
+      ]);
+      sendMessage.mockImplementation((chatId: number) =>
+        chatId === 42 ? Promise.reject(new Error('Forbidden')) : Promise.resolve({ message_id: 1 })
+      );
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
+
+      expect(sendDmToAdmins.mock.calls[0]?.[1]).toEqual([
+        { userId: 43, firstName: 'Ольга', username: undefined, isOwner: false },
+      ]);
+      expect(captureError).toHaveBeenCalledWith(expect.any(Error), {
+        action: 'sendEscalationDm',
+        projectId: 1,
+        seniorId: 42,
+      });
+    });
+
+    it('should notify the admins when the senior cannot be read', async () => {
+      findProject
+        .mockResolvedValueOnce(buildProject())
+        .mockRejectedValueOnce(new Error('database is down'));
+
+      await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
+
+      expect(sendDmToAdmins).toHaveBeenCalledTimes(1);
     });
 
     it('should fall back to a placeholder when the visitor has no name', async () => {

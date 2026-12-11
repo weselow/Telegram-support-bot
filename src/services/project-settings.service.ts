@@ -1,3 +1,5 @@
+import type { Account, Project } from '../generated/prisma/client.js';
+import { accountRepository } from '../db/repositories/account.repository.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
 import { userRepository } from '../db/repositories/user.repository.js';
 import { resolveProjectSettings, defaultSettings, isValidTimeZone } from '../config/settings.js';
@@ -30,6 +32,29 @@ export async function getProjectSettings(projectId: number): Promise<Settings> {
   }
 
   return resolveProjectSettings(project);
+}
+
+/** Telegram-номер старшего: выбранный в проекте, иначе владелец аккаунта; null — не известен */
+export function escalationRecipientOf(
+  project: Pick<Project, 'escalationTgUserId'>,
+  account: Pick<Account, 'tgUserId'> | null
+): bigint | null {
+  return project.escalationTgUserId ?? account?.tgUserId ?? null;
+}
+
+/**
+ * Кому слать «сообщение старшему» по обращениям проекта: выбранному на вкладке
+ * «Сроки», иначе владельцу аккаунта; null — не известен никто из них.
+ */
+export async function getEscalationRecipient(projectId: number): Promise<bigint | null> {
+  const project = await projectRepository.findById(projectId);
+  if (!project) {
+    return null;
+  }
+  if (project.escalationTgUserId !== null) {
+    return project.escalationTgUserId;
+  }
+  return escalationRecipientOf(project, await accountRepository.findById(project.accountId));
 }
 
 /** Настройки проекта, к которому относится посетитель; нет посетителя — ошибка */

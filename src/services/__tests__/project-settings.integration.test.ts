@@ -11,6 +11,13 @@ import { getProjectSettings, getSettingsForUser } from '../project-settings.serv
 import { startSlaTimers } from '../sla.service.js';
 import { startAutocloseTimer } from '../autoclose.service.js';
 import { defaultSettings } from '../../config/settings.js';
+import { resetTimingSettings, saveTimingSettings } from '../timing-settings.service.js';
+
+// Бот проекта не запущен: вкладка «Сроки» обходится без Telegram
+vi.mock('../../bot/bot-registry.js', () => ({
+  getProjectBot: () => null,
+  getSupportDesk: () => null,
+}));
 
 // Очередь — настоящая Redis; здесь важна только задержка, с которой её просят
 vi.mock('../../jobs/queues.js', () => ({
@@ -117,5 +124,43 @@ describe('project settings (real database)', () => {
     expect(autocloseDelay(v2?.id ?? '')).toBe(14 * DAY);
     expect(delays(v3?.id ?? '')).toEqual([10 * MINUTE, 30 * MINUTE, 120 * MINUTE]);
     expect(autocloseDelay(v3?.id ?? '')).toBe(7 * DAY);
+  });
+
+  it('should set the reminders of a new ticket by the terms saved on the timing tab', async () => {
+    const { scheduleSlaJob, scheduleAutocloseJob } = await import('../../jobs/queues.js');
+    const account = await accountRepository.create({ name: 'Владелец', tgUserId: 555n });
+    const project = await projectRepository.create({ accountId: account.id, name: 'Сайт' });
+
+    const saved = await saveTimingSettings(project, account, {
+      firstReminderMinutes: 3,
+      secondReminderMinutes: 8,
+      escalationMinutes: 45,
+      autocloseDays: 2,
+      timezone: 'Asia/Omsk',
+      escalationTgUserId: '555',
+    });
+    const visitor = await createVisitor(project.id, 100, 1001n);
+    await startSlaTimers(visitor.id, 100);
+    await startAutocloseTimer(visitor.id, 100);
+
+    expect(saved).not.toBe('unknown-senior');
+    expect(vi.mocked(scheduleSlaJob).mock.calls.map(([, delay]) => delay)).toEqual([
+      3 * MINUTE,
+      8 * MINUTE,
+      45 * MINUTE,
+    ]);
+    expect(vi.mocked(scheduleAutocloseJob).mock.calls[0]?.[1]).toBe(2 * DAY);
+    expect((await getProjectSettings(project.id)).timezone).toBe('Asia/Omsk');
+    const stored = await testPrisma.project.findUniqueOrThrow({ where: { id: project.id } });
+    expect(stored.escalationTgUserId).toBeNull();
+  });
+
+  it('should return a project to the defaults on reset', async () => {
+    const account = await accountRepository.create({ name: 'Владелец', tgUserId: 556n });
+    const own = await createProject('Свои сроки', { slaFirstReminderMinutes: 5, timezone: 'Europe/Moscow' });
+
+    await resetTimingSettings(own, account);
+
+    expect(await getProjectSettings(own.id)).toEqual(defaultSettings);
   });
 });

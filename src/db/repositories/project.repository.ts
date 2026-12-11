@@ -29,6 +29,17 @@ function toCreateInput(data: CreateProjectData): Prisma.ProjectUncheckedCreateIn
   };
 }
 
+/** Сроки, часовой пояс и старший проекта; null — значение по умолчанию */
+export type TimingFields = Pick<
+  Project,
+  | 'slaFirstReminderMinutes'
+  | 'slaSecondReminderMinutes'
+  | 'slaEscalationMinutes'
+  | 'autocloseDays'
+  | 'timezone'
+  | 'escalationTgUserId'
+>;
+
 /** Шаг «Сайт» мастера: название, домены в хранимом виде и новые отметки шагов */
 export interface UpdateSiteData {
   name: string;
@@ -162,5 +173,10 @@ export const projectRepository = {
   /** null — вернуть часовой пояс сервиса по умолчанию */
   async updateTimezone(id: number, timezone: string | null): Promise<Project> {
     return prisma.project.update({ where: { id }, data: { timezone } });
+  },
+
+  /** Вкладка «Сроки»: все шесть полей сразу */
+  async updateTiming(id: number, data: TimingFields): Promise<Project> {
+    return prisma.project.update({ where: { id }, data });
   },
 };
