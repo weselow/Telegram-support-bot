@@ -2,7 +2,7 @@ import type { User, MessageMap, TicketStatus } from '../generated/prisma/client.
 import { userRepository } from '../db/repositories/user.repository.js';
 import { messageRepository } from '../db/repositories/message.repository.js';
 import { webLinkTokenRepository } from '../db/repositories/web-link-token.repository.js';
-import { openSupportTicket } from './topic.service.js';
+import { openSupportTicket, topicLockKey } from './topic.service.js';
 import { autoChangeStatus } from './status.service.js';
 import {
   acceptVisitorMessage,
@@ -167,7 +167,7 @@ async function ensureTopic(
   }
 
   const opened = await openSupportTicket(desk, {
-    visitorKey: user.id,
+    visitorKey: topicLockKey(user),
     topicName: `Web: ${sessionId.slice(0, 8)}`,
     card: {
       sourceUrl: user.sourceUrl ?? undefined,

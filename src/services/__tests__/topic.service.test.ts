@@ -5,6 +5,7 @@ import {
   openSupportTicket,
   openTopicForVisitor,
   sendTicketCard,
+  topicLockKey,
   updateTicketCard,
   type OpenSupportTicketOptions,
 } from '../topic.service.js';
@@ -124,6 +125,16 @@ describe('topic.service', () => {
     expect(sentCardText()).toContain('<code>192.0.2.1</code> (Саратов)');
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
     expect(result.topicId).toBe(200);
+  });
+
+  describe('topicLockKey', () => {
+    it('should use the Telegram id when the visitor has a linked account', () => {
+      expect(topicLockKey({ id: 'user-1', tgUserId: 999n })).toBe('tg:999');
+    });
+
+    it('should use the visitor id when no Telegram account is linked', () => {
+      expect(topicLockKey({ id: 'user-1', tgUserId: null })).toBe('user-1');
+    });
   });
 
   describe('sendTicketCard', () => {

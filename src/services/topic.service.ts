@@ -178,13 +178,18 @@ export interface OpenSupportTicketResult {
   created: boolean;
 }
 
+/** Единый ключ блокировки темы для всех каналов посетителя. */
+export function topicLockKey(visitor: Pick<User, 'id' | 'tgUserId'>): string {
+  return visitor.tgUserId !== null ? `tg:${String(visitor.tgUserId)}` : visitor.id;
+}
+
 /** Восстановить тему существующего посетителя без приветствия в его канале. */
 export function openTopicForVisitor(
   desk: SupportDesk,
   visitor: User
 ): Promise<OpenSupportTicketResult> {
   return openSupportTicket(desk, {
-    visitorKey: visitor.tgUserId !== null ? `tg:${String(visitor.tgUserId)}` : visitor.id,
+    visitorKey: topicLockKey(visitor),
     topicName:
       visitor.tgUserId !== null
         ? `${visitor.tgFirstName ?? ''} (${String(visitor.tgUserId)})`

@@ -53,7 +53,8 @@ vi.mock('../../db/repositories/web-link-token.repository.js', () => ({
   },
 }));
 
-vi.mock('../topic.service.js', () => ({
+vi.mock('../topic.service.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../topic.service.js')>()),
   openSupportTicket: vi.fn(),
 }));
 
@@ -576,6 +577,25 @@ describe('web-chat.service', () => {
         { message_thread_id: 200 }
       );
       expect(result.from).toBe('user');
+    });
+
+    it('should open the ticket with the Telegram lock key for a linked visitor', async () => {
+      const linkedUser = { ...mockUser, tgUserId: 999n, topicId: null };
+      userRepository.findByWebSessionId.mockResolvedValue(linkedUser);
+      openSupportTicket.mockResolvedValue({
+        visitor: { ...linkedUser, topicId: 200 },
+        topicId: 200,
+        created: true,
+      });
+      bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
+      messageRepository.createWebMessage.mockResolvedValue(mockMessage);
+
+      await sendMessage('session-123', 'Hello support');
+
+      expect(openSupportTicket).toHaveBeenCalledWith(
+        desk,
+        expect.objectContaining({ visitorKey: 'tg:999' })
+      );
     });
 
     it('should greet the visitor and ask for the phone when the ticket is opened', async () => {
