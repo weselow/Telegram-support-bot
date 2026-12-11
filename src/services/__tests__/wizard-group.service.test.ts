@@ -63,6 +63,11 @@ describe('wizard-group.service', () => {
     expect(await checkGroupLink({ project: PROJECT as never, chatId: CHAT_ID, chatType: type, fromId, api, botId: 77 })).toBe(refusal);
   });
 
+  it('should refuse a basic group found by getChat when the command type is unknown', async () => {
+    vi.mocked(api.getChat).mockResolvedValue({ id: CHAT_ID, type: 'group', title: 'Поддержка' } as never);
+    expect(await checkGroupLink({ project: PROJECT as never, chatId: CHAT_ID, chatType: 'supergroup', fromId: 100, api, botId: 77 })).toBe('BASIC_GROUP');
+  });
+
   it('should refuse a group already linked to another project', async () => {
     const { telegramConnectionRepository } = await import('../../db/repositories/telegram-connection.repository.js');
     vi.mocked(telegramConnectionRepository.findByGroupId).mockResolvedValue({ projectId: 8 } as never);

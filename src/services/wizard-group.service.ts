@@ -109,6 +109,7 @@ export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | 
   let member;
   try {
     chat = await api.getChat(chatId);
+    if (chat.type === 'group') return await fail('BASIC_GROUP');
     if (chat.type !== 'supergroup' || !chat.is_forum) return await fail('TOPICS_DISABLED');
     member = await api.getChatMember(chatId, botId);
   } catch (error) {
