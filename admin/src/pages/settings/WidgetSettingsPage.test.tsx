@@ -21,6 +21,7 @@ function view(settings: Partial<WidgetSettings> = {}): WidgetSettingsView {
   return {
     settings: { ...DEFAULTS, ...settings },
     bot: { name: 'Поддержка Мебель Дом', avatarUrl: '/api/chat/bot-avatar?key=pk_1' },
+    defaultGreeting: 'Здравствуйте! Это Мебель Дом.',
   }
 }
 
@@ -100,6 +101,21 @@ describe('WidgetSettingsPage', () => {
     expect(screen.getByText('Код цвета — решётка и шесть знаков, например #0f766e.')).toBeInTheDocument()
     expect(screen.getByLabelText('Цвет шапки и кнопки')).toHaveAttribute('aria-invalid', 'true')
     expect(savedBody(fetchMock)).toBeUndefined()
+  })
+
+  it('should show the standard greeting of the project in the preview while the greeting is empty', async () => {
+    openWidgetSettings({ [`GET ${PATH}`]: ok(view()) })
+
+    const greeting = await screen.findByLabelText('Приветствие')
+    expect(greeting).toHaveAccessibleDescription(/Пусто — стандартное приветствие/)
+    expect(within(preview()).getByText('Здравствуйте! Это Мебель Дом.')).toBeInTheDocument()
+
+    fireEvent.change(greeting, { target: { value: 'Я Анна, чем помочь?' } })
+    expect(within(preview()).getByText('Я Анна, чем помочь?')).toBeInTheDocument()
+    expect(within(preview()).queryByText('Здравствуйте! Это Мебель Дом.')).not.toBeInTheDocument()
+
+    fireEvent.change(greeting, { target: { value: '   ' } })
+    expect(within(preview()).getByText('Здравствуйте! Это Мебель Дом.')).toBeInTheDocument()
   })
 
   it('should return the saved settings on cancel', async () => {

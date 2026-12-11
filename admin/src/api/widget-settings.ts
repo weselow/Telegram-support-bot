@@ -13,7 +13,7 @@ export interface WidgetSettings {
   color: string
   position: WidgetPosition
   variant: WidgetVariant
-  /** Первое сообщение в чате; пусто — без приветствия */
+  /** Первое сообщение в чате; пусто — стандартное приветствие проекта (defaultGreeting) */
   greeting: string
   sound: boolean
   notifications: boolean
@@ -24,6 +24,8 @@ export interface WidgetSettingsView {
   settings: WidgetSettings
   /** Имя бота и адрес его картинки — для образца */
   bot: { name: string; avatarUrl: string }
+  /** Стандартное приветствие проекта с подстановками — его получит посетитель при пустом greeting */
+  defaultGreeting: string
 }
 
 function settingsPath(projectId: string): string {

@@ -5,6 +5,8 @@ import { initialOf, isColor, shownName, STANDARD_COLOR, takesBotIdentity } from 
 interface WidgetPreviewProps {
   settings: WidgetSettings
   bot: WidgetSettingsView['bot']
+  /** Приветствие, которое уйдёт посетителю при пустом поле */
+  defaultGreeting: string
 }
 
 const VARIANT_TEXT = {
@@ -14,9 +16,10 @@ const VARIANT_TEXT = {
 } as const
 
 /** Образец: страница сайта с открытым окном чата, меняется вместе с полями формы */
-export function WidgetPreview({ settings, bot }: WidgetPreviewProps) {
+export function WidgetPreview({ settings, bot, defaultGreeting }: WidgetPreviewProps) {
   const color = isColor(settings.color) ? settings.color.trim() : STANDARD_COLOR
   const name = shownName(settings, bot.name)
+  const greeting = settings.greeting.trim() || defaultGreeting
   const side = settings.position === 'left' ? 'слева' : 'справа'
   const classes = ['pv', settings.position === 'left' ? 'left' : '', settings.variant === 'drawer' ? 'drawer' : '']
   const style = { '--pv': color } as CSSProperties
@@ -45,7 +48,7 @@ export function WidgetPreview({ settings, bot }: WidgetPreviewProps) {
           </span>
         </div>
         <div className="pv-body">
-          {settings.greeting.trim() !== '' && <div className="pv-msg">{settings.greeting.trim()}</div>}
+          {greeting !== '' && <div className="pv-msg">{greeting}</div>}
         </div>
         <div className="pv-input">
           <span>Напишите сообщение…</span>

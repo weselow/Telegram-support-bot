@@ -140,7 +140,7 @@ function WidgetSettingsEditor({ projectId, view, onProjectLost }: EditorProps) {
           <div className="card-head">
             <h2 id="widget-preview-h">Как это увидит посетитель</h2>
           </div>
-          <WidgetPreview settings={draft} bot={view.bot} />
+          <WidgetPreview settings={draft} bot={view.bot} defaultGreeting={view.defaultGreeting} />
           <p className="caption preview-note">
             Образец меняется сразу, как вы правите поля слева. На сайте новый вид появится после «Сохранить».
           </p>

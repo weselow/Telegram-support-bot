@@ -214,7 +214,7 @@ function GreetingField({ settings, errors, onChange }: FormProps) {
       <FieldNote
         id={noteId}
         error={errors.greeting}
-        hint="Первое сообщение в чате, пока посетитель ещё ничего не написал. Пусто — без приветствия."
+        hint="Первое сообщение в чате, пока посетитель ещё ничего не написал. Пусто — стандартное приветствие проекта, его видно в образце."
       />
     </div>
   )

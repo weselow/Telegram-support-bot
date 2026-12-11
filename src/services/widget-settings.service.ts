@@ -13,6 +13,7 @@ import type { Project } from '../generated/prisma/client.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
 import { logger } from '../utils/logger.js';
 import { botAvatarUrl, getBotInfo } from './bot-info.service.js';
+import { getVisitorText } from './visitor-texts.service.js';
 
 export const OPERATOR_NAME_MAX_LENGTH = 40;
 export const GREETING_MAX_LENGTH = 500;
@@ -38,7 +39,7 @@ export type WidgetSettings = {
   color: string;
   position: (typeof WIDGET_POSITIONS)[number];
   variant: (typeof WIDGET_VARIANTS)[number];
-  /** Первое сообщение в чате до сообщения посетителя; пусто — без приветствия */
+  /** Первое сообщение в чате до сообщения посетителя; пусто — стандартное приветствие проекта */
   greeting: string;
   sound: boolean;
   notifications: boolean;
@@ -54,15 +55,18 @@ export type PublicWidgetSettings = Omit<WidgetSettings, 'useBotIdentity' | 'gree
   avatarUrl: string | null;
 };
 
-/** Ответ кабинету: настройки и то, что подставится от бота, — для образца */
+/** Ответ кабинету: настройки и то, что подставится при пустых полях, — для образца */
 export interface WidgetSettingsView {
   settings: WidgetSettings;
   bot: { name: string; avatarUrl: string };
+  /** Стандартное приветствие проекта (webOnboarding.welcome) — уходит посетителю при пустом greeting */
+  defaultGreeting: string;
 }
 
 /**
  * По умолчанию — как выглядел виджет до настроек: стандартный синий
- * (--chat-primary в chat-widget/src/styles/base.css), справа, без приветствия.
+ * (--chat-primary в chat-widget/src/styles/base.css), справа, со стандартным
+ * приветствием проекта.
  */
 export const DEFAULT_WIDGET_SETTINGS: WidgetSettings = {
   useBotIdentity: true,
@@ -87,7 +91,8 @@ function isOneOf(list: readonly string[]): Check {
 }
 
 function isText(maxLength: number, forbidden: RegExp): Check {
-  return (value) => typeof value === 'string' && value.length <= maxLength && !forbidden.test(value);
+  return (value) =>
+    typeof value === 'string' && value.length <= maxLength && !forbidden.test(value);
 }
 
 const FIELD_CHECKS: Record<keyof WidgetSettings, Check> = {
@@ -140,12 +145,16 @@ export function readWidgetSettings(stored: unknown): WidgetSettings {
   return Object.fromEntries(entries) as WidgetSettings;
 }
 
-/** Настройки проекта для кабинета и имя с картинкой бота для образца */
+/** Настройки проекта для кабинета, имя с картинкой бота и стандартное приветствие для образца */
 export async function getWidgetSettingsView(project: Project): Promise<WidgetSettingsView> {
-  const bot = await getBotInfo(project.id);
+  const [bot, defaultGreeting] = await Promise.all([
+    getBotInfo(project.id),
+    getVisitorText(project.id, 'webOnboarding.welcome'),
+  ]);
   return {
     settings: readWidgetSettings(project.widgetSettings),
     bot: { name: bot.name, avatarUrl: botAvatarUrl(project.publicKey) },
+    defaultGreeting,
   };
 }
 

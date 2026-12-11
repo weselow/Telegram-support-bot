@@ -486,6 +486,42 @@ describe('visitor-texts.service', () => {
       expect(warn).toHaveBeenCalledTimes(1);
     });
 
+    it('should put the own template above the texts of the project and fill its placeholders', async () => {
+      findById.mockResolvedValue({
+        ...project,
+        texts: { 'webOnboarding.welcome': 'Привет от проекта' },
+      });
+
+      await expect(
+        getVisitorText(7, 'webOnboarding.welcome', {}, 'Здравствуйте! Это {site}.')
+      ).resolves.toBe('Здравствуйте! Это Магазин.');
+    });
+
+    it('should skip an empty or whitespace-only own template', async () => {
+      findById.mockResolvedValue({
+        ...project,
+        texts: { 'webOnboarding.welcome': 'Привет от проекта' },
+      });
+
+      await expect(getVisitorText(7, 'webOnboarding.welcome', {}, '')).resolves.toBe(
+        'Привет от проекта'
+      );
+      await expect(getVisitorText(7, 'webOnboarding.welcome', {}, '  \n ')).resolves.toBe(
+        'Привет от проекта'
+      );
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('should go to the project text when the own template is empty after substitution', async () => {
+      await expect(getVisitorText(7, 'webOnboarding.welcome', {}, '{name}')).resolves.toBe(
+        messages.webOnboarding.welcome
+      );
+      expect(warn).toHaveBeenCalledWith(
+        { projectId: 7, key: 'webOnboarding.welcome', layer: 'own' },
+        'Visitor text is empty after substitution'
+      );
+    });
+
     it('should take the text of the project', async () => {
       findById.mockResolvedValue({ ...project, texts: { welcome: 'Привет от проекта' } });
 

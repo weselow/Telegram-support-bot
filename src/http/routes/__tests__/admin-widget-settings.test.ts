@@ -34,17 +34,24 @@ vi.mock('../../../db/repositories/project.repository.js', () => ({
     updateWidgetSettings: vi.fn(),
   },
 }));
-vi.mock('../../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn(), stopProjectBot: vi.fn() }));
+vi.mock('../../../bot/bot-registry.js', () => ({
+  getProjectBot: vi.fn(),
+  stopProjectBot: vi.fn(),
+}));
 vi.mock('../../../services/bot-info.service.js', () => ({
   forgetProjectBotInfo: vi.fn(),
   getBotInfo: vi.fn(),
-  botAvatarUrl: (key?: string) => (key ? `/api/chat/bot-avatar?key=${key}` : '/api/chat/bot-avatar'),
+  botAvatarUrl: (key?: string) =>
+    key ? `/api/chat/bot-avatar?key=${key}` : '/api/chat/bot-avatar',
 }));
 vi.mock('../../utils/widget-project.js', () => ({ forgetWidgetProject: vi.fn() }));
 vi.mock('../../../db/repositories/user.repository.js', () => ({
   userRepository: { countOpenByProject: vi.fn() },
 }));
 vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
+vi.mock('../../../db/repositories/service-settings.repository.js', () => ({
+  serviceSettingsRepository: { get: vi.fn().mockResolvedValue(null) },
+}));
 vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
 
 import { adminRoutes } from '../admin/index.js';
@@ -54,6 +61,7 @@ import { projectRepository } from '../../../db/repositories/project.repository.j
 import { userRepository } from '../../../db/repositories/user.repository.js';
 import { getBotInfo } from '../../../services/bot-info.service.js';
 import { captureError } from '../../../config/sentry.js';
+import { messages } from '../../../config/messages.js';
 
 function account(overrides: Partial<Account>): Account {
   return {
@@ -142,7 +150,9 @@ describe('admin-widget-settings', () => {
 
   beforeEach(() => {
     vi.mocked(projectRepository.findById).mockImplementation((id) =>
-      Promise.resolve(id === 10 ? project({}) : id === 20 ? project({ id: 20, accountId: 6 }) : null)
+      Promise.resolve(
+        id === 10 ? project({}) : id === 20 ? project({ id: 20, accountId: 6 }) : null
+      )
     );
     vi.mocked(getBotInfo).mockResolvedValue({
       name: 'Поддержка Мебель Дом',
@@ -174,6 +184,7 @@ describe('admin-widget-settings', () => {
             name: 'Поддержка Мебель Дом',
             avatarUrl: '/api/chat/bot-avatar?key=pk_00000000000000000000000000000000',
           },
+          defaultGreeting: messages.webOnboarding.welcome,
         },
       });
       expect(getBotInfo).toHaveBeenCalledWith(10);
@@ -185,6 +196,18 @@ describe('admin-widget-settings', () => {
       const response = await app.inject({ url: PATH, headers: cookieOf(4) });
 
       expect(response.json<{ data: { settings: unknown } }>().data.settings).toEqual(SAVED);
+    });
+
+    it('should return the standard greeting of the project with its placeholders filled', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(
+        project({ texts: { 'webOnboarding.welcome': 'Здравствуйте! Это {site}.' } })
+      );
+
+      const response = await app.inject({ url: PATH, headers: cookieOf(4) });
+
+      expect(response.json<{ data: { defaultGreeting: string } }>().data.defaultGreeting).toBe(
+        'Здравствуйте! Это Мебель Дом.'
+      );
     });
 
     it('should answer 404 for a project of another account by its direct address', async () => {
@@ -233,7 +256,9 @@ describe('admin-widget-settings', () => {
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json<{ error: { code: string } }>().error.code).toBe('INVALID_WIDGET_SETTINGS');
+      expect(response.json<{ error: { code: string } }>().error.code).toBe(
+        'INVALID_WIDGET_SETTINGS'
+      );
       expect(projectRepository.updateWidgetSettings).not.toHaveBeenCalled();
     });
 
