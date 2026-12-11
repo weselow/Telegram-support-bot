@@ -101,7 +101,8 @@ function buildRecordText(message: VisitorMessage): string {
 
 /**
  * Записать сообщение в историю с исходом показа сотрудникам: показано — DELIVERED и номер
- * в теме, отказ Telegram — FAILED и причина. У сообщения лички есть номер в личке.
+ * в теме, отказ — FAILED и причина (описание ошибки Telegram или код причины).
+ * У сообщения лички есть номер в личке.
  * Загруженный файл, который не дошёл до Telegram, остаётся без file_id: повторить его нельзя.
  */
 async function saveRecord(
@@ -134,9 +135,36 @@ async function saveRecord(
 }
 
 /**
+ * Записать сообщение, которое сотрудникам не показали: в истории оно остаётся с отметкой
+ * FAILED и причиной — владелец видит, что сообщение было. Так бывает при отказе показа
+ * в готовой теме (showOrRecordFailure) и пока темы нет — стол поддержки недоступен
+ * или тема не открылась (web-chat.service). topicId — тема, в которой отказал показ;
+ * темы не было — он не передаётся.
+ * Не бросает: не удалось и записать — журнал и Sentry, а посетитель всё равно получает
+ * от вызывающего тот отказ, из-за которого сообщение не дошло.
+ */
+export async function recordUnshownVisitorMessage(
+  visitorId: string,
+  message: VisitorMessage,
+  failure: unknown,
+  topicId?: number
+): Promise<void> {
+  try {
+    await saveRecord(visitorId, message, { failure });
+  } catch (error) {
+    const context = {
+      action: 'recordVisitorMessageFailure',
+      userId: visitorId,
+      ...(topicId !== undefined && { topicId }),
+    };
+    logger.error({ error, ...context }, 'Failed to record undelivered visitor message');
+    captureError(error, context);
+  }
+}
+
+/**
  * Показать сообщение сотрудникам; отказ Telegram оставляет в истории запись с отметкой
  * FAILED и причиной — её можно отправить снова (resend.service), — и уходит вызывающему.
- * Не удалось и записать отказ — журнал и Sentry, наружу всё равно исходный отказ.
  */
 async function showOrRecordFailure(
   desk: SupportDesk,
@@ -147,13 +175,7 @@ async function showOrRecordFailure(
   try {
     return await showToSupport(desk, visitor, topicId, message);
   } catch (failure) {
-    try {
-      await saveRecord(visitor.id, message, { failure });
-    } catch (error) {
-      const context = { action: 'recordVisitorMessageFailure', userId: visitor.id, topicId };
-      logger.error({ error, ...context }, 'Failed to record undelivered visitor message');
-      captureError(error, context);
-    }
+    await recordUnshownVisitorMessage(visitor.id, message, failure, topicId);
     throw failure;
   }
 }

@@ -3,6 +3,7 @@ import type { Message } from 'grammy/types';
 import type { User } from '../../generated/prisma/client.js';
 import {
   acceptVisitorMessage,
+  recordUnshownVisitorMessage,
   visitorMessageFromTelegram,
   type VisitorMessage,
 } from '../visitor-message.service.js';
@@ -378,6 +379,56 @@ describe('visitor-message.service', () => {
         'Topic deleted'
       );
       expect(showToSupport).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('recordUnshownVisitorMessage', () => {
+    it('should record the message support was not shown as undelivered, with the reason', async () => {
+      await recordUnshownVisitorMessage('user-1', webText, new Error('Telegram down'));
+
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith({
+        userId: 'user-1',
+        topicMessageId: undefined,
+        direction: 'USER_TO_SUPPORT',
+        channel: 'WEB',
+        text: 'Здравствуйте',
+        mediaFileId: undefined,
+        mediaType: undefined,
+        mediaDuration: undefined,
+        deliveryStatus: 'FAILED',
+        deliveryError: 'TOPIC: Telegram down',
+      });
+      expect(messageRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('should take the reason by code when the project has no support desk', async () => {
+      await recordUnshownVisitorMessage('user-1', webText, 'no_support_desk');
+
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          deliveryStatus: 'FAILED',
+          deliveryError: 'TOPIC: no_support_desk',
+        })
+      );
+    });
+
+    it('should not throw when the record cannot be stored, but log and report it', async () => {
+      const dbError = new Error('Database is down');
+      const { logger } = await import('../../utils/logger.js');
+      messageRepository.createWebMessage.mockRejectedValue(dbError);
+
+      await expect(
+        recordUnshownVisitorMessage('user-1', webText, new Error('Telegram down'))
+      ).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        { error: dbError, action: 'recordVisitorMessageFailure', userId: 'user-1' },
+        'Failed to record undelivered visitor message'
+      );
+      expect(captureError).toHaveBeenCalledWith(dbError, {
+        action: 'recordVisitorMessageFailure',
+        userId: 'user-1',
+      });
     });
   });
 });

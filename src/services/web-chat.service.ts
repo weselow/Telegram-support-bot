@@ -4,7 +4,11 @@ import { messageRepository } from '../db/repositories/message.repository.js';
 import { webLinkTokenRepository } from '../db/repositories/web-link-token.repository.js';
 import { openSupportTicket } from './topic.service.js';
 import { autoChangeStatus } from './status.service.js';
-import { acceptVisitorMessage, type VisitorMessage } from './visitor-message.service.js';
+import {
+  acceptVisitorMessage,
+  recordUnshownVisitorMessage,
+  type VisitorMessage,
+} from './visitor-message.service.js';
 import { sendToUser } from '../http/ws/connection-manager.js';
 import { getVisitorText, type VisitorTextKey } from './visitor-texts.service.js';
 import { getProjectBot, getSupportDesk } from '../bot/bot-registry.js';
@@ -201,6 +205,40 @@ async function findReplyTarget(
 }
 
 /**
+ * Стол поддержки для нового сообщения посетителя. Стола нет (бот проекта не запущен
+ * или группа не задана) — сообщение не теряется: оно записывается в историю
+ * недоставленным с причиной no_support_desk, а посетитель получает прежнюю ошибку.
+ */
+async function deskForMessage(user: User, message: VisitorMessage): Promise<SupportDesk> {
+  try {
+    return getDeskForVisitor(user);
+  } catch (error) {
+    // getDeskForVisitor отказывает только без стола, поэтому причина — код, а не текст её ошибки
+    await recordUnshownVisitorMessage(user.id, message, 'no_support_desk');
+    throw error;
+  }
+}
+
+/**
+ * Тема обращения для нового сообщения посетителя. Открыть её не удалось — сообщение
+ * не теряется: оно записывается в историю недоставленным с причиной отказа,
+ * а посетитель получает прежнюю ошибку.
+ */
+async function topicForMessage(
+  desk: SupportDesk,
+  user: User,
+  sessionId: string,
+  message: VisitorMessage
+): Promise<{ visitor: User; topicId: number }> {
+  try {
+    return await ensureTopic(desk, user, sessionId);
+  } catch (error) {
+    await recordUnshownVisitorMessage(user.id, message, error);
+    throw error;
+  }
+}
+
+/**
  * Accept a widget message through the core: the topic is created on first contact,
  * everything else (reopen, show to support, history, status) is common to all channels.
  */
@@ -209,8 +247,8 @@ async function acceptWebMessage(
   sessionId: string,
   message: VisitorMessage
 ): Promise<MessageMap> {
-  const desk = getDeskForVisitor(user);
-  const { visitor, topicId } = await ensureTopic(desk, user, sessionId);
+  const desk = await deskForMessage(user, message);
+  const { visitor, topicId } = await topicForMessage(desk, user, sessionId, message);
   const { record } = await acceptVisitorMessage(desk, visitor, topicId, message);
   if (!record) {
     throw new Error('Web message was not shown to support');
