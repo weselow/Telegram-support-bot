@@ -1050,6 +1050,114 @@ describe('web-chat.service', () => {
       await expect(sendMessage('session-123', 'Hello')).rejects.toThrow('Telegram down');
       expect(bot.api.sendMessage).not.toHaveBeenCalled();
     });
+
+    it('should record the message as undelivered when the project of the visitor has no support desk', async () => {
+      getSupportDesk.mockReturnValue(null);
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
+
+      await expect(sendMessage('session-123', 'Hello')).rejects.toThrow('Support desk unavailable');
+
+      expect(messageRepository.createWebMessage).toHaveBeenCalledTimes(1);
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith({
+        userId: 'user-1',
+        topicMessageId: undefined,
+        direction: 'USER_TO_SUPPORT',
+        channel: 'WEB',
+        text: 'Hello',
+        mediaFileId: undefined,
+        mediaType: undefined,
+        mediaDuration: undefined,
+        deliveryStatus: 'FAILED',
+        deliveryError: 'TOPIC: no_support_desk',
+      });
+    });
+
+    it('should record the message as undelivered when the ticket cannot be opened', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
+      openSupportTicket.mockRejectedValue(new Error('Telegram down'));
+
+      await expect(sendMessage('session-123', 'Hello')).rejects.toThrow('Telegram down');
+
+      expect(messageRepository.createWebMessage).toHaveBeenCalledTimes(1);
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith({
+        userId: 'user-1',
+        topicMessageId: undefined,
+        direction: 'USER_TO_SUPPORT',
+        channel: 'WEB',
+        text: 'Hello',
+        mediaFileId: undefined,
+        mediaType: undefined,
+        mediaDuration: undefined,
+        deliveryStatus: 'FAILED',
+        deliveryError: 'TOPIC: Telegram down',
+      });
+    });
+
+    it('should record a file as undelivered when the ticket cannot be opened', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
+      openSupportTicket.mockRejectedValue(new Error('Telegram down'));
+
+      await expect(
+        sendFile('session-123', Buffer.from('content'), 'report.pdf', 'application/pdf', 'document')
+      ).rejects.toThrow('Telegram down');
+
+      expect(bot.api.sendDocument).not.toHaveBeenCalled();
+      expect(messageRepository.createWebMessage).toHaveBeenCalledTimes(1);
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith({
+        userId: 'user-1',
+        topicMessageId: undefined,
+        direction: 'USER_TO_SUPPORT',
+        channel: 'WEB',
+        text: '📎 report.pdf',
+        mediaFileId: undefined,
+        mediaType: 'DOCUMENT',
+        mediaDuration: undefined,
+        deliveryStatus: 'FAILED',
+        deliveryError: 'TOPIC: Telegram down',
+      });
+    });
+
+    it('should record a file as undelivered when the project of the visitor has no support desk', async () => {
+      getSupportDesk.mockReturnValue(null);
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
+
+      await expect(
+        sendFile('session-123', Buffer.from('content'), 'report.pdf', 'application/pdf', 'document')
+      ).rejects.toThrow('Support desk unavailable');
+
+      expect(bot.api.sendDocument).not.toHaveBeenCalled();
+      expect(messageRepository.createWebMessage).toHaveBeenCalledTimes(1);
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: '📎 report.pdf',
+          mediaFileId: undefined,
+          mediaType: 'DOCUMENT',
+          deliveryStatus: 'FAILED',
+          deliveryError: 'TOPIC: no_support_desk',
+        })
+      );
+    });
+
+    it('should keep the original error for the visitor when the undelivered message cannot be recorded', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
+      openSupportTicket.mockRejectedValue(new Error('Telegram down'));
+      messageRepository.createWebMessage.mockRejectedValue(new Error('Database is down'));
+
+      await expect(sendMessage('session-123', 'Hello')).rejects.toThrow('Telegram down');
+    });
+
+    it('should record the message once when the topic exists and showing it fails', async () => {
+      userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: 100 });
+      bot.api.sendMessage.mockRejectedValue(new Error('Telegram down'));
+
+      await expect(sendMessage('session-123', 'Hello')).rejects.toThrow('Telegram down');
+
+      expect(openSupportTicket).not.toHaveBeenCalled();
+      expect(messageRepository.createWebMessage).toHaveBeenCalledTimes(1);
+      expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ deliveryStatus: 'FAILED', deliveryError: 'TOPIC: Telegram down' })
+      );
+    });
   });
 
   describe('linkTelegram', () => {
