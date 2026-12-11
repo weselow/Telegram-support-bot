@@ -124,10 +124,12 @@ function RecentTickets({ data, base }: { data: SummaryData; base: string }) {
   </section>
 }
 
-/** Заголовок «всё подключено» — только при рабочей связи; сломанную связь объясняет BrokenConnection. */
-function EmptySummary({ summary }: { summary: Summary }) {
+/** Заголовок «всё подключено» — только при рабочей связи и привязанной группе; сломанную связь объясняет BrokenConnection. */
+function EmptySummary({ data }: { data: SummaryData }) {
+  const { summary, project } = data
+  const ready = summary.connection?.status === 'ACTIVE' && project.connection?.hasGroup === true
   return <div className="notice info"><div>
-    {summary.connection?.status === 'ACTIVE' && <h3>Всё подключено, ждём первое обращение</h3>}
+    {ready && <h3>Всё подключено, ждём первое обращение</h3>}
     <p>Здесь появятся числа, когда посетители начнут писать. Откройте свой сайт и напишите в чат, чтобы проверить подключение.</p>
   </div></div>
 }
@@ -136,7 +138,7 @@ function SummaryContent({ data, base }: { data: SummaryData; base: string }) {
   return <>
     <BrokenConnection summary={data.summary} base={base} />
     <Connections data={data} base={base} />
-    {data.tickets.length === 0 && <EmptySummary summary={data.summary} />}
+    {data.tickets.length === 0 && <EmptySummary data={data} />}
     {data.tickets.length > 0 && <Metrics summary={data.summary} />}
     <div className="summary-grid">{data.tickets.length > 0 && <DailyChart days={data.summary.days} />}<RecentEvents summary={data.summary} base={base} /></div>
     {data.tickets.length > 0 && <RecentTickets data={data} base={base} />}
