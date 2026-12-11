@@ -12,6 +12,7 @@ import {
 } from './connection-manager.js';
 import { handleWebSocketMessage } from './handler.js';
 import { getVisitorText } from '../../services/visitor-texts.service.js';
+import { getWidgetGreeting } from '../../services/widget-settings.service.js';
 import { logger } from '../../utils/logger.js';
 import { isOriginAllowedForProject, isOriginCheckEnabled } from '../../utils/cors.js';
 import { captureError } from '../../config/sentry.js';
@@ -124,7 +125,10 @@ function isOriginRejected(request: FastifyRequest, project: WidgetProject): bool
   const origin = request.headers.origin;
   if (isOriginAllowedForProject(origin, project)) return false;
 
-  logger.warn({ projectId: project.id, origin }, 'WebSocket connection rejected: origin not allowed');
+  logger.warn(
+    { projectId: project.id, origin },
+    'WebSocket connection rejected: origin not allowed'
+  );
   return true;
 }
 
@@ -132,7 +136,10 @@ function isOriginRejected(request: FastifyRequest, project: WidgetProject): bool
  * Проект соединения по ключу из адреса и проверка Origin. null — сокет уже
  * закрыт: ключ неизвестен (4004), Origin чужой (4003) или сбой базы (1011).
  */
-async function admitProject(socket: WebSocket, request: FastifyRequest): Promise<WidgetProject | null> {
+async function admitProject(
+  socket: WebSocket,
+  request: FastifyRequest
+): Promise<WidgetProject | null> {
   let project: WidgetProject | null;
   try {
     project = await resolveWidgetProject(request);
@@ -191,7 +198,10 @@ async function sendWelcomeMessage(
   userId: string,
   projectId: number
 ): Promise<void> {
-  const text = await getVisitorText(projectId, 'webOnboarding.welcome');
+  // Приветствие из настроек виджета — единственное приветствие чата и старший слой
+  // текста webOnboarding.welcome: подстановки те же, пусто или пробелы — не задано
+  const greeting = await getWidgetGreeting(projectId);
+  const text = await getVisitorText(projectId, 'webOnboarding.welcome', {}, greeting);
   const welcomeMessage = await messageRepository.createWebMessage({
     userId,
     topicMessageId: undefined,

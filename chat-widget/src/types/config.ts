@@ -81,9 +81,8 @@ export const DEFAULT_CONFIG: Omit<WidgetConfig, 'apiUrl' | 'wsUrl' | 'baseUrl'> 
     desktop: 'modal'
   },
   themePreset: 'default',
-  theme: {
-    brandColor: '#1e3a8a'
-  },
+  // No brand color by default: the widget keeps the colors of its stylesheet
+  theme: {},
   debug: false,
   autoOpen: false,
   sound: true,

@@ -1,0 +1,100 @@
+/* Настройки → Виджет: форма и образец (макет docs/saas-platform/mockups/settings-widget.html) */
+
+.grid-2 { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; align-items: start; }
+.form { display: grid; gap: 18px; max-width: 560px; }
+.form-foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  padding-top: 16px; margin-top: 4px; border-top: 1px solid var(--color-stone-divider);
+}
+.field-label { font-weight: 500; color: var(--color-midnight-ink); }
+.mono { font-family: var(--font-roboto-mono); }
+textarea.input { min-height: 84px; resize: vertical; line-height: 1.5; }
+
+/* Переключатель: флажок, нарисованный дорожкой */
+.switch { position: relative; display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch i {
+  flex: none; position: relative; width: 36px; height: 20px; margin-top: 1px;
+  border-radius: 9999px; background: var(--color-stone-divider); transition: background .15s;
+}
+.switch i::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; box-shadow: var(--shadow-sm-2); transition: left .15s;
+}
+.switch input:checked + i { background: var(--color-royal-signal); }
+.switch input:checked + i::after { left: 18px; }
+.switch input:focus-visible + i { outline: 2px solid var(--color-azure-focus); outline-offset: 2px; }
+.switch-title { font-weight: 500; color: var(--color-midnight-ink); }
+
+/* Выбор одного из нескольких */
+.seg { display: inline-flex; flex-wrap: wrap; padding: 3px; gap: 2px; background: var(--color-fog-surface); border-radius: var(--radius-buttons); }
+.seg button {
+  font: inherit; font-weight: 500; border: 0; background: transparent; color: var(--color-slate-caption);
+  padding: 5px 14px; border-radius: var(--radius-buttons); cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--surface-card); color: var(--color-midnight-ink); box-shadow: var(--shadow-sm-2); }
+
+/* Образцы цвета */
+.swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.swatch {
+  width: 28px; height: 28px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 2px solid var(--surface-card); box-shadow: 0 0 0 1px var(--color-stone-divider);
+}
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-royal-signal); }
+.swatches .input { width: 110px; }
+
+/* Картинка оператора */
+.ava-line { display: flex; align-items: center; gap: 12px; }
+.ava-stub {
+  flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: 50%; display: grid; place-items: center;
+  background: var(--color-fog-surface); border: 1px dashed var(--color-stone-divider);
+  color: var(--color-ash-helper); font-weight: 600;
+}
+.ava-stub img, .pv-ava img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Образец: страница сайта с открытым чатом; --pv — цвет шапки и кнопки */
+.pv {
+  position: relative; height: 440px; padding: 16px; overflow: hidden;
+  border: 1px solid var(--color-stone-divider); border-radius: var(--radius-xl); background: var(--color-fog-surface);
+}
+.pv-stub i { display: block; height: 10px; margin-bottom: 10px; border-radius: 5px; background: var(--color-stone-divider); }
+.pv-stub i:nth-child(1) { width: 40%; }
+.pv-stub i:nth-child(2) { width: 85%; }
+.pv-stub i:nth-child(3) { width: 70%; }
+.pv-stub i:nth-child(4) { width: 78%; }
+.pv-stub i:nth-child(5) { width: 55%; }
+.pv-fab {
+  position: absolute; right: 14px; bottom: 14px; width: 48px; height: 48px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--pv); box-shadow: var(--shadow-sm);
+}
+.pv-fab::after { content: ''; width: 20px; height: 14px; border-radius: 5px; background: #fff; }
+.pv-win {
+  position: absolute; right: 14px; bottom: 74px; width: min(260px, calc(100% - 28px)); overflow: hidden;
+  background: var(--surface-card); border: 1px solid var(--color-stone-divider); border-radius: 16px;
+  box-shadow: var(--shadow-xl-2);
+}
+.pv.drawer .pv-win { top: 0; right: 0; bottom: 0; border-radius: 0; display: flex; flex-direction: column; }
+.pv.drawer .pv-body { flex: 1; }
+.pv.left .pv-fab, .pv.left .pv-win { right: auto; left: 14px; }
+.pv.left.drawer .pv-win { left: 0; }
+.pv-head { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--pv); color: #fff; }
+.pv-ava {
+  flex: none; width: 32px; height: 32px; overflow: hidden; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .25); font-size: 13px; font-weight: 600;
+}
+.pv-name { display: block; font-weight: 500; }
+.pv-sub { display: block; font-size: 12px; opacity: .8; }
+.pv-body { display: grid; align-content: start; gap: 8px; min-height: 150px; padding: 12px; }
+.pv-msg {
+  justify-self: start; max-width: 90%; padding: 8px 12px; border-radius: 14px; white-space: pre-line;
+  background: var(--color-fog-surface); font-size: 13px; line-height: 1.45;
+}
+.pv-input {
+  display: flex; justify-content: space-between; gap: 8px; margin: 0 12px 12px; padding: 8px 12px;
+  border: 1px solid var(--color-stone-divider); border-radius: 9999px; font-size: 13px; color: var(--color-ash-helper);
+}
+.preview-note { margin-top: 10px; }
+
+@media (max-width: 860px) {
+  .grid-2 { grid-template-columns: 1fr; }
+}

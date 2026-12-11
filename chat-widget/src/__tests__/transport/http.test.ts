@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { HttpClient, ChatHttpError, RateLimitError, PRESENCE_TIMEOUT_MS } from '../../transport/http'
+import {
+  HttpClient,
+  ChatHttpError,
+  RateLimitError,
+  PRESENCE_TIMEOUT_MS,
+  SETTINGS_TIMEOUT_MS
+} from '../../transport/http'
+import { errorLogger } from '../../utils/error-logger'
 
 // Mock error logger to prevent side effects
 vi.mock('../../utils/error-logger', () => ({
@@ -474,6 +481,95 @@ describe('HttpClient with a project key', () => {
       mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
 
       expect(await client.reportPresence()).toBe('failed')
+    })
+  })
+})
+
+describe('HttpClient.getWidgetSettings', () => {
+  const KEY = 'pk_' + 'a'.repeat(32)
+  const SETTINGS = {
+    operatorName: 'Анна',
+    avatarUrl: null,
+    color: '#0f766e',
+    position: 'left',
+    variant: 'auto',
+    sound: true,
+    notifications: true,
+    autoOpen: false
+  }
+  let client: HttpClient
+
+  beforeEach(() => {
+    client = new HttpClient('https://api.example.com', KEY)
+    mockFetch.mockReset()
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('should send a simple GET with the key and give the settings', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ success: true, data: SETTINGS })
+    })
+
+    const settings = await client.getWidgetSettings()
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      `https://api.example.com/api/chat/widget-settings?key=${KEY}`,
+      { signal: expect.any(AbortSignal) }
+    )
+    expect(settings).toEqual(SETTINGS)
+  })
+
+  it('should give null without a warning on 404 of an old server or an unknown key', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
+
+    expect(await client.getWidgetSettings()).toBeNull()
+    expect(errorLogger.logWarning).not.toHaveBeenCalled()
+  })
+
+  it('should give null and warn on a refused origin', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 403, json: () => Promise.resolve({}) })
+
+    expect(await client.getWidgetSettings()).toBeNull()
+    expect(errorLogger.logWarning).toHaveBeenCalledWith('Widget settings refused', {
+      endpoint: '/api/chat/widget-settings',
+      status: 403
+    })
+  })
+
+  it('should give null for an answer of the wrong shape', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ success: true, data: { color: '#000000' } })
+    })
+
+    expect(await client.getWidgetSettings()).toBeNull()
+  })
+
+  it('should give up with null when the answer does not come in time', async () => {
+    vi.useFakeTimers()
+    mockFetch.mockImplementationOnce(
+      (_url: string, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('The operation was aborted.', 'AbortError'))
+          })
+        })
+    )
+
+    const pending = client.getWidgetSettings()
+    await vi.advanceTimersByTimeAsync(SETTINGS_TIMEOUT_MS)
+
+    expect(await pending).toBeNull()
+    expect(errorLogger.logWarning).toHaveBeenCalledWith('Widget settings failed', {
+      endpoint: '/api/chat/widget-settings',
+      reason: 'timeout'
     })
   })
 })

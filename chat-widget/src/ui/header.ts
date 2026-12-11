@@ -78,6 +78,20 @@ export class ChatHeader {
   }
 
   /**
+   * Show the first letter of the operator name instead of a picture
+   */
+  setInitial(name: string): void {
+    if (!this.avatarElement) return
+    const letter = name.trim().charAt(0).toUpperCase()
+    if (!letter) return
+
+    this.avatarElement.innerHTML = ''
+    const initial = createElement('span', { className: 'chat-header__avatar-initial' }, [letter])
+    initial.setAttribute('aria-hidden', 'true')
+    this.avatarElement.appendChild(initial)
+  }
+
+  /**
    * Destroy component
    */
   destroy(): void {

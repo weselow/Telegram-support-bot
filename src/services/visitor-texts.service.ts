@@ -215,22 +215,31 @@ function serviceVars(substitutions: unknown): VisitorTextVars {
   };
 }
 
-/** Откуда взят шаблон: тексты проекта, тексты сервиса или config/messages.json */
-type TextLayer = 'project' | 'service' | 'file';
+/**
+ * Откуда взят шаблон: свой текст места отправки (например, приветствие из
+ * настроек виджета), тексты проекта, тексты сервиса или config/messages.json
+ */
+type TextLayer = 'own' | 'project' | 'service' | 'file';
+
+/** Слои текста по порядку старшинства: свой шаблон, проект, сервис */
+interface TemplateLayers extends VisitorTextLayers {
+  ownTemplate: string | undefined;
+}
 
 /**
- * Текст первого слоя, который после подстановки не опустел: проект → сервис →
- * файл. Слой без текста пропускается молча, а опустевший после подстановки
+ * Текст первого слоя, который после подстановки не опустел: свой шаблон →
+ * проект → сервис → файл. Слой без текста пропускается молча, а опустевший после подстановки
  * (например, из одной подстановки без значения) — с предупреждением: Telegram
  * отвечает 400 на пустое сообщение, посетителю уходит текст следующего слоя.
  */
 function renderLayers(
   projectId: number,
   key: VisitorTextKey,
-  layers: VisitorTextLayers,
+  layers: TemplateLayers,
   vars: VisitorTextVars
 ): string {
   const templates: [TextLayer, string | undefined][] = [
+    ['own', textOf(layers.ownTemplate)],
     ['project', layerText(layers.projectTexts, key)],
     ['service', layerText(layers.serviceTexts, key)],
     ['file', fileText(key)],
@@ -256,11 +265,15 @@ function renderLayers(
  * базы, site — название проекта, service и help — из настроек сервиса. Значения
  * вызывающего главнее. Опустевший после подстановки слой сменяется следующим
  * (renderLayers). Проект не найден — исключение: это ошибка кода, а не посетителя.
+ *
+ * @param ownTemplate - свой текст места отправки, старше текстов проекта
+ *   (приветствие из настроек виджета); пусто или одни пробелы — не задан
  */
 export async function getVisitorText(
   projectId: number,
   key: VisitorTextKey,
-  vars: VisitorTextVars = {}
+  vars: VisitorTextVars = {},
+  ownTemplate?: string
 ): Promise<string> {
   const [project, settings] = await Promise.all([
     projectRepository.findById(projectId),
@@ -273,7 +286,7 @@ export async function getVisitorText(
   return renderLayers(
     projectId,
     key,
-    { projectTexts: project.texts, serviceTexts: settings?.texts },
+    { ownTemplate, projectTexts: project.texts, serviceTexts: settings?.texts },
     { site: project.name, ...serviceVars(settings?.substitutions), ...vars }
   );
 }

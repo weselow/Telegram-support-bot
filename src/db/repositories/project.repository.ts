@@ -154,6 +154,11 @@ export const projectRepository = {
     return prisma.project.update({ where: { id }, data: { allowAnyOrigin } });
   },
 
+  /** Вид виджета: заменяет сохранённые настройки целиком */
+  async updateWidgetSettings(id: number, widgetSettings: Prisma.InputJsonObject): Promise<Project> {
+    return prisma.project.update({ where: { id }, data: { widgetSettings } });
+  },
+
   /** null — вернуть часовой пояс сервиса по умолчанию */
   async updateTimezone(id: number, timezone: string | null): Promise<Project> {
     return prisma.project.update({ where: { id }, data: { timezone } });

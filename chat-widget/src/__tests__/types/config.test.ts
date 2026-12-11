@@ -56,7 +56,7 @@ describe('config', () => {
       const config = resolveConfig({ ...SERVER_URLS, theme: { borderRadius: '4px' } })
 
       expect(config.theme.borderRadius).toBe('4px')
-      expect(config.theme.brandColor).toBe(DEFAULT_CONFIG.theme.brandColor)
+      expect(config.theme.brandColor).toBeUndefined()
     })
 
     it('should throw when apiUrl is missing', () => {

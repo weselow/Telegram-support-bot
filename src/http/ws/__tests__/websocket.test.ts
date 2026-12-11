@@ -189,6 +189,47 @@ describe('websocket', () => {
       );
     });
 
+    it('should greet a new visitor with the greeting from the widget settings instead of the default welcome', async () => {
+      findProject.mockResolvedValue({
+        ...PROJECT_ROW,
+        widgetSettings: { greeting: 'Здравствуйте! Я Анна.' },
+        texts: { 'webOnboarding.welcome': 'Привет виджету от {site}' },
+      });
+
+      await connect();
+
+      expect(sendToSession.mock.calls.filter((call) => call[1] === 'message')).toHaveLength(1);
+      expect(sentWelcome()).toEqual(expect.objectContaining({ text: 'Здравствуйте! Я Анна.' }));
+      expect(createWebMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ text: 'Здравствуйте! Я Анна.' })
+      );
+    });
+
+    it('should fill the placeholders of the greeting from the widget settings like the project texts', async () => {
+      findProject.mockResolvedValue({
+        ...PROJECT_ROW,
+        widgetSettings: { greeting: 'Здравствуйте! Это {site}, {name}.' },
+      });
+
+      await connect();
+
+      expect(sentWelcome()).toEqual(
+        expect.objectContaining({ text: 'Здравствуйте! Это Магазин.' })
+      );
+    });
+
+    it('should count a whitespace-only greeting from the widget settings as not set', async () => {
+      findProject.mockResolvedValue({
+        ...PROJECT_ROW,
+        widgetSettings: { greeting: '   ' },
+        texts: { 'webOnboarding.welcome': 'Привет виджету от {site}' },
+      });
+
+      await connect();
+
+      expect(sentWelcome()).toEqual(expect.objectContaining({ text: 'Привет виджету от Магазин' }));
+    });
+
     it('should take the web welcome of the project of the visitor, never the welcome of the personal chat', async () => {
       resolveWidgetProject.mockResolvedValue({ id: 8, allowAnyOrigin: false, domains: [] });
       findByWebSessionId.mockResolvedValue({ ...VISITOR, projectId: 8 });
