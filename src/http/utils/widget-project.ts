@@ -13,6 +13,7 @@ import {
 import { logger } from '../../utils/logger.js';
 import { recordProjectEvent } from '../../services/project-event.service.js';
 import { checkKeyRateLimit } from '../../services/rate-limit.service.js';
+import { recordForeignWidgetHost } from '../../services/widget-presence.service.js';
 
 /** Публичный ключ проекта: 'pk_' и 32 шестнадцатеричных знака (правило базы projects_public_key_format) */
 const PUBLIC_KEY_PATTERN = /^pk_[0-9a-f]{32}$/;
@@ -209,16 +210,28 @@ function refuseUnknownKey(request: FastifyRequest, reply: FastifyReply, methods:
   return sendKeyUnknown(reply);
 }
 
+/** Адрес сайта из Origin: имя и порт; null — Origin не разбирается */
+function hostOfOrigin(origin: string): string | null {
+  try {
+    return new URL(origin).host || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Событие журнала «виджет открыт с чужого домена». Источник — внешний запрос, поэтому
- * не чаще раза в минуту на проект (до записи в базу); вызывать только когда Origin есть.
+ * Событие журнала «виджет открыт с чужого домена» и запомненный адрес сайта
+ * (его показывает мастер). Источник — внешний запрос, поэтому не чаще раза в
+ * минуту на проект (до записи); вызывать только когда Origin есть.
  */
-export async function recordForeignOrigin(projectId: number): Promise<void> {
+export async function recordForeignOrigin(projectId: number, origin: string): Promise<void> {
   const limit = await checkKeyRateLimit(`widget-foreign-origin:${String(projectId)}`, {
     maxRequests: 1,
     windowSeconds: 60,
   });
   if (!limit.allowed) return;
+  const host = hostOfOrigin(origin);
+  if (host !== null) await recordForeignWidgetHost(projectId, host);
   await recordProjectEvent(projectId, {
     kind: 'WIDGET',
     code: 'WIDGET_FOREIGN_ORIGIN',
@@ -248,7 +261,7 @@ export async function openWidgetRequest(
 
   const origin = request.headers.origin;
   if (origin === undefined || !isOriginAllowedForProject(origin, project)) {
-    if (origin !== undefined) await recordForeignOrigin(project.id);
+    if (origin !== undefined) await recordForeignOrigin(project.id, origin);
     await reply.status(403).send({
       success: false,
       error: { code: 'CORS_ERROR', message: 'Origin not allowed' },

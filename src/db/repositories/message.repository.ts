@@ -279,6 +279,31 @@ export const messageRepository = {
   },
 
   /**
+   * Итог доставки сообщений посетителя с сайта (веб-чат) в группу: первое
+   * доставленное; нет — последнее недоставленное; нет и его — null.
+   */
+  async findFirstWebVisitorDelivery(
+    projectId: number
+  ): Promise<{ deliveryStatus: 'DELIVERED' | 'FAILED'; deliveryError: string | null } | null> {
+    const where = { direction: 'USER_TO_SUPPORT', channel: 'WEB', user: { projectId } } as const;
+    const select = { deliveryError: true } as const;
+    const delivered = await prisma.messageMap.findFirst({
+      where: { ...where, deliveryStatus: 'DELIVERED' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select,
+    });
+    if (delivered) {
+      return { deliveryStatus: 'DELIVERED', deliveryError: null };
+    }
+    const failed = await prisma.messageMap.findFirst({
+      where: { ...where, deliveryStatus: 'FAILED' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select,
+    });
+    return failed ? { deliveryStatus: 'FAILED', deliveryError: failed.deliveryError } : null;
+  },
+
+  /**
    * Сообщение с вложением, которое видит посетитель: обращение проекта, не
    * заметка для своих — её файл посетителю не отдаётся. Сессию проверила
    * подпись адреса: подписанную ссылку сервер выдаёт только владельцу сессии.

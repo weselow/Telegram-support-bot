@@ -66,6 +66,32 @@ export interface WizardGroup {
   groupTitle: string | null
 }
 
+/** Шаг «Код на сайт»: ключ, адрес скрипта и последний сигнал виджета */
+export interface WizardSnippet {
+  publicKey: string
+  scriptUrl: string
+  /** Сайт, с которого виджет вышел на связь; null — сигнала нет */
+  presence: { at: string; host: string } | null
+  /** Сигнал пришёл с адреса из списка проекта */
+  hostAllowed: boolean
+  /** Последний адрес не из списка, с которого открывали виджет; null — не открывали */
+  foreign: { at: string; host: string } | null
+}
+
+export function getWizardSnippet(projectId: number): Promise<WizardSnippet> {
+  return apiRequest<WizardSnippet>(`${wizardPath(projectId)}/snippet`)
+}
+
+/** Шаг «Первое сообщение»: дошло ли сообщение с сайта до группы */
+export interface WizardFirstMessage {
+  state: 'waiting' | 'failed' | 'delivered'
+  error?: string
+}
+
+export function getWizardFirstMessage(projectId: number): Promise<WizardFirstMessage> {
+  return apiRequest<WizardFirstMessage>(`${wizardPath(projectId)}/first-message`)
+}
+
 export function getWizardGroup(projectId: number): Promise<WizardGroup> {
   return apiRequest<WizardGroup>(`${wizardPath(projectId)}/group`)
 }

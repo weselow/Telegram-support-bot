@@ -155,7 +155,7 @@ async function admitProject(
     return null;
   }
   if (isOriginRejected(request, project)) {
-    if (request.headers.origin) await recordForeignOrigin(project.id);
+    if (request.headers.origin) await recordForeignOrigin(project.id, request.headers.origin);
     socket.close(CLOSE_ORIGIN_NOT_ALLOWED, 'Origin not allowed');
     return null;
   }
