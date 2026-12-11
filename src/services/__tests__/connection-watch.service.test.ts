@@ -11,17 +11,13 @@ import { logger } from '../../utils/logger.js';
 import { scheduleConnectionResend } from '../../jobs/queues.js';
 
 vi.mock('../../jobs/queues.js', () => ({ scheduleConnectionResend: vi.fn() }));
-vi.mock('ioredis', () => ({
-  Redis: class {
-    get = vi.fn().mockResolvedValue(null);
-    set = vi.fn().mockResolvedValue('OK');
-    on = vi.fn();
-    disconnect = vi.fn();
-  },
-}));
-vi.mock('../../config/redis.js', () => ({
-  getRedisConnection: () => ({ host: 'localhost', port: 6379 }),
-}));
+vi.mock('../../config/redis-client.js', () => {
+  const redis = {
+    get: vi.fn().mockResolvedValue(null),
+    set: vi.fn().mockResolvedValue('OK'),
+  };
+  return { getRedisClient: () => redis };
+});
 
 vi.mock('../../db/repositories/telegram-connection.repository.js', () => ({
   telegramConnectionRepository: { changeStatus: vi.fn(), findByProjectId: vi.fn() },

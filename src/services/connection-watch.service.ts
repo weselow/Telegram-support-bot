@@ -1,9 +1,8 @@
 import type { Api } from 'grammy';
 import type { ChatFullInfo } from 'grammy/types';
-import { Redis } from 'ioredis';
 import type { TelegramConnectionStatus } from '../generated/prisma/client.js';
 import { env } from '../config/env.js';
-import { getRedisConnection } from '../config/redis.js';
+import { getRedisClient } from '../config/redis-client.js';
 import { captureError } from '../config/sentry.js';
 import { withDeadline } from '../bot/telegram-calls.js';
 import { accountRepository } from '../db/repositories/account.repository.js';
@@ -32,23 +31,13 @@ const RESEND_FROM_TTL_SECONDS = 24 * 60 * 60;
 async function withResendBoundary<T>(
   projectId: number,
   action: string,
-  operation: (redis: Redis, key: string) => Promise<T>
+  operation: (redis: ReturnType<typeof getRedisClient>, key: string) => Promise<T>
 ): Promise<T | undefined> {
   const started = Date.now();
   const key = `connection:resend-from:${String(projectId)}`;
   const context = { projectId, key, action, trace_id: `connection-resend:${String(projectId)}` };
-  let redis: Redis | undefined;
   try {
-    redis = new Redis({
-      ...getRedisConnection(),
-      lazyConnect: true,
-      connectTimeout: 1000,
-      retryStrategy: () => null,
-    });
-    redis.on('error', () => {
-      logger.warn(context, 'Ошибка подключения к Redis для границы повтора');
-    });
-    return await operation(redis, key);
+    return await operation(getRedisClient(), key);
   } catch (error) {
     logger.warn(
       { ...context, duration_ms: Date.now() - started },
@@ -56,8 +45,6 @@ async function withResendBoundary<T>(
     );
     captureError(error, context);
     return undefined;
-  } finally {
-    redis?.disconnect();
   }
 }
 

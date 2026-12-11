@@ -9,20 +9,11 @@ import { captureError } from '../../config/sentry.js';
 import { logger } from '../../utils/logger.js';
 
 const { redis, savedBoundaries } = vi.hoisted(() => ({
-  redis: { get: vi.fn(), set: vi.fn(), del: vi.fn(), disconnect: vi.fn(), on: vi.fn() },
+  redis: { get: vi.fn(), set: vi.fn(), del: vi.fn(), disconnect: vi.fn() },
   savedBoundaries: new Map<string, string>(),
 }));
-vi.mock('ioredis', () => ({
-  Redis: class {
-    get = redis.get;
-    set = redis.set;
-    del = redis.del;
-    disconnect = redis.disconnect;
-    on = redis.on;
-  },
-}));
-vi.mock('../../config/redis.js', () => ({
-  getRedisConnection: () => ({ host: 'localhost', port: 6379 }),
+vi.mock('../../config/redis-client.js', () => ({
+  getRedisClient: () => redis,
 }));
 vi.mock('../../db/repositories/project.repository.js', () => ({
   projectRepository: { findById: vi.fn().mockResolvedValue(null) },
@@ -264,6 +255,6 @@ describe('connection-watch.service', () => {
         action: 'clear_connection_resend_from',
       })
     );
-    expect(redis.disconnect).toHaveBeenCalledTimes(1);
+    expect(redis.disconnect).not.toHaveBeenCalled();
   });
 });
