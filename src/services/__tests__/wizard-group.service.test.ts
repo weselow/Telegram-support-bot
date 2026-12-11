@@ -128,11 +128,15 @@ describe('wizard-group.service', () => {
     expect(repo.relinkGroup).not.toHaveBeenCalled();
   });
 
-  it('should return no relink state and warn when Redis is unavailable', async () => {
+  it('should keep the relink code and expiry and warn when Redis is unavailable', async () => {
     const { getRedisClient } = await import('../../config/redis-client.js');
     const { logger } = await import('../../utils/logger.js');
     vi.mocked(getRedisClient().get).mockRejectedValue(new Error('Redis unavailable'));
-    await expect(getRelinkState(7)).resolves.toBeNull();
+    await expect(getRelinkState(7)).resolves.toEqual({
+      code: CONNECTION.linkCode,
+      expiresAt: CONNECTION.linkCodeExpiresAt.toISOString(),
+      error: null,
+    });
     expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ projectId: 7 }), expect.any(String));
   });
 
