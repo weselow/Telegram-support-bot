@@ -117,6 +117,7 @@ describe('routes', () => {
       'GET /api/admin/me': ok(meOf('owner')),
       'GET /api/admin/projects/5/widget-settings': fail(503, 'UNAVAILABLE'),
       'GET /api/admin/projects/5/timing': fail(503, 'UNAVAILABLE'),
+      'GET /api/admin/projects/5/texts': fail(503, 'UNAVAILABLE'),
     })
 
     const { router } = renderApp('/projects/5/settings')
@@ -135,11 +136,12 @@ describe('routes', () => {
       ['Telegram', 'Telegram'],
       ['Виджет', /Не удалось загрузить настройки виджета/],
       ['Сроки', /Не удалось загрузить сроки/],
-      ['Тексты', 'Тексты'],
+      ['Тексты', /Не удалось загрузить тексты/],
     ] as const) {
       fireEvent.click(within(tabs).getByRole('link', { name: tab }))
       if (heading instanceof RegExp) {
-        // Настоящие экраны — у каждого своя проверка (WidgetSettingsPage.test.tsx, TimingSettingsPage.test.tsx)
+        // Настоящие экраны — у каждого своя проверка (WidgetSettingsPage.test.tsx,
+        // TimingSettingsPage.test.tsx, TextsSettingsPage.test.tsx)
         expect(await screen.findByText(heading)).toBeInTheDocument()
         continue
       }

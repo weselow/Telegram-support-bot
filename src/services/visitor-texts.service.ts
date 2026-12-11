@@ -75,6 +75,12 @@ const PLACEHOLDER_PATTERN = /\{([^{}]*)\}/g;
 /** Те же имена списком строк: искать в них можно любую строку, не только известное имя */
 const PLACEHOLDER_NAMES: readonly string[] = VISITOR_PLACEHOLDERS;
 
+/** Ключи ответов на кнопки в личке: посетитель видит их всплывающей подсказкой */
+const CALLBACK_ANSWER_KEY_PREFIX = 'callbacks.';
+
+/** Предел ответа на кнопку: столько знаков Telegram показывает в подсказке, остальное обрезает */
+export const CALLBACK_ANSWER_MAX_LENGTH = 200;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -145,6 +151,50 @@ export function resolveVisitorTemplate(key: VisitorTextKey, layers: VisitorTextL
 export function validateVisitorTemplate(text: string): string[] {
   const names = Array.from(text.matchAll(PLACEHOLDER_PATTERN), (match) => match[0].slice(1, -1));
   return [...new Set(names.filter((name) => !isPlaceholder(name)))];
+}
+
+/** Что не так с текстом, когда его сохраняют из кабинета */
+export type VisitorTextProblem =
+  /** Подстановки не из списка: бот уберёт их из текста целиком */
+  | { kind: 'unknown_placeholders'; names: string[] }
+  /** Открывающая скобка без закрывающей: уйдёт посетителю как есть */
+  | { kind: 'unclosed_brace' }
+  /** Кроме подстановок в тексте ничего нет: без значений он опустеет */
+  | { kind: 'placeholders_only' }
+  /** Длиннее предела limit — для ответа на кнопку это предел Telegram */
+  | { kind: 'too_long'; limit: number };
+
+/** Предел длины по ключу: у ответа на кнопку свой, у остальных — общий для всех текстов */
+function textLimitOf(key: VisitorTextKey): number | null {
+  return key.startsWith(CALLBACK_ANSWER_KEY_PREFIX) ? CALLBACK_ANSWER_MAX_LENGTH : null;
+}
+
+/**
+ * Всё, из-за чего текст нельзя сохранять из кабинета: подстановки не из
+ * списка (validateVisitorTemplate), незакрытая скобка, текст из одних
+ * подстановок и ответ на кнопку длиннее предела Telegram. Проверка общая:
+ * знает только ключ и текст, а не то, кто их сохраняет — проект или сервис.
+ */
+export function findVisitorTextProblems(key: VisitorTextKey, text: string): VisitorTextProblem[] {
+  const problems: VisitorTextProblem[] = [];
+  const names = validateVisitorTemplate(text);
+  if (names.length > 0) {
+    problems.push({ kind: 'unknown_placeholders', names });
+  }
+
+  const rest = text.replace(PLACEHOLDER_PATTERN, '');
+  if (rest.includes('{')) {
+    problems.push({ kind: 'unclosed_brace' });
+  }
+  if (rest.trim() === '' && text !== '') {
+    problems.push({ kind: 'placeholders_only' });
+  }
+
+  const limit = textLimitOf(key);
+  if (limit !== null && text.length > limit) {
+    problems.push({ kind: 'too_long', limit });
+  }
+  return problems;
 }
 
 /** Метка на месте подстановки без значения; в текстах владельца такого знака нет */

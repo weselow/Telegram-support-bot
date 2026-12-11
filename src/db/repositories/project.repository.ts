@@ -180,6 +180,11 @@ export const projectRepository = {
     return prisma.project.update({ where: { id }, data: { widgetSettings } });
   },
 
+  /** Тексты проекта для посетителя: заменяет сохранённые целиком; пусто — везде тексты сервиса */
+  async updateTexts(id: number, texts: Prisma.InputJsonObject): Promise<Project> {
+    return prisma.project.update({ where: { id }, data: { texts } });
+  },
+
   /** null — вернуть часовой пояс сервиса по умолчанию */
   async updateTimezone(id: number, timezone: string | null): Promise<Project> {
     return prisma.project.update({ where: { id }, data: { timezone } });

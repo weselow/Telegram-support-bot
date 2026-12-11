@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { messages } from '../../config/messages.js';
 import {
+  CALLBACK_ANSWER_MAX_LENGTH,
   VISITOR_PLACEHOLDERS,
   VISITOR_TEXT_KEYS,
+  findVisitorTextProblems,
   getVisitorText,
   renderVisitorText,
   resolveVisitorTemplate,
@@ -159,6 +161,78 @@ describe('visitor-texts.service', () => {
 
     it('should return nothing for a text without placeholders', () => {
       expect(validateVisitorTemplate('Напишите вопрос.')).toEqual([]);
+    });
+  });
+
+  describe('findVisitorTextProblems', () => {
+    it('should return nothing for a text that can be sent', () => {
+      expect(findVisitorTextProblems('welcome', 'Здравствуйте, {name}! Это {site}.')).toEqual([]);
+    });
+
+    it('should return nothing for an empty text', () => {
+      expect(findVisitorTextProblems('welcome', '')).toEqual([]);
+    });
+
+    it('should return an unknown placeholder with each of its names once', () => {
+      expect(
+        findVisitorTextProblems('welcome', 'Здравствуйте, {imya}! И ещё {imya} и {city}.')
+      ).toEqual([{ kind: 'unknown_placeholders', names: ['imya', 'city'] }]);
+    });
+
+    it.each([
+      ['a placeholder without the closing brace', 'Здравствуйте, {name'],
+      ['a lone opening brace', 'Скобка: {'],
+      ['a doubled opening brace', '{{name}'],
+      ['an opening brace after a placeholder', '{name}: смотрите {тут'],
+    ])('should return an unclosed brace for %s', (_name, text) => {
+      expect(findVisitorTextProblems('welcome', text)).toEqual([{ kind: 'unclosed_brace' }]);
+    });
+
+    it.each([
+      ['a closing brace without an opening one', 'Скобка } и {name}'],
+      ['braces of a closed placeholder', 'Здравствуйте, {name}!'],
+    ])('should not return an unclosed brace for %s', (_name, text) => {
+      expect(findVisitorTextProblems('welcome', text)).toEqual([]);
+    });
+
+    it.each([
+      ['one placeholder', '{name}'],
+      ['a placeholder with spaces around', '  {name}  '],
+      ['two placeholders', '{name} {phone}'],
+    ])('should return placeholders only for %s', (_name, text) => {
+      expect(findVisitorTextProblems('welcome', text)).toEqual([{ kind: 'placeholders_only' }]);
+    });
+
+    it('should accept a text with words besides placeholders', () => {
+      expect(findVisitorTextProblems('welcome', '{name}, опишите проблему.')).toEqual([]);
+    });
+
+    it('should return too long for a callback answer over the limit of Telegram', () => {
+      const text = 'а'.repeat(CALLBACK_ANSWER_MAX_LENGTH + 1);
+      expect(findVisitorTextProblems('callbacks.thanksClosed', text)).toEqual([
+        { kind: 'too_long', limit: CALLBACK_ANSWER_MAX_LENGTH },
+      ]);
+    });
+
+    it('should accept a callback answer of exactly the limit', () => {
+      const text = 'а'.repeat(CALLBACK_ANSWER_MAX_LENGTH);
+      expect(findVisitorTextProblems('callbacks.thanksClosed', text)).toEqual([]);
+    });
+
+    it('should not hold other texts to the limit of a callback answer', () => {
+      const text = 'а'.repeat(CALLBACK_ANSWER_MAX_LENGTH + 1);
+      expect(findVisitorTextProblems('welcome', text)).toEqual([]);
+    });
+
+    it('should return every problem of a text', () => {
+      expect(findVisitorTextProblems('callbacks.thanksClosed', '{imya} {name')).toEqual([
+        { kind: 'unknown_placeholders', names: ['imya'] },
+        { kind: 'unclosed_brace' },
+      ]);
+    });
+
+    it('should name the limit of Telegram for a callback answer as 200 characters', () => {
+      expect(CALLBACK_ANSWER_MAX_LENGTH).toBe(200);
     });
   });
 
