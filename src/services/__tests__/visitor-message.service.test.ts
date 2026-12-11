@@ -372,12 +372,52 @@ describe('visitor-message.service', () => {
       });
     });
 
-    it('should let a failure to reopen through without showing the message', async () => {
-      reopenTicket.mockRejectedValue(new Error('Topic deleted'));
+    it.each(['WEB', 'TELEGRAM'] as const)(
+      'записывает FAILED с причиной отказа переоткрытия для %s и пробрасывает отказ',
+      async (channel) => {
+        const failure = new Error('Тема удалена');
+        const closed = { ...visitor, status: 'CLOSED' } as User;
+        const message: VisitorMessage =
+          channel === 'WEB'
+            ? webText
+            : visitorMessageFromTelegram({ message_id: 42, text: 'Здравствуйте' } as Message);
+        reopenTicket.mockRejectedValue(failure);
 
-      await expect(acceptVisitorMessage(desk, visitor, 342, webText)).rejects.toThrow(
-        'Topic deleted'
-      );
+        await expect(acceptVisitorMessage(desk, closed, 342, message)).rejects.toBe(failure);
+
+        const create =
+          channel === 'WEB' ? messageRepository.createWebMessage : messageRepository.create;
+        expect(create).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            userId: 'user-1',
+            topicMessageId: undefined,
+            channel,
+            direction: 'USER_TO_SUPPORT',
+            text: 'Здравствуйте',
+            deliveryStatus: 'FAILED',
+            deliveryError: 'TOPIC: Тема удалена',
+            ...(channel === 'TELEGRAM' && { dmMessageId: 42 }),
+          })
+        );
+        expect(showToSupport).not.toHaveBeenCalled();
+        expect(autoChangeStatus).not.toHaveBeenCalled();
+        expect(cancelAutocloseTimer).not.toHaveBeenCalled();
+      }
+    );
+
+    it('сохраняет исходный отказ переоткрытия, если запись FAILED тоже не удалась', async () => {
+      const failure = new Error('Тема удалена');
+      const dbError = new Error('База недоступна');
+      reopenTicket.mockRejectedValue(failure);
+      messageRepository.createWebMessage.mockRejectedValue(dbError);
+
+      await expect(acceptVisitorMessage(desk, visitor, 342, webText)).rejects.toBe(failure);
+
+      expect(captureError).toHaveBeenCalledWith(dbError, {
+        action: 'recordVisitorMessageFailure',
+        userId: 'user-1',
+        topicId: 342,
+      });
       expect(showToSupport).not.toHaveBeenCalled();
     });
   });

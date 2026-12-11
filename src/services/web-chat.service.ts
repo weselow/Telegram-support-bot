@@ -17,6 +17,7 @@ import { logger } from '../utils/logger.js';
 import { buildMediaUrls } from '../utils/media.js';
 import type { FileCategory } from '../utils/file-validation.js';
 import { PROJECT_BOT_NOT_RUNNING, SESSION_OF_OTHER_PROJECT } from '../constants/errors.js';
+import { captureError } from '../config/sentry.js';
 
 export interface InitSessionResult {
   sessionId: string;
@@ -178,7 +179,13 @@ async function ensureTopic(
   });
 
   if (opened.created) {
-    await sendWebOnboardingMessages(user, opened.topicId);
+    try {
+      await sendWebOnboardingMessages(user, opened.topicId);
+    } catch (error) {
+      const context = { userId: user.id, topicId: opened.topicId };
+      logger.error({ err: error, ...context }, 'Не удалось отправить приветствие в веб-чате');
+      captureError(error, { action: 'sendWebOnboardingMessages', ...context });
+    }
   }
 
   return opened;
