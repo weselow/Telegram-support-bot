@@ -23,10 +23,11 @@ function openSummary(answers: Record<string, FakeAnswer | FakeAnswer[]> = {}) {
   return fetchMock
 }
 
-/** Сводка без обращений; связь — в состоянии connection. */
-function openEmptySummary(connection: unknown) {
+/** Сводка без обращений; связь — в состоянии connection, hasGroup — привязана ли группа проекта. */
+function openEmptySummary(connection: unknown, hasGroup = true) {
   openSummary({
     [`GET ${PATH}`]: ok({ ...summary, tickets: 0, newLeads: 0, avgFirstReplySeconds: null, answeredBeforeReminderShare: null, connection }),
+    'GET /api/admin/projects/5': ok({ id: 5, name: 'Мебель', domain: 'example.org', connection: { status: 'ACTIVE', hasGroup, botUsername: 'support_bot' }, openTickets: 0, deletable: true }),
     'GET /api/admin/projects/5/tickets': ok({ tickets: [], total: 0 }),
   })
 }
@@ -74,10 +75,17 @@ describe('SummaryPage', () => {
     expect(screen.queryByRole('heading', { name: 'Обращения по дням' })).not.toBeInTheDocument()
   })
 
-  it('should show the heading of the empty state while the connection works', async () => {
-    openEmptySummary(summary.connection)
+  it('should show the heading of the empty state while the connection works and the group is bound', async () => {
+    openEmptySummary(summary.connection, true)
     expect(await screen.findByRole('heading', { name: 'Всё подключено, ждём первое обращение' })).toBeInTheDocument()
     expect(screen.getByText(/Здесь появятся числа/)).toBeInTheDocument()
+  })
+
+  it('should show the empty state without the heading while the group is not bound', async () => {
+    openEmptySummary(summary.connection, false)
+    expect(await screen.findByText(/Здесь появятся числа/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Подключение' })).getByText('Не привязана')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Всё подключено, ждём первое обращение' })).not.toBeInTheDocument()
   })
 
   it.each([
