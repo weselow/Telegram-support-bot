@@ -17,12 +17,14 @@ const fakeFastify = {
 
 vi.mock('../../utils/widget-project.js', () => ({
   resolveWidgetProject: vi.fn(),
+  recordForeignOrigin: vi.fn(),
 }));
 
-// Проверка Origin у веб-сокета своя (websocket-cors.integration.test.ts)
-vi.mock('../../utils/cors.js', () => ({
-  isOriginCheckEnabled: () => false,
-  isOriginAllowedForProject: () => true,
+// Сами правила проверки Origin — в websocket-cors.integration.test.ts. Здесь
+// функции подменены, чтобы провести сокет по отказу с чужим Origin
+vi.mock('../../../utils/cors.js', () => ({
+  isOriginCheckEnabled: vi.fn(),
+  isOriginAllowedForProject: vi.fn(),
 }));
 
 vi.mock('../../../db/repositories/user.repository.js', () => ({
@@ -107,11 +109,14 @@ const WELCOME_MESSAGE = { id: 'msg-1', createdAt: new Date('2026-12-11T10:00:00.
 describe('websocket', () => {
   let socketHandler: SocketHandler;
   let resolveWidgetProject: Mock;
+  let recordForeignOrigin: Mock;
   let findByWebSessionId: Mock;
   let getHistory: Mock;
   let createWebMessage: Mock;
   let findProject: Mock;
   let sendToSession: Mock;
+  let isOriginCheckEnabled: Mock;
+  let isOriginAllowedForProject: Mock;
 
   /** Соединение нового посетителя: сессия без переписки */
   async function connect(): Promise<void> {
@@ -142,6 +147,7 @@ describe('websocket', () => {
       allowAnyOrigin: false,
       domains: [],
     });
+    recordForeignOrigin = vi.mocked(widgetProject.recordForeignOrigin) as Mock;
     findByWebSessionId = (await import('../../../db/repositories/user.repository.js'))
       .userRepository.findByWebSessionId as Mock;
     findByWebSessionId.mockResolvedValue(VISITOR);
@@ -156,6 +162,24 @@ describe('websocket', () => {
     const settingsRepo = await import('../../../db/repositories/service-settings.repository.js');
     (settingsRepo.serviceSettingsRepository.get as Mock).mockResolvedValue(null);
     sendToSession = (await import('../connection-manager.js')).sendToSession as Mock;
+    const cors = await import('../../../utils/cors.js');
+    isOriginCheckEnabled = vi.mocked(cors.isOriginCheckEnabled) as Mock;
+    isOriginCheckEnabled.mockReturnValue(false);
+    isOriginAllowedForProject = vi.mocked(cors.isOriginAllowedForProject) as Mock;
+    isOriginAllowedForProject.mockReturnValue(true);
+  });
+
+  describe('origin of the connection', () => {
+    it('should remember the site of a refused origin for the wizard', async () => {
+      const socket = { on: vi.fn(), close: vi.fn() };
+      isOriginCheckEnabled.mockReturnValue(true);
+      isOriginAllowedForProject.mockReturnValue(false);
+
+      await socketHandler(socket, { headers: { origin: 'https://foreign.example' }, query: {} });
+
+      expect(recordForeignOrigin).toHaveBeenCalledWith(7, 'https://foreign.example');
+      expect(socket.close).toHaveBeenCalledWith(4003, 'Origin not allowed');
+    });
   });
 
   describe('welcome of the web chat', () => {

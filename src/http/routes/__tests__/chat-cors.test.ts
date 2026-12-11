@@ -66,7 +66,16 @@ vi.mock('../../../services/bot-info.service.js', () => ({
   }),
 }));
 
+vi.mock('../../../services/widget-presence.service.js', () => ({
+  recordWidgetPresence: vi.fn(),
+  recordForeignWidgetHost: vi.fn(),
+}));
+
+// Юнит-тест не ходит в настоящий Redis: клиент подменён пустой заглушкой
+vi.mock('../../../config/redis-client.js', () => ({ getRedisClient: vi.fn() }));
+
 import { chatRoutes } from '../chat.js';
+import { getRedisClient } from '../../../config/redis-client.js';
 
 describe('Chat Routes CORS Integration', () => {
   let fastify: FastifyInstance;
@@ -138,6 +147,19 @@ describe('Chat Routes CORS Integration', () => {
         success: false,
         error: { code: 'CORS_ERROR', message: 'Origin not allowed' },
       });
+    });
+
+    it('should refuse a foreign origin without going to Redis', async () => {
+      const response = await fastify.inject({
+        method: 'OPTIONS',
+        url: '/api/chat/init',
+        headers: {
+          origin: 'https://evil.com',
+        },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(getRedisClient).not.toHaveBeenCalled();
     });
 
     it('should reject preflight from suffix attack domain', async () => {
