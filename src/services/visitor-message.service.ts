@@ -185,7 +185,8 @@ async function showOrRecordFailure(
  * сотрудникам, записать в историю, снять таймер автозакрытия, если ждали клиента,
  * и сменить статус «ждём клиента» → «в работе».
  *
- * Сообщение, которое сотрудникам не показать, не записывается и статус не меняет.
+ * Отказ переоткрытия или показа оставляет в истории FAILED с причиной и уходит вызывающему.
+ * Неподдерживаемый вид сообщения не записывается и статус не меняет.
  * Ошибки не глушатся: каждый вызывающий отвечает посетителю по-своему.
  * desk — стол поддержки проекта посетителя: там переоткрывается обращение и обновляется карточка.
  */
@@ -195,7 +196,13 @@ export async function acceptVisitorMessage(
   topicId: number,
   message: VisitorMessage
 ): Promise<AcceptResult> {
-  const reopened = await reopenTicket(desk, visitor, topicId);
+  let reopened: boolean;
+  try {
+    reopened = await reopenTicket(desk, visitor, topicId);
+  } catch (failure) {
+    await recordUnshownVisitorMessage(visitor.id, message, failure, topicId);
+    throw failure;
+  }
 
   const shown = await showOrRecordFailure(desk, visitor, topicId, message);
   if (!shown) {

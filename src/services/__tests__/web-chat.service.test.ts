@@ -92,6 +92,10 @@ vi.mock('../../utils/logger.js', () => ({
   },
 }));
 
+vi.mock('../../config/sentry.js', () => ({
+  captureError: vi.fn(),
+}));
+
 /** Проект без своих текстов: посетитель видит тексты из config/messages.json */
 const PROJECT: Project = {
   id: 1,
@@ -1042,6 +1046,53 @@ describe('web-chat.service', () => {
         expect.any(String)
       );
     });
+
+    it.each(['чтение текста', 'запись приветствия'])(
+      'доставляет сообщение при отказе приветствия: %s',
+      async (stage) => {
+        const failure = new Error('Не удалось подготовить приветствие');
+        const { logger } = await import('../../utils/logger.js');
+        const { captureError } = await import('../../config/sentry.js');
+        userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
+        bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
+        messageRepository.createWebMessage.mockResolvedValue(mockMessage);
+        if (stage === 'чтение текста') {
+          findProject.mockRejectedValueOnce(failure);
+        } else {
+          messageRepository.createWebMessage.mockRejectedValueOnce(failure);
+        }
+
+        await expect(sendMessage('session-123', 'Вопрос')).resolves.toEqual(
+          expect.objectContaining({ id: 'msg-1' })
+        );
+
+        expect(bot.api.sendMessage).toHaveBeenCalledWith(PROJECT_GROUP_ID, '[WEB] Вопрос', {
+          message_thread_id: 200,
+        });
+        expect(messageRepository.createWebMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            userId: 'user-1',
+            topicMessageId: 300,
+            direction: 'USER_TO_SUPPORT',
+            text: 'Вопрос',
+            deliveryStatus: 'DELIVERED',
+            deliveryError: null,
+          })
+        );
+        expect(messageRepository.createWebMessage).not.toHaveBeenCalledWith(
+          expect.objectContaining({ deliveryStatus: 'FAILED' })
+        );
+        expect(logger.error).toHaveBeenCalledWith(
+          { err: failure, userId: 'user-1', topicId: 200 },
+          'Не удалось отправить приветствие в веб-чате'
+        );
+        expect(captureError).toHaveBeenCalledWith(failure, {
+          action: 'sendWebOnboardingMessages',
+          userId: 'user-1',
+          topicId: 200,
+        });
+      }
+    );
 
     it('should not send the message when the ticket cannot be opened', async () => {
       userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
