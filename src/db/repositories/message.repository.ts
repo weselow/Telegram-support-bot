@@ -185,6 +185,53 @@ export const messageRepository = {
   },
 
   /**
+   * Переписка для владельца проекта: все записи обращения, заметки для своих и
+   * недоставленные тоже, от старых к новым. Не для посетителя — см. getHistory.
+   * Длиннее limit — берутся последние limit записей.
+   */
+  async findAdminHistory(userId: string, limit: number): Promise<MessageMap[]> {
+    const rows = await prisma.messageMap.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+    return rows.reverse();
+  },
+
+  /**
+   * Сколько у каждого из обращений сообщений «не доставлено» и «доставляется».
+   * Обращения без таких сообщений в ответе нет.
+   */
+  async countUndeliveredByUsers(
+    userIds: string[]
+  ): Promise<Map<string, { failed: number; pending: number }>> {
+    const result = new Map<string, { failed: number; pending: number }>();
+    if (userIds.length === 0) {
+      return result;
+    }
+    const rows = await prisma.messageMap.groupBy({
+      by: ['userId', 'deliveryStatus'],
+      where: { userId: { in: userIds }, deliveryStatus: { in: ['FAILED', 'PENDING'] } },
+      _count: { _all: true },
+    });
+    for (const row of rows) {
+      const counts = result.get(row.userId) ?? { failed: 0, pending: 0 };
+      if (row.deliveryStatus === 'FAILED') {
+        counts.failed = row._count._all;
+      } else {
+        counts.pending = row._count._all;
+      }
+      result.set(row.userId, counts);
+    }
+    return result;
+  },
+
+  /** Сколько сообщений проекта не доставлено */
+  async countFailedInProject(projectId: number): Promise<number> {
+    return prisma.messageMap.count({ where: { deliveryStatus: 'FAILED', user: { projectId } } });
+  },
+
+  /**
    * Сообщение с вложением, которое видит посетитель: обращение проекта, не
    * заметка для своих — её файл посетителю не отдаётся. Сессию проверила
    * подпись адреса: подписанную ссылку сервер выдаёт только владельцу сессии.
