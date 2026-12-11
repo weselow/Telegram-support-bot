@@ -71,6 +71,11 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
     return;
   }
 
+  if (user.topicId !== topicId) {
+    logger.info({ userId, topicId, currentTopicId: user.topicId }, 'Тема посетителя изменилась, автозакрытие пропущено');
+    return;
+  }
+
   // Число дней в текстах темы и посетителю — то, с которым задача поставлена; у старой задачи без
   // числа — из текущих настроек проекта. Читаем до закрытия: сбой чтения повторит
   // задачу, а не оставит закрытое без сообщения.

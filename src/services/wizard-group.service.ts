@@ -1,15 +1,18 @@
 import { randomInt } from 'node:crypto';
 import type { Api } from 'grammy';
-import type { Project } from '../generated/prisma/client.js';
+import type { Project, TelegramConnection } from '../generated/prisma/client.js';
 import { captureError } from '../config/sentry.js';
 import { getRedisClient } from '../config/redis-client.js';
 import { accountRepository } from '../db/repositories/account.repository.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
 import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
+import { userRepository } from '../db/repositories/user.repository.js';
 import { getProjectBot, setProjectGroup } from '../bot/bot-registry.js';
 import { logger } from '../utils/logger.js';
 import { markStepDone, readWizardMarks } from './wizard.service.js';
-import { checkProjectConnection } from './connection-watch.service.js';
+import { checkProjectConnection, setConnectionStatus } from './connection-watch.service.js';
+import { cancelAllSlaTimers } from './sla.service.js';
+import { cancelAutocloseTimer } from './autoclose.service.js';
 
 /**
  * Шаг «Группа» мастера: код на 15 минут, проверки группы, состояние для
@@ -92,6 +95,29 @@ async function finishLink(project: Project, chatId: number): Promise<void> {
   }
 }
 
+async function clearVisitorTopics(previous: TelegramConnection): Promise<void> {
+  const { projectId } = previous;
+  let topics: Awaited<ReturnType<typeof userRepository.clearTopics>>;
+  try {
+    topics = await userRepository.clearTopics(projectId);
+  } catch (error) {
+    logger.error({ error, projectId }, 'Не удалось сбросить темы, возвращаем прежнюю группу');
+    captureError(error, { action: 'clearRelinkTopics', projectId });
+    await telegramConnectionRepository.update(projectId, {
+      groupId: previous.groupId,
+      groupTitle: previous.groupTitle,
+      groupLinkedByTgUserId: previous.groupLinkedByTgUserId,
+    });
+    setProjectGroup(projectId, Number(previous.groupId));
+    throw error;
+  }
+  for (const { id, topicId } of topics) {
+    if (topicId === null) continue;
+    await Promise.all([cancelAllSlaTimers(id, topicId), cancelAutocloseTimer(id, topicId)]);
+  }
+  logger.info({ projectId, count: topics.length }, 'Темы посетителей сброшены, отмена старых таймеров запрошена');
+}
+
 /** Проверки группы в порядке макета; null — группа подключена. */
 export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | null> {
   const { project, chatId, chatType, fromId, botId, api } = check;
@@ -107,6 +133,7 @@ export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | 
   }
   const occupied = await telegramConnectionRepository.findByGroupId(BigInt(chatId));
   if (occupied && occupied.projectId !== project.id) return fail('GROUP_TAKEN');
+  const previous = await telegramConnectionRepository.findByProjectId(project.id);
   try {
     await telegramConnectionRepository.update(project.id, {
       groupId: BigInt(chatId),
@@ -124,6 +151,12 @@ export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | 
     logger.error({ error, projectId: project.id, chatId }, 'Group saved, but the running bot was not updated');
     captureError(error, { action: 'setProjectGroup', projectId: project.id, chatId });
   }
+  if (previous && previous.groupId !== null && previous.groupId !== BigInt(chatId)) {
+    await clearVisitorTopics(previous);
+  }
+  if (previous?.status === 'GROUP_LOST') {
+    await setConnectionStatus(project.id, 'ACTIVE', 'group_relinked');
+  }
   await finishLink(project, chatId);
   logger.info({ projectId: project.id, chatId }, 'Group linked');
   return null;
@@ -131,17 +164,19 @@ export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | 
 
 /** Каждый запрос нового кода заменяет предыдущий; 'ALREADY_LINKED' — группа уже привязана. */
 export async function issueGroupCode(
-  projectId: number
+  projectId: number,
+  options?: { relink?: boolean }
 ): Promise<{ code: string; expiresAt: Date } | 'ALREADY_LINKED'> {
   const connection = await telegramConnectionRepository.findByProjectId(projectId);
   if (!connection) throw new Error(`Project ${String(projectId)} has no Telegram connection`);
-  if (connection.groupId !== null) return 'ALREADY_LINKED';
+  if (connection.groupId !== null && !options?.relink) return 'ALREADY_LINKED';
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
     const expiresAt = new Date(Date.now() + CODE_TTL_MS);
     try {
       await telegramConnectionRepository.setLinkCode(projectId, code, expiresAt);
       await getRedisClient().del(outcomeKey(projectId));
+      logger.info({ projectId, relink: options?.relink ?? false }, 'Код привязки группы выдан');
       return { code, expiresAt };
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
@@ -164,6 +199,25 @@ export async function getGroupState(projectId: number): Promise<GroupState> {
     error: failure?.code ?? null,
     groupTitle: null,
   };
+}
+
+export async function getRelinkState(projectId: number): Promise<{
+  code: string; expiresAt: string | null; error: GroupRefusal | null;
+} | null> {
+  const connection = await telegramConnectionRepository.findByProjectId(projectId);
+  if (!connection?.linkCode) return null;
+  const failure = await readFailure(projectId);
+  return {
+    code: connection.linkCode,
+    expiresAt: connection.linkCodeExpiresAt?.toISOString() ?? null,
+    error: failure?.code ?? null,
+  };
+}
+
+export async function cancelGroupRelink(projectId: number): Promise<void> {
+  await telegramConnectionRepository.clearLinkCode(projectId);
+  await getRedisClient().del(outcomeKey(projectId));
+  logger.info({ projectId }, 'Код смены группы отменён');
 }
 
 /** Повтор проверок после смены настроек группы; команда снова не нужна. */

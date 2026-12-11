@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { parseBotToken } from '../../../services/wizard-bot.service.js';
+import { cancelGroupRelink, getRelinkState, issueGroupCode } from '../../../services/wizard-group.service.js';
 import {
   checkTelegramSettings,
   getTelegramSettings,
@@ -47,7 +48,11 @@ async function handle(request: FastifyRequest, reply: FastifyReply) {
   const context = { projectId: project.id, action: request.method, trace_id: request.id };
   logger.info(context, 'Запрос настроек Telegram');
   try {
-    if (request.method === 'PUT') {
+    const groupCode = request.url.split('?')[0]?.endsWith('/group/code');
+    if (groupCode) {
+      if (request.method === 'POST') await issueGroupCode(project.id, { relink: true });
+      else await cancelGroupRelink(project.id);
+    } else if (request.method === 'PUT') {
       const token = parseBotToken(request.body);
       if (token === null) return await refuse(reply, 'INVALID_TOKEN');
       const refusal = await replaceBotToken(project, token);
@@ -57,10 +62,10 @@ async function handle(request: FastifyRequest, reply: FastifyReply) {
       if (refusal !== null) return await refuse(reply, refusal);
     }
     const data =
-      request.method === 'POST'
+      request.method === 'POST' && !groupCode
         ? await checkTelegramSettings(project)
         : await getTelegramSettings(project);
-    return await reply.send({ success: true, data });
+    return await reply.send({ success: true, data: { ...data, relink: await getRelinkState(project.id) } });
   } catch (error) {
     reportTelegramSettingsFailure(error, project.id, 'adminTelegramSettings', 'error');
     return await reply.code(500).send({
@@ -80,4 +85,6 @@ export function adminTelegramRoutes(scope: FastifyInstance): void {
   scope.get(PATH, handle);
   scope.post(`${PATH}/check`, handle);
   scope.put(`${PATH}/token`, handle);
+  scope.post(`${PATH}/group/code`, handle);
+  scope.delete(`${PATH}/group/code`, handle);
 }

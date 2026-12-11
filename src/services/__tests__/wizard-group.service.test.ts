@@ -1,9 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrammyError, type Api } from 'grammy';
 import {
-  checkGroupLink, connectGroupByCode, issueGroupCode, retryGroupCheck,
+  checkGroupLink, connectGroupByCode, issueGroupCode, retryGroupCheck, getRelinkState, cancelGroupRelink,
 } from '../wizard-group.service.js';
 import { getProjectBot, setProjectGroup } from '../../bot/bot-registry.js';
+import { userRepository } from '../../db/repositories/user.repository.js';
+import { cancelAllSlaTimers } from '../sla.service.js';
+import { cancelAutocloseTimer } from '../autoclose.service.js';
+import { setConnectionStatus } from '../connection-watch.service.js';
+
+vi.mock('../../db/repositories/user.repository.js', () => ({ userRepository: { clearTopics: vi.fn() } }));
+vi.mock('../sla.service.js', () => ({ cancelAllSlaTimers: vi.fn() }));
+vi.mock('../autoclose.service.js', () => ({ cancelAutocloseTimer: vi.fn() }));
+vi.mock('../connection-watch.service.js', async (original) => ({
+  ...(await original<typeof import('../connection-watch.service.js')>()), setConnectionStatus: vi.fn(),
+}));
 
 vi.mock('../../db/repositories/telegram-connection.repository.js', () => ({
   telegramConnectionRepository: {
@@ -38,6 +49,9 @@ const api = {
 describe('wizard-group.service', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    const { getRedisClient } = await import('../../config/redis-client.js');
+    vi.mocked(getRedisClient).mockReturnValue({ set: vi.fn(), get: vi.fn().mockResolvedValue(null), del: vi.fn() } as never);
+    vi.mocked(userRepository.clearTopics).mockResolvedValue([{ id: 'visitor-1', topicId: 42 }]);
     const { accountRepository } = await import('../../db/repositories/account.repository.js');
     const { projectRepository } = await import('../../db/repositories/project.repository.js');
     const { telegramConnectionRepository } = await import('../../db/repositories/telegram-connection.repository.js');
@@ -87,6 +101,79 @@ describe('wizard-group.service', () => {
   });
 
   const command = { code: 'ABCDEFGH', projectId: 7, chatId: CHAT_ID, chatType: 'supergroup', fromId: 100, botId: 77, api };
+
+  it('should issue a code for another group while the old group stays linked', async () => {
+    const { telegramConnectionRepository: repo } = await import('../../db/repositories/telegram-connection.repository.js');
+    vi.mocked(repo.findByProjectId).mockResolvedValue({ ...CONNECTION, groupId: -100n } as never);
+    expect(await issueGroupCode(7, { relink: true })).toMatchObject({ code: expect.any(String) });
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(userRepository.clearTopics).not.toHaveBeenCalled();
+  });
+
+  it('should give the pending relink even while a group is linked', async () => {
+    const { telegramConnectionRepository: repo } = await import('../../db/repositories/telegram-connection.repository.js');
+    const { getRedisClient } = await import('../../config/redis-client.js');
+    vi.mocked(getRedisClient().get).mockResolvedValue(null);
+    vi.mocked(repo.findByProjectId).mockResolvedValue({ ...CONNECTION, groupId: -100n } as never);
+    expect(await getRelinkState(7)).toEqual({ code: CONNECTION.linkCode, expiresAt: CONNECTION.linkCodeExpiresAt.toISOString(), error: null });
+    vi.mocked(repo.findByProjectId).mockResolvedValue({ ...CONNECTION, linkCode: null } as never);
+    expect(await getRelinkState(7)).toBeNull();
+  });
+
+  it('should cancel the code and keep the old group', async () => {
+    const { telegramConnectionRepository: repo } = await import('../../db/repositories/telegram-connection.repository.js');
+    const { getRedisClient } = await import('../../config/redis-client.js');
+    await cancelGroupRelink(7);
+    expect(repo.clearLinkCode).toHaveBeenCalledWith(7);
+    expect(getRedisClient().del).toHaveBeenCalledWith('wizard:group:outcome:7');
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(userRepository.clearTopics).not.toHaveBeenCalled();
+  });
+
+  it('should link another group, update the running bot, clear topics and cancel old timers', async () => {
+    const { telegramConnectionRepository: repo } = await import('../../db/repositories/telegram-connection.repository.js');
+    vi.mocked(repo.findByProjectId).mockResolvedValue({ ...CONNECTION, groupId: -100n, status: 'GROUP_LOST' } as never);
+    vi.mocked(repo.findByLinkCode).mockResolvedValue(CONNECTION as never);
+    vi.mocked(userRepository.clearTopics).mockResolvedValue([{ id: 'visitor-1', topicId: 42 }, { id: 'visitor-2', topicId: 43 }]);
+    expect(await connectGroupByCode(command)).toBe('LINKED');
+    expect(setProjectGroup).toHaveBeenCalledWith(7, CHAT_ID);
+    expect(userRepository.clearTopics).toHaveBeenCalledWith(7);
+    expect(cancelAllSlaTimers).toHaveBeenCalledWith('visitor-1', 42);
+    expect(cancelAutocloseTimer).toHaveBeenCalledWith('visitor-1', 42);
+    expect(cancelAllSlaTimers).toHaveBeenCalledWith('visitor-2', 43);
+    expect(cancelAutocloseTimer).toHaveBeenCalledWith('visitor-2', 43);
+    expect(setConnectionStatus).toHaveBeenCalledWith(7, 'ACTIVE', 'group_relinked');
+  });
+
+  it('should keep topics and timers when the code comes from the same group', async () => {
+    const { telegramConnectionRepository: repo } = await import('../../db/repositories/telegram-connection.repository.js');
+    vi.mocked(repo.findByProjectId).mockResolvedValue({ ...CONNECTION, groupId: BigInt(CHAT_ID) } as never);
+    await checkGroupLink({ project: PROJECT as never, chatId: CHAT_ID, chatType: 'supergroup', fromId: 100, api, botId: 77 });
+    expect(userRepository.clearTopics).not.toHaveBeenCalled();
+    expect(cancelAllSlaTimers).not.toHaveBeenCalled();
+    expect(cancelAutocloseTimer).not.toHaveBeenCalled();
+  });
+
+  it('should restore the old group when clearing its topics fails and leave the code for retry', async () => {
+    const { telegramConnectionRepository: repo } = await import('../../db/repositories/telegram-connection.repository.js');
+    vi.mocked(repo.findByProjectId).mockResolvedValue({ ...CONNECTION, groupId: -100n, groupTitle: 'Старая', groupLinkedByTgUserId: 100n } as never);
+    vi.mocked(userRepository.clearTopics).mockRejectedValueOnce(new Error('База недоступна'));
+    await expect(checkGroupLink({ project: PROJECT as never, chatId: CHAT_ID, chatType: 'supergroup', fromId: 100, api, botId: 77 })).rejects.toThrow('База недоступна');
+    expect(repo.update).toHaveBeenLastCalledWith(7, { groupId: -100n, groupTitle: 'Старая', groupLinkedByTgUserId: 100n });
+    expect(setProjectGroup).toHaveBeenLastCalledWith(7, -100);
+    expect(repo.clearLinkCode).not.toHaveBeenCalled();
+  });
+
+  it('should keep the old topics, timers and registry when another project owns the new group', async () => {
+    const { telegramConnectionRepository: repo } = await import('../../db/repositories/telegram-connection.repository.js');
+    vi.mocked(repo.findByProjectId).mockResolvedValue({ ...CONNECTION, groupId: -100n } as never);
+    vi.mocked(repo.findByGroupId).mockResolvedValue({ projectId: 8 } as never);
+    expect(await checkGroupLink({ project: PROJECT as never, chatId: CHAT_ID, chatType: 'supergroup', fromId: 100, api, botId: 77 })).toBe('GROUP_TAKEN');
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(userRepository.clearTopics).not.toHaveBeenCalled();
+    expect(cancelAllSlaTimers).not.toHaveBeenCalled();
+    expect(setProjectGroup).not.toHaveBeenCalled();
+  });
 
   it('should report an expired code', async () => {
     const { telegramConnectionRepository } = await import('../../db/repositories/telegram-connection.repository.js');

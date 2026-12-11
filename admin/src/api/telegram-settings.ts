@@ -1,6 +1,8 @@
 import { apiRequest } from './client'
+import type { GroupError } from './wizard'
 
 export interface TelegramSettings {
+  relink: { code: string; expiresAt: string | null; error: GroupError | null } | null
   bot: {
     name: string | null
     username: string
@@ -34,4 +36,12 @@ export function checkTelegramSettings(projectId: string): Promise<TelegramSettin
 
 export function replaceTelegramToken(projectId: string, token: string): Promise<TelegramSettings> {
   return apiRequest(`${path(projectId)}/token`, { method: 'PUT', body: { token } })
+}
+
+export function newTelegramGroupCode(projectId: string): Promise<TelegramSettings> {
+  return apiRequest(`${path(projectId)}/group/code`, { method: 'POST' })
+}
+
+export function cancelTelegramGroupCode(projectId: string): Promise<TelegramSettings> {
+  return apiRequest(`${path(projectId)}/group/code`, { method: 'DELETE' })
 }

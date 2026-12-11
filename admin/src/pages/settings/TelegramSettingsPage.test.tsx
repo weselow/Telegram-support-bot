@@ -1,30 +1,31 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fail, fakeServer, meOf, ok, renderApp, type FakeAnswer } from '../../test/render-app'
 
 const PATH = '/api/admin/projects/5/telegram'
 const view = {
+  relink: null,
   bot: {
     name: 'Поддержка',
     username: 'support_bot',
     status: 'ACTIVE',
     statusChangedAt: '2026-12-01T12:00:00Z',
-    connectedAt: '2026-12-01T12:00:00Z',
+    connectedAt: '2026-12-01T12:00:00Z'
   },
   group: {
     title: 'Поддержка сайта',
     linkedAt: '2026-12-01T12:00:00Z',
     linkedBy: { name: 'Иван', username: 'ivan' },
     rights: 'ok',
-    checkedAt: '2026-12-01T12:00:00Z',
-  },
+    checkedAt: '2026-12-01T12:00:00Z'
+  }
 }
 
 function open(answers: Record<string, FakeAnswer | FakeAnswer[]> = {}) {
   const fetchMock = fakeServer({
     'GET /api/admin/me': ok(meOf('owner')),
     [`GET ${PATH}`]: ok(view),
-    ...answers,
+    ...answers
   })
   renderApp('/projects/5/settings/telegram')
   return fetchMock
@@ -38,6 +39,7 @@ async function editToken(value = `123456:${'a'.repeat(35)}`) {
 
 describe('TelegramSettingsPage', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -47,9 +49,199 @@ describe('TelegramSettingsPage', () => {
     expect(screen.getByText('Поддержка сайта')).toBeInTheDocument()
     expect(screen.getByText('администратор, управление темами включено')).toBeInTheDocument()
     expect(screen.getByText('Иван (@ivan)')).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'Привязать другую группу…' })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Привязать другую группу…' })).toBeInTheDocument()
+  })
+
+  it('should show the code for another group and wait for it', async () => {
+    open({
+      [`POST ${PATH}/group/code`]: ok({
+        ...view,
+        relink: {
+          code: 'ABCDEFGH',
+          expiresAt: new Date(Date.now() + 900_000).toISOString(),
+          error: null
+        }
+      })
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Привязать другую группу…' }))
+    expect(await screen.findByText('/connect ABCDEFGH')).toBeInTheDocument()
+    expect(screen.getByText('Ждём команду с кодом')).toBeInTheDocument()
+    expect(screen.getByText('Поддержка сайта')).toBeInTheDocument()
+    expect(screen.getByText('Что изменится')).toBeInTheDocument()
+  })
+
+  it('should keep the old group on cancel', async () => {
+    open({
+      [`GET ${PATH}`]: ok({
+        ...view,
+        relink: {
+          code: 'ABCDEFGH',
+          expiresAt: new Date(Date.now() + 900_000).toISOString(),
+          error: null
+        }
+      }),
+      [`DELETE ${PATH}/group/code`]: ok(view)
+    })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Отменить — оставить прежнюю группу' })
+    )
+    await waitFor(() => {
+      expect(screen.queryByText('/connect ABCDEFGH')).not.toBeInTheDocument()
+    })
+    expect(screen.getByText('Поддержка сайта')).toBeInTheDocument()
+  })
+
+  it('should offer a new code when the code expired', async () => {
+    open({
+      [`GET ${PATH}`]: ok({
+        ...view,
+        relink: {
+          code: 'ABCDEFGH',
+          expiresAt: new Date(Date.now() - 1000).toISOString(),
+          error: null
+        }
+      })
+    })
+    expect(await screen.findByRole('button', { name: 'Получить новый код' })).toBeInTheDocument()
+  })
+
+  it('should poll every three seconds and show the linked group', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const pending = {
+      ...view,
+      relink: {
+        code: 'ABCDEFGH',
+        expiresAt: new Date(Date.now() + 900_000).toISOString(),
+        error: null
+      }
+    }
+    const fetchMock = open({
+      [`GET ${PATH}`]: [
+        ok(pending),
+        ok({
+          ...view,
+          group: { ...view.group, title: 'Новая поддержка', linkedAt: '2026-12-11T12:00:00Z' }
+        })
+      ]
+    })
+    expect(await screen.findByText('/connect ABCDEFGH')).toBeInTheDocument()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(await screen.findByText('Группа «Новая поддержка» привязана')).toBeInTheDocument()
+    expect(screen.queryByText('/connect ABCDEFGH')).not.toBeInTheDocument()
+    const calls = fetchMock.mock.calls.length
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    expect(fetchMock.mock.calls).toHaveLength(calls)
+  })
+
+  it('should show the shared group error and retry the saved check', async () => {
+    const pending = {
+      ...view,
+      relink: {
+        code: 'ABCDEFGH',
+        expiresAt: new Date(Date.now() + 900_000).toISOString(),
+        error: 'TOPICS_DISABLED'
+      }
+    }
+    const fetchMock = open({
+      [`GET ${PATH}`]: [ok(pending), ok(view)],
+      'POST /api/admin/projects/5/wizard/group/check': ok({ status: 'connected' })
+    })
+    expect(await screen.findByText('В группе выключены темы')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }))
+    await waitFor(() => {
+      expect(screen.queryByText('/connect ABCDEFGH')).not.toBeInTheDocument()
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/projects/5/wizard/group/check',
+      expect.objectContaining({ method: 'POST' })
+    )
+  })
+
+  it('should show a request error and keep the code after cancellation fails', async () => {
+    open({
+      [`GET ${PATH}`]: ok({
+        ...view,
+        relink: {
+          code: 'ABCDEFGH',
+          expiresAt: new Date(Date.now() + 900_000).toISOString(),
+          error: null
+        }
+      }),
+      [`DELETE ${PATH}/group/code`]: fail(500, 'INTERNAL_ERROR')
+    })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Отменить — оставить прежнюю группу' })
+    )
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('/connect ABCDEFGH')).toBeInTheDocument()
+  })
+
+  it('should ignore a late poll after the code is cancelled', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const pending = {
+      ...view,
+      relink: {
+        code: 'ABCDEFGH',
+        expiresAt: new Date(Date.now() + 900_000).toISOString(),
+        error: null
+      }
+    }
+    const fetchMock = open({
+      [`GET ${PATH}`]: ok(pending),
+      [`DELETE ${PATH}/group/code`]: ok(view)
+    })
+    expect(await screen.findByText('/connect ABCDEFGH')).toBeInTheDocument()
+    let completePoll: (value: Response) => void = () => {
+      throw new Error('Опрос не начат')
+    }
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          completePoll = resolve
+        })
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить — оставить прежнюю группу' }))
+    await waitFor(() => {
+      expect(screen.queryByText('/connect ABCDEFGH')).not.toBeInTheDocument()
+    })
+    await act(async () => {
+      completePoll(new Response(JSON.stringify({ success: true, data: pending }), { status: 200 }))
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('/connect ABCDEFGH')).not.toBeInTheDocument()
+    expect(screen.getByText('Поддержка сайта')).toBeInTheDocument()
+  })
+
+  it('should disable relinking until the revoked token is replaced', async () => {
+    open({ [`GET ${PATH}`]: ok({ ...view, bot: { ...view.bot, status: 'TOKEN_REVOKED' } }) })
+    expect(await screen.findByRole('button', { name: 'Привязать другую группу…' })).toBeDisabled()
+    expect(screen.getByText('Сначала замените токен')).toBeInTheDocument()
+  })
+
+  it('should send an unlinked group with a wizard code to the wizard', async () => {
+    open({
+      [`GET ${PATH}`]: ok({
+        ...view,
+        group: null,
+        relink: {
+          code: 'ABCDEFGH',
+          expiresAt: new Date(Date.now() + 900_000).toISOString(),
+          error: null
+        }
+      })
+    })
+    expect(await screen.findByRole('link', { name: 'Привязать группу' })).toHaveAttribute(
+      'href',
+      '/projects/5/setup/group'
+    )
+    expect(screen.queryByText('/connect ABCDEFGH')).not.toBeInTheDocument()
   })
 
   it('should open the token field at once when the token is revoked', async () => {
@@ -57,8 +249,8 @@ describe('TelegramSettingsPage', () => {
       [`GET ${PATH}`]: ok({
         ...view,
         bot: { ...view.bot, status: 'TOKEN_REVOKED' },
-        group: { ...view.group, rights: null },
-      }),
+        group: { ...view.group, rights: null }
+      })
     })
     expect(await screen.findByLabelText('Новый токен бота')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Отменить' })).not.toBeInTheDocument()
@@ -101,9 +293,9 @@ describe('TelegramSettingsPage', () => {
       [`GET ${PATH}`]: ok({
         ...view,
         bot: { ...view.bot, status: 'GROUP_LOST' },
-        group: { ...view.group, rights: 'not-in-group' },
+        group: { ...view.group, rights: 'not-in-group' }
       }),
-      [`POST ${PATH}/check`]: ok(view),
+      [`POST ${PATH}/check`]: ok(view)
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('Бот больше не видит группу')
     expect(screen.getByText(/^бот не видит группу с /)).toBeInTheDocument()
@@ -138,8 +330,8 @@ describe('TelegramSettingsPage', () => {
       [`GET ${PATH}`]: ok({
         ...view,
         bot: { ...view.bot, status: 'GROUP_LOST' },
-        group: { ...view.group, rights: 'not-admin' },
-      }),
+        group: { ...view.group, rights: 'not-admin' }
+      })
     })
     expect(await screen.findByText(/^у бота нет прав с /)).toBeInTheDocument()
   })

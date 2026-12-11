@@ -1,6 +1,11 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../../../generated/prisma/client.js';
+import { issueGroupCode, cancelGroupRelink, getRelinkState } from '../../../services/wizard-group.service.js';
+
+vi.mock('../../../services/wizard-group.service.js', () => ({
+  issueGroupCode: vi.fn(), cancelGroupRelink: vi.fn(), getRelinkState: vi.fn(),
+}));
 
 vi.mock('../../../services/telegram-settings.service.js', () => ({
   getTelegramSettings: vi.fn(),
@@ -41,6 +46,7 @@ describe('admin-telegram', () => {
   let app: FastifyInstance;
   beforeEach(async () => {
     vi.resetAllMocks();
+    vi.mocked(getRelinkState).mockResolvedValue(null);
     vi.mocked(getTelegramSettings).mockResolvedValue(view);
     vi.mocked(getTelegramBotUsername).mockResolvedValue('support_bot');
     vi.mocked(checkTelegramSettings).mockResolvedValue(view);
@@ -60,7 +66,36 @@ describe('admin-telegram', () => {
   it('should give the view without the token', async () => {
     const response = await app.inject({ method: 'GET', url: PATH });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ success: true, data: view });
+    expect(response.json()).toEqual({ success: true, data: { ...view, relink: null } });
+  });
+
+  it('should give the pending relink with the settings', async () => {
+    const relink = { code: 'ABCDEFGH', expiresAt: new Date().toISOString(), error: null };
+    vi.mocked(getRelinkState).mockResolvedValue(relink);
+    const response = await app.inject({ method: 'GET', url: PATH });
+    expect(response.json()).toMatchObject({ data: { relink } });
+  });
+
+  it('should issue a code for another group without checking the old group', async () => {
+    vi.mocked(issueGroupCode).mockResolvedValue({ code: 'ABCDEFGH', expiresAt: new Date() });
+    const response = await app.inject({ method: 'POST', url: `${PATH}/group/code` });
+    expect(response.statusCode).toBe(200);
+    expect(issueGroupCode).toHaveBeenCalledWith(10, { relink: true });
+    expect(checkTelegramSettings).not.toHaveBeenCalled();
+  });
+
+  it('should cancel the code and keep the old group', async () => {
+    const response = await app.inject({ method: 'DELETE', url: `${PATH}/group/code` });
+    expect(response.statusCode).toBe(200);
+    expect(cancelGroupRelink).toHaveBeenCalledWith(10);
+  });
+
+  it.each(['POST', 'DELETE'] as const)('should report a failed %s group code request', async (method) => {
+    vi.mocked(issueGroupCode).mockRejectedValue(new Error('Сбой'));
+    vi.mocked(cancelGroupRelink).mockRejectedValue(new Error('Сбой'));
+    const response = await app.inject({ method, url: `${PATH}/group/code` });
+    expect(response.statusCode).toBe(500);
+    expect(reportTelegramSettingsFailure).toHaveBeenCalled();
   });
 
   it('should check the connection', async () => {

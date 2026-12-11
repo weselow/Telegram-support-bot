@@ -150,6 +150,13 @@ function buildVisitor(overrides: Partial<User>): User {
 }
 
 describe('autoclose.worker', () => {
+  it.each([null, 999])('should skip autoclose of a topic the visitor no longer has (%s)', async (topicId) => {
+    findById.mockResolvedValue(buildVisitor({ topicId }));
+    await runJob();
+    expect(updateStatus).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(getSupportDesk).not.toHaveBeenCalled();
+  });
   let findById: Mock;
   let updateStatus: Mock;
   let findProject: Mock;
@@ -325,7 +332,7 @@ describe('autoclose.worker', () => {
       }));
       findById.mockImplementation((id: string) =>
         Promise.resolve(
-          buildVisitor({ id, projectId: id === 'user-1' ? 1 : 2, webSessionId: 'session-1' })
+          buildVisitor({ id, projectId: id === 'user-1' ? 1 : 2, topicId: id === 'user-1' ? 100 : 200, webSessionId: 'session-1' })
         )
       );
 

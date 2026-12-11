@@ -1,13 +1,17 @@
-import { useEffect, useState, type SyntheticEvent } from 'react'
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, describeError } from '../../api/client'
 import {
   checkTelegramSettings,
   getTelegramSettings,
   replaceTelegramToken,
-  type TelegramSettings,
+  newTelegramGroupCode,
+  cancelTelegramGroupCode,
+  type TelegramSettings
 } from '../../api/telegram-settings'
 import { isBotToken } from '../wizard/bot-token'
+import { GROUP_ERRORS } from '../wizard/group-errors'
+import { checkWizardGroup } from '../../api/wizard'
 import '../../styles/telegram-settings.css'
 
 type LoadState =
@@ -20,7 +24,7 @@ const TOKEN_ERRORS: Record<string, string> = {
   TOKEN_REJECTED: 'Telegram не принял токен. Проверьте, что он скопирован целиком и не отозван.',
   TELEGRAM_UNAVAILABLE: 'Telegram сейчас не отвечает. Попробуйте ещё раз.',
   WEBHOOK_FAILED: 'Токен сохранён, но бот не запустился. Повторите проверку.',
-  BOT_NOT_CONNECTED: 'Бот ещё не подключён. Откройте мастер настройки.',
+  BOT_NOT_CONNECTED: 'Бот ещё не подключён. Откройте мастер настройки.'
 }
 
 function isNotFound(error: unknown) {
@@ -46,7 +50,7 @@ function TokenEditor({
   bot,
   projectId,
   onSaved,
-  onLost,
+  onLost
 }: {
   bot: NonNullable<TelegramSettings['bot']>
   projectId: string
@@ -160,7 +164,7 @@ function BotCard({
   view,
   projectId,
   onSaved,
-  onLost,
+  onLost
 }: ViewProps & {
   onSaved: (view: TelegramSettings) => void
   onLost: () => void
@@ -219,7 +223,7 @@ const RIGHTS = {
   ok: 'администратор, управление темами включено',
   'not-admin': 'обычный участник, тем заводить не может',
   'no-topics-right': 'управление темами недоступно',
-  'not-in-group': 'неизвестно — бот не в группе',
+  'not-in-group': 'неизвестно — бот не в группе'
 }
 
 function GroupProblem({ view, projectId }: ViewProps) {
@@ -266,7 +270,8 @@ function GroupCard({
   projectId,
   busy,
   onCheck,
-}: ViewProps & { busy: boolean; onCheck: () => void }) {
+  onRelink
+}: ViewProps & { busy: boolean; onCheck: () => void; onRelink: () => void }) {
   const group = view.group
   if (!group)
     return (
@@ -303,8 +308,129 @@ function GroupCard({
         <button className="btn" type="button" disabled={busy} onClick={onCheck}>
           Проверить связь
         </button>
+        {!view.relink && (
+          <button
+            className="btn"
+            type="button"
+            disabled={busy || view.bot?.status === 'TOKEN_REVOKED'}
+            onClick={onRelink}
+          >
+            Привязать другую группу…
+          </button>
+        )}
+        {view.bot?.status === 'TOKEN_REVOKED' && <p className="caption">Сначала замените токен</p>}
       </div>
       {busy && <p role="status">Проверяем связь с Telegram…</p>}
+    </section>
+  )
+}
+
+function RelinkPanel({
+  view,
+  busy,
+  onNewCode,
+  onCancel,
+  onRetry
+}: {
+  view: TelegramSettings
+  busy: boolean
+  onNewCode: () => void
+  onCancel: () => void
+  onRetry: () => void
+}) {
+  const [now, setNow] = useState(Date.now)
+  const [copyError, setCopyError] = useState<string | null>(null)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(Date.now())
+    }, 1000)
+    return () => {
+      window.clearInterval(timer)
+    }
+  }, [])
+  const relink = view.relink
+  if (!relink) return null
+  const remaining = relink.expiresAt ? new Date(relink.expiresAt).getTime() - now : 0
+  const refusal = relink.error ? GROUP_ERRORS[relink.error] : null
+  const command = `/connect ${relink.code}`
+  return (
+    <section className="card stack" aria-labelledby="relink-heading">
+      <h2 id="relink-heading">Привязать другую группу</h2>
+      <ol>
+        <li>Создайте группу в Telegram или возьмите готовую. Включите в ней темы.</li>
+        <li>Добавьте @{view.bot?.username} администратором с правом «Управление темами».</li>
+        <li>Сами, со своего аккаунта Telegram, отправьте в новую группу команду:</li>
+      </ol>
+      {remaining <= 0 ? (
+        <>
+          <p>Код устарел. Получите новый и отправьте его в группу.</p>
+          <button
+            className="btn primary"
+            type="button"
+            disabled={busy || view.bot?.status === 'TOKEN_REVOKED'}
+            onClick={onNewCode}
+          >
+            Получить новый код
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="row">
+            <code>{command}</code>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(command).then(
+                  () => {
+                    setCopyError(null)
+                  },
+                  () => {
+                    setCopyError(
+                      'Не удалось скопировать команду. Выделите и скопируйте её вручную.'
+                    )
+                  }
+                )
+              }}
+            >
+              Скопировать
+            </button>
+          </div>
+          <p className="caption">Код действует ещё {Math.ceil(remaining / 60_000)} минут.</p>
+          <p role="status">Ждём команду с кодом</p>
+        </>
+      )}
+      {refusal && (
+        <div className="notice bad" role="alert">
+          <div>
+            <h3>{refusal.title}</h3>
+            <p>{refusal.why}</p>
+            <p>{refusal.action}</p>
+            <button
+              className="btn"
+              type="button"
+              disabled={busy || remaining <= 0 || view.bot?.status === 'TOKEN_REVOKED'}
+              onClick={onRetry}
+            >
+              Проверить снова
+            </button>
+          </div>
+        </div>
+      )}
+      {copyError && <p role="alert">{copyError}</p>}
+      <div className="notice">
+        <div>
+          <h3>Что изменится</h3>
+          <p>
+            Старые темы останутся в прежней группе. При следующем сообщении посетителя появится тема
+            в новой группе; посетитель из Telegram получит приветствие заново. Старые напоминания и
+            автозакрытие будут отменены.
+          </p>
+        </div>
+      </div>
+      <button className="btn quiet" type="button" disabled={busy} onClick={onCancel}>
+        Отменить — оставить прежнюю группу
+      </button>
     </section>
   )
 }
@@ -312,7 +438,7 @@ function GroupCard({
 function TelegramEditor({
   initial,
   projectId,
-  onLost,
+  onLost
 }: {
   initial: TelegramSettings
   projectId: string
@@ -322,6 +448,83 @@ function TelegramEditor({
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const latest = useRef({ view, onLost })
+  useEffect(() => {
+    latest.current = { view, onLost }
+  })
+  const pending = Boolean(view.group && view.relink)
+  const polling = useRef(0)
+  useEffect(() => {
+    if (!pending) return
+    const controller = new AbortController()
+    const generation = ++polling.current
+    let inFlight = false
+    const timer = window.setInterval(() => {
+      if (inFlight || busy) return
+      inFlight = true
+      void getTelegramSettings(projectId, controller.signal)
+        .then(
+          (next) => {
+            if (controller.signal.aborted || generation !== polling.current) return
+            const previous = latest.current.view
+            if (
+              !next.relink &&
+              next.group?.linkedAt &&
+              previous.group?.linkedAt &&
+              new Date(next.group.linkedAt) > new Date(previous.group.linkedAt)
+            ) {
+              setNotice(`Группа «${next.group.title ?? 'поддержки'}» привязана`)
+            }
+            setView(next)
+            setError(null)
+          },
+          (failure: unknown) => {
+            if (controller.signal.aborted || generation !== polling.current) return
+            if (isNotFound(failure)) latest.current.onLost()
+            else setError(describeError(failure))
+          }
+        )
+        .finally(() => {
+          inFlight = false
+        })
+    }, 3000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [projectId, pending, busy])
+
+  async function changeGroup(action: 'issue' | 'cancel' | 'retry') {
+    if (busy) return
+    ++polling.current
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      let saved: TelegramSettings
+      if (action === 'retry') {
+        await checkWizardGroup(Number(projectId))
+        saved = await getTelegramSettings(projectId, new AbortController().signal)
+      } else
+        saved = await (action === 'cancel'
+          ? cancelTelegramGroupCode(projectId)
+          : newTelegramGroupCode(projectId))
+      if (
+        action === 'retry' &&
+        !saved.relink &&
+        saved.group?.linkedAt &&
+        saved.group.linkedAt !== view.group?.linkedAt
+      ) {
+        setNotice(`Группа «${saved.group.title ?? 'поддержки'}» привязана`)
+      }
+      setView(saved)
+    } catch (failure) {
+      if (isNotFound(failure)) onLost()
+      else setError(describeError(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
   async function check() {
     if (busy) return
     setBusy(true)
@@ -371,6 +574,24 @@ function TelegramEditor({
           busy={busy}
           onCheck={() => {
             void check()
+          }}
+          onRelink={() => {
+            void changeGroup('issue')
+          }}
+        />
+      )}
+      {view.group && view.relink && (
+        <RelinkPanel
+          view={view}
+          busy={busy}
+          onNewCode={() => {
+            void changeGroup('issue')
+          }}
+          onCancel={() => {
+            void changeGroup('cancel')
+          }}
+          onRetry={() => {
+            void changeGroup('retry')
           }}
         />
       )}
