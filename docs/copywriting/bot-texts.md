@@ -9,6 +9,7 @@
 | onboarding.askPhoneNew | Telegram иногда сбоит. Если вопрос важный — оставьте телефон. Так мы точно сможем ответить. |
 | onboarding.askPhoneExisting | У нас сохранён ваш номер: {phone}. Он актуален? |
 | onboarding.askPhoneChange | Нажмите кнопку, чтобы отправить новый номер. |
+| onboarding.keepOldPhoneHint | Или оставьте прежний номер. |
 | onboarding.phoneSaved | Сохранили, спасибо. |
 | onboarding.phoneUpdated | Обновили: {phone} |
 | onboarding.phoneSkipped | Хорошо. |
