@@ -18,6 +18,7 @@ const MESSAGES = {
   WIDGET_FOREIGN_ORIGIN: 'Виджет открыт с домена, которого нет в настройках проекта.',
   TIMING_SETTINGS_CHANGED: 'Сроки обработки обращений изменены.',
   TIMING_SETTINGS_RESET: 'Сроки обработки обращений сброшены.',
+  SITE_SETTINGS_CHANGED: 'Название или домены проекта изменены.',
   WIDGET_SETTINGS_CHANGED: 'Настройки виджета изменены.',
   BOT_CONNECTED: 'Бот подключён к проекту.',
 } as const;

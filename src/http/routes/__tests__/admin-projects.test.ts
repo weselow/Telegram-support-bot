@@ -975,6 +975,8 @@ describe('admin-projects', () => {
     ['PUT', '/wizard/bot'],
     ['GET', '/wizard/snippet'],
     ['GET', '/wizard/first-message'],
+    ['GET', '/site'],
+    ['PUT', '/site'],
   ] as const;
   const NOT_FOUND = {
     success: false,
