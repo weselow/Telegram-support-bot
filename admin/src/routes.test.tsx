@@ -163,8 +163,8 @@ describe('routes', () => {
   it.each([
     ['bot', 'Бот, который будет передавать сообщения', 1],
     ['group', 'Группа, куда будут приходить обращения', 2],
-    ['snippet', 'Шаг 4. Код на сайт', 3],
-    ['first-message', 'Шаг 5. Первое сообщение', 4],
+    ['snippet', 'Одна строка кода на сайт', 3],
+    ['first-message', 'Первое сообщение', 4],
   ])('should mark earlier wizard steps done on %s', async (step, title, index) => {
     const marks = { site: true, bot: index > 1, group: index > 2, snippet: index > 3, 'first-message': false }
     fakeServer({

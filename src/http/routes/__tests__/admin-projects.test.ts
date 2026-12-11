@@ -33,6 +33,7 @@ vi.mock('../../../db/repositories/project.repository.js', () => ({
     createWithinLimit: vi.fn(),
     deleteWithTickets: vi.fn(),
     updateSite: vi.fn(),
+    updateWizardSteps: vi.fn(),
   },
 }));
 vi.mock('../../../db/repositories/project-domain.repository.js', () => ({
@@ -59,6 +60,10 @@ vi.mock('../../../db/repositories/user.repository.js', () => ({
   userRepository: { countOpenByProject: vi.fn() },
 }));
 vi.mock('../../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
+vi.mock('../../../services/widget-presence.service.js', () => ({ getWidgetPresence: vi.fn() }));
+vi.mock('../../../db/repositories/message.repository.js', () => ({
+  messageRepository: { findFirstWebVisitorDelivery: vi.fn() },
+}));
 vi.mock('../../../services/rate-limit.service.js', () => ({ checkKeyRateLimit: vi.fn() }));
 
 import { adminRoutes } from '../admin/index.js';
@@ -69,6 +74,8 @@ import { projectDomainRepository } from '../../../db/repositories/project-domain
 import { telegramConnectionRepository } from '../../../db/repositories/telegram-connection.repository.js';
 import { saveWizardBot } from '../../../services/wizard-bot.service.js';
 import { issueGroupCode } from '../../../services/wizard-group.service.js';
+import { getWidgetPresence } from '../../../services/widget-presence.service.js';
+import { messageRepository } from '../../../db/repositories/message.repository.js';
 import { userRepository } from '../../../db/repositories/user.repository.js';
 import { stopProjectBot } from '../../../bot/bot-registry.js';
 import { forgetProjectBotInfo } from '../../../services/bot-info.service.js';
@@ -813,6 +820,117 @@ describe('admin-projects', () => {
     });
   });
 
+  describe('GET /api/admin/projects/:projectId/wizard/snippet', () => {
+    const KEY = 'pk_7f3a00000000000000000000000000aa';
+    const domain = (name: string) => ({
+      id: 'd', projectId: 10, domain: name, position: 0, createdAt: new Date(),
+    });
+    const call = () =>
+      app.inject({ url: '/api/admin/projects/10/wizard/snippet', headers: cookieOf(4) });
+
+    it('should return the public key and script url of the project', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ publicKey: KEY }));
+      vi.mocked(getWidgetPresence).mockResolvedValue(null);
+
+      const response = await call();
+
+      expect(response.json()).toEqual({
+        success: true,
+        data: {
+          publicKey: KEY,
+          scriptUrl: expect.stringMatching(/^https?:\/\/.+\/chat-widget\/chat-widget\.js$/) as string,
+          presence: null,
+          hostAllowed: false,
+        },
+      });
+      expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
+    });
+
+    it('should mark the snippet step when the widget signal came from a project domain', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({}));
+      vi.mocked(getWidgetPresence).mockResolvedValue({ at: '2026-12-11T07:00:00Z', host: 'www.mebel-dom.example' });
+      vi.mocked(projectDomainRepository.findByProjectId).mockResolvedValue([domain('mebel-dom.example')]);
+
+      const response = await call();
+
+      expect(response.json()).toMatchObject({ data: { hostAllowed: true } });
+      expect(projectRepository.updateWizardSteps).toHaveBeenCalledWith(10, {
+        snippet: expect.any(String) as string,
+      });
+    });
+
+    it('should not mark the snippet step when the signal came from a foreign host', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({}));
+      vi.mocked(getWidgetPresence).mockResolvedValue({ at: '2026-12-11T07:00:00Z', host: 'other.example' });
+      vi.mocked(projectDomainRepository.findByProjectId).mockResolvedValue([domain('mebel-dom.example')]);
+
+      const response = await call();
+
+      expect(response.json()).toMatchObject({ data: { hostAllowed: false, presence: { host: 'other.example' } } });
+      expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
+    });
+
+    it('should keep the snippet mark when domains change', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(
+        project({ wizardSteps: { snippet: '2026-12-10T00:00:00.000Z' } })
+      );
+      vi.mocked(getWidgetPresence).mockResolvedValue({ at: '2026-12-11T07:00:00Z', host: 'other.example' });
+      vi.mocked(projectDomainRepository.findByProjectId).mockResolvedValue([domain('new-site.example')]);
+
+      const response = await call();
+
+      expect(response.statusCode).toBe(200);
+      expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
+    });
+
+    it('should answer waiting instead of 500 when Redis is down', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({}));
+      vi.mocked(getWidgetPresence).mockRejectedValue(new Error('redis down'));
+
+      const response = await call();
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ data: { presence: null, hostAllowed: false } });
+    });
+  });
+
+  describe('GET /api/admin/projects/:projectId/wizard/first-message', () => {
+    const call = () =>
+      app.inject({ url: '/api/admin/projects/10/wizard/first-message', headers: cookieOf(4) });
+
+    it('should report waiting for the first visitor message', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({}));
+      vi.mocked(messageRepository.findFirstWebVisitorDelivery).mockResolvedValue(null);
+
+      expect((await call()).json()).toEqual({ success: true, data: { state: 'waiting' } });
+      expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
+    });
+
+    it('should report failed with the reason for the first visitor message', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({}));
+      vi.mocked(messageRepository.findFirstWebVisitorDelivery).mockResolvedValue({
+        deliveryStatus: 'FAILED', deliveryError: 'no topic rights',
+      });
+
+      expect((await call()).json()).toEqual({
+        success: true, data: { state: 'failed', error: 'no topic rights' },
+      });
+      expect(projectRepository.updateWizardSteps).not.toHaveBeenCalled();
+    });
+
+    it('should report delivered and mark the step for the first visitor message', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({}));
+      vi.mocked(messageRepository.findFirstWebVisitorDelivery).mockResolvedValue({
+        deliveryStatus: 'DELIVERED', deliveryError: null,
+      });
+
+      expect((await call()).json()).toEqual({ success: true, data: { state: 'delivered' } });
+      expect(projectRepository.updateWizardSteps).toHaveBeenCalledWith(10, {
+        'first-message': expect.any(String) as string,
+      });
+    });
+  });
+
   /**
    * Каждый маршрут проекта (/api/admin/projects/:projectId*). Новый маршрут
    * в области проекта добавляет сюда строку.
@@ -823,6 +941,8 @@ describe('admin-projects', () => {
     ['GET', '/wizard'],
     ['PUT', '/wizard/site'],
     ['PUT', '/wizard/bot'],
+    ['GET', '/wizard/snippet'],
+    ['GET', '/wizard/first-message'],
   ] as const;
   const NOT_FOUND = {
     success: false,

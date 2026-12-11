@@ -1,7 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { env } from '../../../config/env.js';
 import { captureError } from '../../../config/sentry.js';
 import { parseSiteForm, type SiteFormError } from '../../../services/admin-project.service.js';
-import { getWizardView, saveWizardSite } from '../../../services/wizard.service.js';
+import {
+  getFirstMessageState,
+  getSnippetState,
+  getWizardView,
+  saveWizardSite,
+} from '../../../services/wizard.service.js';
 import {
   parseBotToken,
   saveWizardBot,
@@ -140,6 +146,35 @@ async function checkGroup(request: FastifyRequest, reply: FastifyReply) {
   }
 }
 
+/** Адрес скрипта виджета: домен сервиса, а без него — адрес, по которому открыт кабинет */
+function widgetScriptUrl(request: FastifyRequest): string {
+  const origin = env.SUPPORT_DOMAIN
+    ? `https://${env.SUPPORT_DOMAIN}`
+    : `${request.protocol}://${request.host}`;
+  return `${origin}/chat-widget/chat-widget.js`;
+}
+
+/** GET .../wizard/snippet — строка вставки и сигнал виджета; сигнал с адреса проекта отмечает шаг */
+async function getSnippet(request: FastifyRequest, reply: FastifyReply) {
+  const project = getAdminProject(request);
+  try {
+    const data = await getSnippetState(project, widgetScriptUrl(request));
+    return await reply.send({ success: true, data });
+  } catch (error) {
+    return failInternal(reply, error, 'getAdminWizardSnippet', project.id);
+  }
+}
+
+/** GET .../wizard/first-message — дошло ли первое сообщение с сайта до группы */
+async function getFirstMessage(request: FastifyRequest, reply: FastifyReply) {
+  const project = getAdminProject(request);
+  try {
+    return await reply.send({ success: true, data: await getFirstMessageState(project) });
+  } catch (error) {
+    return failInternal(reply, error, 'getAdminWizardFirstMessage', project.id);
+  }
+}
+
 /** Маршруты мастера в области проекта */
 export function adminWizardRoutes(scope: FastifyInstance): void {
   scope.get(WIZARD_PATH, getWizard);
@@ -148,4 +183,6 @@ export function adminWizardRoutes(scope: FastifyInstance): void {
   scope.get(`${WIZARD_PATH}/group`, getGroup);
   scope.post(`${WIZARD_PATH}/group/code`, newGroupCode);
   scope.post(`${WIZARD_PATH}/group/check`, checkGroup);
+  scope.get(`${WIZARD_PATH}/snippet`, getSnippet);
+  scope.get(`${WIZARD_PATH}/first-message`, getFirstMessage);
 }

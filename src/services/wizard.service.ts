@@ -1,9 +1,12 @@
 import type { Prisma, Project } from '../generated/prisma/client.js';
 import { projectDomainRepository } from '../db/repositories/project-domain.repository.js';
+import { messageRepository } from '../db/repositories/message.repository.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
 import { telegramConnectionRepository } from '../db/repositories/telegram-connection.repository.js';
 import { toProjectDomain, toUnicodeHost } from '../utils/domain.js';
+import { isOriginAllowedForProject } from '../utils/cors.js';
 import { logger } from '../utils/logger.js';
+import { getWidgetPresence, type WidgetPresence } from './widget-presence.service.js';
 
 /**
  * Мастер подключения проекта: шаги, их отметки в projects.wizard_steps и
@@ -183,4 +186,71 @@ export async function saveWizardSite(project: Project, site: SiteForm): Promise<
   );
   // Порядок ввода — тот же, что при чтении из базы (findByProjectId, position)
   return toWizardView(updated, site.domains, await findWizardBot(project.id));
+}
+
+/** Шаг «Код на сайт»: ключ, адрес скрипта и сигнал виджета */
+export interface WizardSnippet {
+  publicKey: string;
+  scriptUrl: string;
+  /** Последний сигнал «я на связи»; null — сигнала нет (или Redis не ответил) */
+  presence: WidgetPresence | null;
+  /** Сигнал пришёл с адреса из списка проекта */
+  hostAllowed: boolean;
+}
+
+async function readPresence(projectId: number): Promise<WidgetPresence | null> {
+  try {
+    return await getWidgetPresence(projectId);
+  } catch (error) {
+    logger.warn({ error, projectId }, 'Wizard snippet: widget presence unavailable');
+    return null;
+  }
+}
+
+/**
+ * Состояние шага «Код на сайт». Шаг отмечается пройденным, когда сигнал
+ * пришёл с адреса проекта. Отметка потом не снимается: смена доменов её не
+ * трогает, адрес не из списка только даёт предупреждение. Сбой Redis —
+ * сигнала нет, а не ошибка: страница продолжает ждать.
+ */
+export async function getSnippetState(project: Project, scriptUrl: string): Promise<WizardSnippet> {
+  const presence = await readPresence(project.id);
+  let hostAllowed = false;
+  if (presence !== null) {
+    const domains = await projectDomainRepository.findByProjectId(project.id);
+    hostAllowed = isOriginAllowedForProject(`https://${presence.host}`, {
+      allowAnyOrigin: project.allowAnyOrigin,
+      domains: domains.map((entry) => entry.domain),
+    });
+  }
+  const marks = readWizardMarks(project.wizardSteps);
+  if (hostAllowed && marks.snippet === undefined) {
+    await projectRepository.updateWizardSteps(project.id, markStepDone(marks, 'snippet'));
+  }
+  return { publicKey: project.publicKey, scriptUrl, presence, hostAllowed };
+}
+
+/** Шаг «Первое сообщение» */
+export interface WizardFirstMessage {
+  state: 'waiting' | 'failed' | 'delivered';
+  /** Причина, по которой сообщение не дошло */
+  error?: string;
+}
+
+/** Состояние шага «Первое сообщение»; доставленное сообщение отмечает шаг пройденным */
+export async function getFirstMessageState(project: Project): Promise<WizardFirstMessage> {
+  const found = await messageRepository.findFirstWebVisitorDelivery(project.id);
+  if (found === null) {
+    return { state: 'waiting' };
+  }
+  if (found.deliveryStatus === 'FAILED') {
+    return found.deliveryError === null
+      ? { state: 'failed' }
+      : { state: 'failed', error: found.deliveryError };
+  }
+  const marks = readWizardMarks(project.wizardSteps);
+  if (marks['first-message'] === undefined) {
+    await projectRepository.updateWizardSteps(project.id, markStepDone(marks, 'first-message'));
+  }
+  return { state: 'delivered' };
 }
