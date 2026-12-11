@@ -121,6 +121,7 @@ describe('admin projects (integration)', () => {
         domains: ['мебель-дом.рф', 'www.mebel-dom.example'],
         steps: { site: true, bot: false, group: false, snippet: false, 'first-message': false },
         current: 'bot',
+        bot: null,
       },
     });
   });

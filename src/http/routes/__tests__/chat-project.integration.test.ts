@@ -10,6 +10,7 @@ import { DEFAULT_PROJECT_ID } from '../../../constants/project.js';
 
 vi.mock('../../../services/rate-limit.service.js', () => ({
   checkIpRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 9, resetInSeconds: 60 }),
+  checkKeyRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 0, resetInSeconds: 60 }),
 }));
 
 vi.mock('../../../services/geoip.service.js', () => ({
