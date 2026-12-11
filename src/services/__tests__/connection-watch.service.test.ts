@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, GrammyError } from 'grammy';
-import { checkProjectConnection, setConnectionStatus } from '../connection-watch.service.js';
+import {
+  checkProjectConnection,
+  isBotNotRunningError,
+  setConnectionStatus,
+} from '../connection-watch.service.js';
 import { recordTelegramFailure } from '../project-event.service.js';
 import { telegramConnectionRepository } from '../../db/repositories/telegram-connection.repository.js';
 import { accountRepository } from '../../db/repositories/account.repository.js';
@@ -270,9 +274,19 @@ describe('connection-watch.service', () => {
 
     it('should not call a stopped bot or treat it as revoked', async () => {
       vi.mocked(getProjectBot).mockReturnValue(null);
-      await expect(checkProjectConnection(7)).rejects.toThrow('Бот проекта не запущен');
+      const error = await checkProjectConnection(7).catch((error: unknown) => error);
+      expect(error).toBeInstanceOf(Error);
+      expect(isBotNotRunningError(error)).toBe(true);
+      expect(api.getChat).not.toHaveBeenCalled();
       expect(telegramConnectionRepository.changeStatus).not.toHaveBeenCalled();
     });
+
+    it.each([new Error('Сеть недоступна'), null, undefined, { message: 'Ошибка' }, 'Ошибка'])(
+      'should not recognize an unrelated error as a stopped bot: %s',
+      (error) => {
+        expect(isBotNotRunningError(error)).toBe(false);
+      }
+    );
 
     it.each([401, 404, 403, 400])('should classify getChat error %s', async (error_code) => {
       vi.mocked(api.getChat).mockRejectedValue({

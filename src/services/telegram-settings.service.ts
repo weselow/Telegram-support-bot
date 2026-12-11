@@ -10,7 +10,11 @@ import { telegramConnectionRepository } from '../db/repositories/telegram-connec
 import { scheduleConnectionResend } from '../jobs/queues.js';
 import { logger } from '../utils/logger.js';
 import { forgetProjectBotInfo } from './bot-info.service.js';
-import { checkProjectConnection, setConnectionStatus } from './connection-watch.service.js';
+import {
+  checkProjectConnection,
+  isBotNotRunningError,
+  setConnectionStatus,
+} from './connection-watch.service.js';
 import { recordProjectEvent } from './project-event.service.js';
 import { askTelegram } from './wizard-bot.service.js';
 
@@ -178,7 +182,7 @@ export async function checkTelegramSettings(project: Project): Promise<TelegramS
     const status = await checkProjectConnection(project.id);
     await setConnectionStatus(project.id, status, 'settings_check');
   } catch (error) {
-    if (error instanceof Error && error.message === 'Бот проекта не запущен') {
+    if (isBotNotRunningError(error)) {
       logger.warn(
         failureContext(error, project.id, 'checkTelegramSettings'),
         'Бот проекта не запущен'

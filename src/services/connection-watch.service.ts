@@ -13,6 +13,12 @@ import { logger } from '../utils/logger.js';
 import { recordProjectEvent, type ProjectEventInput } from './project-event.service.js';
 import { CONNECTION_CHECK_INTERVAL_MS, scheduleConnectionResend } from '../jobs/queues.js';
 
+const BOT_NOT_RUNNING_MESSAGE = 'Бот проекта не запущен';
+
+export function isBotNotRunningError(error: unknown): boolean {
+  return error instanceof Error && error.message === BOT_NOT_RUNNING_MESSAGE;
+}
+
 export const STATUS_EVENTS = {
   ACTIVE: { kind: 'GROUP', code: 'GROUP_ACCESS_RESTORED', severity: 'INFO' },
   GROUP_LOST: { kind: 'GROUP', code: 'GROUP_ACCESS_LOST', severity: 'ERROR' },
@@ -317,7 +323,7 @@ export async function checkProjectConnection(
   if (connection.groupId === null) return 'GROUP_LOST';
   const { getProjectBot } = await import('../bot/bot-registry.js');
   const bot = getProjectBot(projectId);
-  if (!bot) throw new Error('Бот проекта не запущен');
+  if (!bot) throw new Error(BOT_NOT_RUNNING_MESSAGE);
   const result = await probeGroup(
     projectId,
     { api: bot.api, chatId: Number(connection.groupId), botId: Number(connection.botId) },
