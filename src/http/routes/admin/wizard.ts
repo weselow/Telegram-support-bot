@@ -8,6 +8,7 @@ import {
   type BotStepRefusal,
 } from '../../../services/wizard-bot.service.js';
 import { logger } from '../../../utils/logger.js';
+import { getGroupState, issueGroupCode, retryGroupCheck } from '../../../bot/handlers/connect.js';
 import { getAdminProject } from '../../utils/admin-project.js';
 
 /**
@@ -103,9 +104,42 @@ async function saveBot(request: FastifyRequest, reply: FastifyReply) {
   }
 }
 
+/** GET состояния группы, POST нового кода и повтор проверки группы. */
+async function getGroup(request: FastifyRequest, reply: FastifyReply) {
+  const project = getAdminProject(request);
+  try {
+    return await reply.send({ success: true, data: await getGroupState(project.id) });
+  } catch (error) {
+    return failInternal(reply, error, 'getAdminWizardGroup', project.id);
+  }
+}
+
+async function newGroupCode(request: FastifyRequest, reply: FastifyReply) {
+  const project = getAdminProject(request);
+  try {
+    await issueGroupCode(project.id);
+    return await reply.send({ success: true, data: await getGroupState(project.id) });
+  } catch (error) {
+    return failInternal(reply, error, 'newAdminWizardGroupCode', project.id);
+  }
+}
+
+async function checkGroup(request: FastifyRequest, reply: FastifyReply) {
+  const project = getAdminProject(request);
+  try {
+    await retryGroupCheck(project);
+    return await reply.send({ success: true, data: await getGroupState(project.id) });
+  } catch (error) {
+    return failInternal(reply, error, 'checkAdminWizardGroup', project.id);
+  }
+}
+
 /** Маршруты мастера в области проекта */
 export function adminWizardRoutes(scope: FastifyInstance): void {
   scope.get(WIZARD_PATH, getWizard);
   scope.put(`${WIZARD_PATH}/site`, saveSite);
   scope.put(`${WIZARD_PATH}/bot`, saveBot);
+  scope.get(`${WIZARD_PATH}/group`, getGroup);
+  scope.post(`${WIZARD_PATH}/group/code`, newGroupCode);
+  scope.post(`${WIZARD_PATH}/group/check`, checkGroup);
 }

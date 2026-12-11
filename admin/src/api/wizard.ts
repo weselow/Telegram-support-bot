@@ -55,3 +55,25 @@ export function saveWizardSite(projectId: number, site: SiteForm): Promise<Wizar
 export function saveWizardBot(projectId: number, token: string): Promise<Wizard> {
   return apiRequest<Wizard>(`${wizardPath(projectId)}/bot`, { method: 'PUT', body: { token } })
 }
+
+export type GroupError = 'BASIC_GROUP' | 'TOPICS_DISABLED' | 'BOT_NOT_ADMIN' | 'TOPICS_RIGHT_MISSING' | 'OTHER_PERSON' | 'GROUP_TAKEN'
+
+export interface WizardGroup {
+  status: 'waiting' | 'failed' | 'connected'
+  code: string | null
+  expiresAt: string | null
+  error: GroupError | null
+  groupTitle: string | null
+}
+
+export function getWizardGroup(projectId: number): Promise<WizardGroup> {
+  return apiRequest<WizardGroup>(`${wizardPath(projectId)}/group`)
+}
+
+export function newWizardGroupCode(projectId: number): Promise<WizardGroup> {
+  return apiRequest<WizardGroup>(`${wizardPath(projectId)}/group/code`, { method: 'POST' })
+}
+
+export function checkWizardGroup(projectId: number): Promise<WizardGroup> {
+  return apiRequest<WizardGroup>(`${wizardPath(projectId)}/group/check`, { method: 'POST' })
+}

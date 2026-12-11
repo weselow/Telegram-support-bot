@@ -589,6 +589,15 @@ describe('admin-projects', () => {
   });
 
   describe('GET /api/admin/projects/:projectId/wizard', () => {
+    it('should reject a foreign project on the group step', async () => {
+      vi.mocked(projectRepository.findById).mockResolvedValue(project({ id: 10, accountId: 5 }));
+      const response = await app.inject({
+        url: '/api/admin/projects/10/wizard/group', headers: cookieOf(4),
+      });
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ error: { code: 'PROJECT_NOT_FOUND' } });
+    });
+
     it('should give the steps, the step to go on from and the domains in cyrillic', async () => {
       vi.mocked(projectRepository.findById).mockResolvedValue(
         project({ id: 10, wizardSteps: { site: '2026-12-02T00:00:00.000Z' } })

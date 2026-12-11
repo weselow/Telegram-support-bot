@@ -26,6 +26,7 @@ vi.mock('../handlers/edit.js', () => ({
 vi.mock('../handlers/private-callback.js', () => ({ privateCallbackHandler: vi.fn() }));
 vi.mock('../handlers/phone.js', () => ({ contactHandler: vi.fn() }));
 vi.mock('../handlers/history.js', () => ({ historyHandler: vi.fn() }));
+vi.mock('../handlers/connect.js', () => ({ connectHandler: vi.fn() }));
 
 import { registerHandlers } from '../bot.js';
 import { captureError } from '../../config/sentry.js';
@@ -35,6 +36,7 @@ import { supportMessageHandler } from '../handlers/support.js';
 import { callbackHandler } from '../handlers/callback.js';
 import { supportEditHandler } from '../handlers/edit.js';
 import { privateCallbackHandler } from '../handlers/private-callback.js';
+import { connectHandler } from '../handlers/connect.js';
 import type { BotContext } from '../context.js';
 
 const TOKEN = '777777777:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
@@ -92,6 +94,13 @@ function groupMessage(groupId: number) {
       text: 'ответ сотрудника',
     },
   };
+}
+
+function connectMessage(groupId: number) {
+  return { update_id: 899, message: {
+    message_id: 20, date: 1765350000, chat: groupChat(groupId), from: STAFF,
+    text: '/connect ABCDEFGH', entities: [{ offset: 0, length: 8, type: 'bot_command' as const }],
+  } };
 }
 
 function groupEdit(groupId: number) {
@@ -187,6 +196,12 @@ describe('bot', () => {
       expect(projectOf(supportEditHandler)).toEqual(OWNER);
       expect(projectOf(callbackHandler)).toEqual(OWNER);
       expect(privateMessageHandler).not.toHaveBeenCalled();
+    });
+
+    it('should pass /connect from an unlinked group before rejecting foreign groups', async () => {
+      await botOf(OWNER).handleUpdate(connectMessage(OTHER_PROJECT_GROUP_ID));
+      expect(connectHandler).toHaveBeenCalledTimes(1);
+      expect(supportMessageHandler).not.toHaveBeenCalled();
     });
 
     it('should not treat a group of another project as the support group of this bot', async () => {

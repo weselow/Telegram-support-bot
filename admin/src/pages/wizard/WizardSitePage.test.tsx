@@ -170,7 +170,7 @@ describe('WizardSitePage', () => {
 
     const { router } = renderApp('/projects/7/setup')
 
-    await screen.findByRole('heading', { name: 'Шаг 3. Группа' })
+    await screen.findByRole('heading', { name: 'Группа, куда будут приходить обращения' })
     expect(router.state.location.pathname).toBe('/projects/7/setup/group')
     const steps = screen.getAllByRole('listitem')
     expect(steps[0]).toHaveClass('done')
