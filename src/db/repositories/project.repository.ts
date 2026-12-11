@@ -149,6 +149,11 @@ export const projectRepository = {
     return results[results.length - 1] as Project;
   },
 
+  /** Отметки шагов мастера целиком */
+  async updateWizardSteps(id: number, wizardSteps: Prisma.InputJsonValue): Promise<Project> {
+    return prisma.project.update({ where: { id }, data: { wizardSteps } });
+  },
+
   /** true — принимать обращения с любых сайтов, без проверки домена */
   async updateAllowAnyOrigin(id: number, allowAnyOrigin: boolean): Promise<Project> {
     return prisma.project.update({ where: { id }, data: { allowAnyOrigin } });

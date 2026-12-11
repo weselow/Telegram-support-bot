@@ -158,7 +158,7 @@ describe('routes', () => {
   })
 
   it.each([
-    ['bot', 'Шаг 2. Бот', 1],
+    ['bot', 'Бот, который будет передавать сообщения', 1],
     ['group', 'Шаг 3. Группа', 2],
     ['snippet', 'Шаг 4. Код на сайт', 3],
     ['first-message', 'Шаг 5. Первое сообщение', 4],
@@ -191,7 +191,7 @@ describe('routes', () => {
 
     const { router } = renderApp('/projects/5/setup')
 
-    await screen.findByRole('heading', { name: 'Шаг 2. Бот' })
+    await screen.findByRole('heading', { name: 'Бот, который будет передавать сообщения' })
     expect(router.state.location.pathname).toBe('/projects/5/setup/bot')
   })
 

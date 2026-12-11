@@ -259,6 +259,31 @@ async function stopRegisteredBot(entry: RegisteredBot): Promise<void> {
   logger.info(entry.context, 'Project bot stopped');
 }
 
+/**
+ * Запускает бота проекта заново — после того как владелец сохранил токен в
+ * мастере: прежний бот проекта (если был) останавливается, новый читает
+ * токен из связки, отвечает на getMe и получает webhook (при опросе — начинает
+ * опрос). Исключение — бот не поднялся или webhook не встал; бот, который
+ * поднялся без webhook, остаётся в реестре — webhook поставит повтор шага
+ * или следующий запуск приложения.
+ */
+export async function connectProjectBot(projectId: number): Promise<void> {
+  await stopProjectBot(projectId);
+  const connection = await telegramConnectionRepository.findByProjectId(projectId);
+  if (!connection) {
+    throw new Error(`Project ${String(projectId)} has no Telegram connection`);
+  }
+  const entry = await launchBot(connection);
+  if (!entry) {
+    throw new Error(`Bot of project ${String(projectId)} did not start`);
+  }
+  if (env.BOT_UPDATES_MODE === 'polling') {
+    startPolling(entry.bot, connectionContext(connection));
+    return;
+  }
+  await ensureWebhook(projectId);
+}
+
 async function ensureWebhookAtStart(entry: RegisteredBot): Promise<void> {
   try {
     await ensureWebhook(entry.projectId);
