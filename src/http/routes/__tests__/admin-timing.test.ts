@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Account, Project } from '../../../generated/prisma/client.js';
+import { recordProjectEvent } from '../../../services/project-event.service.js';
+
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
 
 const { env } = vi.hoisted(() => ({
   env: {
@@ -287,6 +290,9 @@ describe('admin-timing', () => {
       const response = await put(VALID);
 
       expect(response.statusCode).toBe(200);
+      expect(recordProjectEvent).toHaveBeenCalledWith(10, {
+        kind: 'SETTINGS', code: 'TIMING_SETTINGS_CHANGED', severity: 'INFO',
+      });
       expect(projectRepository.updateTiming).toHaveBeenCalledWith(10, {
         slaFirstReminderMinutes: 5,
         slaSecondReminderMinutes: 15,
@@ -374,6 +380,9 @@ describe('admin-timing', () => {
       const response = await app.inject({ method: 'DELETE', url: PATH, headers: cookieOf(4) });
 
       expect(response.statusCode).toBe(200);
+      expect(recordProjectEvent).toHaveBeenCalledWith(10, {
+        kind: 'SETTINGS', code: 'TIMING_SETTINGS_RESET', severity: 'INFO',
+      });
       expect(projectRepository.updateTiming).toHaveBeenCalledWith(10, {
         slaFirstReminderMinutes: null,
         slaSecondReminderMinutes: null,

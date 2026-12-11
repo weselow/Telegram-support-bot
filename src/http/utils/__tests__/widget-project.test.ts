@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { recordProjectEvent } from '../../../services/project-event.service.js';
+import { checkKeyRateLimit } from '../../../services/rate-limit.service.js';
+
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
+
+vi.mock('../../../services/rate-limit.service.js', () => ({
+  checkKeyRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 0, resetInSeconds: 60 }),
+}));
 
 vi.mock('../../../config/env.js', () => ({
   env: {
@@ -258,6 +266,9 @@ describe('widget-project', () => {
       });
 
       expect(response.statusCode).toBe(403);
+      expect(recordProjectEvent).toHaveBeenCalledWith(2, {
+        kind: 'WIDGET', code: 'WIDGET_FOREIGN_ORIGIN', severity: 'WARNING',
+      });
       expect(response.headers['access-control-allow-origin']).toBeUndefined();
       expect(response.json()).toEqual({
         success: false,
@@ -307,6 +318,24 @@ describe('widget-project', () => {
       const response = await fastify.inject({ method: 'GET', url: '/probe' });
 
       expect(response.statusCode).toBe(403);
+      expect(recordProjectEvent).not.toHaveBeenCalled();
+      expect(response.json()).toEqual({
+        success: false,
+        error: { code: 'CORS_ERROR', message: 'Origin not allowed' },
+      });
+    });
+
+    it('should not write the foreign origin event when the rate limit is exceeded', async () => {
+      vi.mocked(checkKeyRateLimit).mockResolvedValueOnce({ allowed: false, remaining: 0, resetInSeconds: 30 });
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: `/probe?key=${KEY_A}`,
+        headers: { origin: 'https://shop-b.test' },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(recordProjectEvent).not.toHaveBeenCalled();
     });
 
     it('should answer 404 WIDGET_KEY_UNKNOWN for an unknown key', async () => {

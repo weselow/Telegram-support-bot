@@ -17,7 +17,7 @@ import { logger } from '../../utils/logger.js';
 import { isOriginAllowedForProject, isOriginCheckEnabled } from '../../utils/cors.js';
 import { captureError } from '../../config/sentry.js';
 import { SESSION_OF_OTHER_PROJECT } from '../../constants/errors.js';
-import { resolveWidgetProject, type WidgetProject } from '../utils/widget-project.js';
+import { recordForeignOrigin, resolveWidgetProject, type WidgetProject } from '../utils/widget-project.js';
 import {
   isValidSessionId,
   parseSessionIdFromCookie,
@@ -155,6 +155,7 @@ async function admitProject(
     return null;
   }
   if (isOriginRejected(request, project)) {
+    if (request.headers.origin) await recordForeignOrigin(project.id);
     socket.close(CLOSE_ORIGIN_NOT_ALLOWED, 'Origin not allowed');
     return null;
   }

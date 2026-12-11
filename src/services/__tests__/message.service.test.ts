@@ -4,6 +4,9 @@ import type { Message } from 'grammy/types';
 import type { MessageMap } from '../../generated/prisma/client.js';
 import { showToSupport, editMirroredUserMessage } from '../message.service.js';
 import { visitorMessageFromTelegram, type VisitorMessage } from '../visitor-message.service.js';
+import { recordTelegramFailure } from '../project-event.service.js';
+
+vi.mock('../project-event.service.js', () => ({ recordTelegramFailure: vi.fn() }));
 
 
 vi.mock('../../utils/logger.js', () => ({
@@ -58,6 +61,14 @@ describe('message.service', () => {
   describe('showToSupport', () => {
     const tgVisitor = { webSessionId: null };
     const linkedVisitor = { webSessionId: 'session-1' };
+
+    it('should record a failed send to the support topic and rethrow', async () => {
+      const failure = new Error('Telegram unavailable');
+      mockApi.sendMessage.mockRejectedValueOnce(failure);
+      await expect(showToSupport(desk, tgVisitor, 50, { channel: 'TELEGRAM', text: 'Привет' }))
+        .rejects.toBe(failure);
+      expect(recordTelegramFailure).toHaveBeenCalledWith(7, failure, 'group');
+    });
 
     function fromTelegram(message: Partial<Message>): VisitorMessage {
       return visitorMessageFromTelegram(message as Message);
