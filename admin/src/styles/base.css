@@ -65,6 +65,12 @@ h3 { font-size: 14px; font-weight: 600; color: var(--color-midnight-ink); }
 .empty p { max-width: 420px; color: var(--color-ash-helper); }
 .empty .btn { margin-top: 8px; }
 
+.tag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; white-space: nowrap;
+  border-radius: var(--radius-pills); border: 1px solid var(--color-stone-divider);
+  font-size: 12px; font-weight: 500; color: var(--color-slate-caption); background: var(--surface-card);
+}
+
 /* ---------- Состояния ---------- */
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-ash-helper); }
 .dot.ok { background: var(--color-mint-win); }

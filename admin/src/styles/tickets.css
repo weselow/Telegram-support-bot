@@ -1,0 +1,28 @@
+/* Обращения: список и переписка (макеты docs/saas-platform/mockups/tickets.html, ticket.html) */
+.tickets-note { margin-top: 12px; }
+.tickets-notice-actions { margin-top: 12px; }
+.ticket-back { margin-bottom: 8px; }
+.grid-2 { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; align-items: start; }
+
+.chat { display: grid; gap: 10px; }
+.bubble { max-width: min(520px, 85%); padding: 10px 14px; border-radius: 16px; background: var(--color-fog-surface); justify-self: start; overflow-wrap: anywhere; }
+.bubble p { white-space: pre-wrap; }
+.bubble.staff { justify-self: end; background: var(--surface-wash); }
+.bubble.inner { justify-self: end; background: var(--surface-card); border: 1px dashed var(--color-amber-pending); }
+.bubble .who { font-size: 12px; font-weight: 500; color: var(--color-slate-caption); margin-bottom: 2px; }
+.bubble-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; color: var(--color-ash-helper); }
+.bubble-meta .failed { color: var(--color-coral-text); }
+.bubble-meta .state { display: inline-flex; align-items: center; gap: 6px; }
+.chat-day { justify-self: center; font-size: 12px; color: var(--color-ash-helper); padding: 4px 0; }
+.chat-more { justify-self: center; }
+.attach { display: grid; place-items: center; width: 220px; max-width: 100%; margin-bottom: 6px; border-radius: 10px; background: var(--color-stone-divider); font-size: 12px; color: var(--color-slate-caption); }
+img.attach { height: auto; max-height: 280px; object-fit: contain; }
+.voice { display: inline-block; padding: 4px 12px; border-radius: var(--radius-pills); border: 1px solid var(--color-stone-divider); background: var(--surface-card); font-size: 13px; font-weight: 500; color: var(--color-slate-caption); }
+
+.props { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
+.props dt { color: var(--color-ash-helper); }
+.props dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .grid-2 { grid-template-columns: 1fr; }
+}
