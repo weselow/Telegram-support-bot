@@ -1,0 +1,21 @@
+/* Настройки сервиса (макет docs/saas-platform/mockups/service-settings.html) */
+
+.vars-about { margin-bottom: 14px; }
+.table .input { max-width: 320px; }
+.mono { font-family: var(--font-roboto-mono); }
+
+/* Раскрывающиеся группы текстов */
+details.text-group > summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; cursor: pointer;
+  font-size: 16px; font-weight: 600; color: var(--color-midnight-ink); list-style: none;
+}
+details.text-group > summary::-webkit-details-marker { display: none; }
+details.text-group > summary::after { content: '⌄'; margin-left: auto; font-weight: 400; color: var(--color-ash-helper); }
+details.text-group[open] > summary::after { content: '⌃'; }
+details.text-group > summary:focus-visible { outline: 2px solid var(--color-azure-focus); outline-offset: 4px; border-radius: 4px; }
+.text-form { display: grid; gap: 18px; max-width: 720px; margin-top: 18px; }
+.text-form textarea.input { min-height: 84px; resize: vertical; line-height: 1.5; }
+.field-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.field-error p + p { margin-top: 2px; }
+
+.service-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }

@@ -80,12 +80,26 @@ function textOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
 
+/** Ключ — один из VISITOR_TEXT_KEYS */
+export function isVisitorTextKey(key: string): key is VisitorTextKey {
+  return (VISITOR_TEXT_KEYS as readonly string[]).includes(key);
+}
+
+/**
+ * В слое (тексты проекта или сервиса) свой текст по ключу. Пустая строка и
+ * строка из пробелов своим текстом не считаются — их заменит следующий слой.
+ */
+export function hasLayerText(texts: unknown, key: VisitorTextKey): boolean {
+  return layerText(texts, key) !== undefined;
+}
+
 /** Текст слоя по ключу; слоя нет или текст в нём не задан — undefined */
 function layerText(texts: unknown, key: string): string | undefined {
   return isRecord(texts) ? textOf(texts[key]) : undefined;
 }
 
-function fileText(key: VisitorTextKey): string {
+/** Текст по ключу из config/messages.json — исходный, до правок сервиса и проекта */
+export function defaultVisitorText(key: VisitorTextKey): string {
   const text = key
     .split('.')
     .reduce<unknown>((node, part) => (isRecord(node) ? node[part] : undefined), messages);
@@ -110,7 +124,9 @@ function placeholderValue(name: string, vars: VisitorTextVars): string {
  */
 export function resolveVisitorTemplate(key: VisitorTextKey, layers: VisitorTextLayers): string {
   return (
-    layerText(layers.projectTexts, key) ?? layerText(layers.serviceTexts, key) ?? fileText(key)
+    layerText(layers.projectTexts, key) ??
+    layerText(layers.serviceTexts, key) ??
+    defaultVisitorText(key)
   );
 }
 
@@ -242,7 +258,7 @@ function renderLayers(
     ['own', textOf(layers.ownTemplate)],
     ['project', layerText(layers.projectTexts, key)],
     ['service', layerText(layers.serviceTexts, key)],
-    ['file', fileText(key)],
+    ['file', defaultVisitorText(key)],
   ];
 
   let text = '';

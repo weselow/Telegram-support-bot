@@ -65,6 +65,11 @@ export const projectRepository = {
     return prisma.project.findUnique({ where: { publicKey } });
   },
 
+  /** Тексты всех проектов — посчитать, где владельцы написали свои */
+  async findAllTexts(): Promise<Pick<Project, 'id' | 'texts'>[]> {
+    return prisma.project.findMany({ select: { id: true, texts: true } });
+  },
+
   async findByAccountId(accountId: number): Promise<Project[]> {
     return prisma.project.findMany({ where: { accountId }, orderBy: { id: 'asc' } });
   },
