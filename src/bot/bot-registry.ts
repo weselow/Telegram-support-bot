@@ -47,7 +47,8 @@ interface ConnectionContext {
 type RegisteredBot = ProjectBot &
   QueuedBot<BotContext> & {
     context: ConnectionContext;
-    /** Группа поддержки на момент запуска бота, как у его обработчиков */
+    scope: ProjectScope;
+    /** Текущая группа поддержки, как у его обработчиков */
     groupId: number | null;
   };
 
@@ -73,6 +74,13 @@ export function getSupportDesk(projectId: number): SupportDesk | null {
   return { api: entry.bot.api, projectId, groupId: entry.groupId };
 }
 
+/** Новая группа сразу видна обработчикам и сервисам запущенного бота. */
+export function setProjectGroup(projectId: number, groupId: number): void {
+  const entry = requireProjectBot(projectId);
+  entry.scope.groupId = groupId;
+  entry.groupId = groupId;
+}
+
 /**
  * Бот, которому адресован webhook. null — связка не запущена или приложение
  * работает опросом: тогда обновления по webhook не принимаются вовсе.
@@ -90,7 +98,7 @@ function connectionContext(connection: TelegramConnection): ConnectionContext {
 
 /**
  * Проект бота для его обработчиков. Номер группы Telegram помещается в number
- * без потерь (до 52 значащих бит). Группа берётся на момент запуска бота.
+ * без потерь (до 52 значащих бит). После привязки scope обновляется на ходу.
  */
 function projectScope(connection: TelegramConnection): ProjectScope {
   return {
@@ -172,6 +180,7 @@ async function launchBot(connection: TelegramConnection): Promise<ProjectBot | n
   const entry: RegisteredBot = {
     ...context,
     context,
+    scope,
     groupId: scope.groupId,
     webhookSecret: connection.webhookSecret,
     bot: instance,
@@ -363,3 +372,4 @@ export async function stopBots(): Promise<void> {
   botsByConnection.clear();
   logger.info({ stopped: entries.length }, 'Bots stopped');
 }
+

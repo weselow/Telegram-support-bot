@@ -122,6 +122,24 @@ export const telegramConnectionRepository = {
     return prisma.telegramConnection.findUnique({ where: { groupId } });
   },
 
+  async findByLinkCode(linkCode: string): Promise<TelegramConnection | null> {
+    return prisma.telegramConnection.findUnique({ where: { linkCode } });
+  },
+
+  async setLinkCode(projectId: number, linkCode: string, linkCodeExpiresAt: Date): Promise<void> {
+    await prisma.telegramConnection.update({
+      where: { projectId },
+      data: { linkCode, linkCodeExpiresAt },
+    });
+  },
+
+  async clearLinkCode(projectId: number): Promise<void> {
+    await prisma.telegramConnection.update({
+      where: { projectId },
+      data: { linkCode: null, linkCodeExpiresAt: null },
+    });
+  },
+
   /**
    * Связки, бота которых запускают при старте: все, кроме тех, где токен
    * отозван. Потерявший группу бот запускается — через него группу привязывают

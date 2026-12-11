@@ -43,6 +43,7 @@ import {
   findWebhookTarget,
   getProjectBot,
   getSupportDesk,
+  setProjectGroup,
   setWebhooks,
   startBots,
   stopBots,
@@ -970,6 +971,19 @@ describe('bot-registry', () => {
   });
 
   describe('getSupportDesk', () => {
+    it('should expose a newly linked group to the running bot without restarting it', async () => {
+      await startBots();
+      const running = getProjectBot(2);
+      const scope = vi.mocked(registerHandlers).mock.calls.find(([, project]) => project.projectId === 2)?.[1];
+
+      setProjectGroup(2, -1002000000002);
+
+      expect(getProjectBot(2)).toBe(running);
+      expect(scope?.groupId).toBe(-1002000000002);
+      expect(getSupportDesk(2)?.groupId).toBe(-1002000000002);
+      expect(Api.prototype.getMe).toHaveBeenCalledTimes(2);
+    });
+
     it('should give the bot and the support group of the project', async () => {
       vi.mocked(telegramConnectionRepository.findStartable).mockResolvedValue([
         { ...connection(1, FIRST_ID), groupId: -1001000000001n },
