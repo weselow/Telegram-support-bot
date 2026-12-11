@@ -25,6 +25,12 @@ export const AUTO_PLACEHOLDERS: Placeholder[] = [
 /** Все известные подстановки: четыре сами и две от владельца сервиса; сервер проверяет то же */
 export const PLACEHOLDER_NAMES: readonly string[] = [...AUTO_PLACEHOLDERS.map((item) => item.name), 'service', 'help']
 
+/** Две подстановки, значения которым задаёт владелец сервиса: проект ими пользуется, но не меняет */
+export const OWNER_PLACEHOLDERS: readonly Pick<Placeholder, 'name' | 'what' | 'source'>[] = [
+  { name: 'service', what: 'Название сервиса', source: 'задаёт владелец сервиса' },
+  { name: 'help', what: 'Куда писать о неполадках сервиса', source: 'задаёт владелец сервиса' },
+]
+
 const PLACEHOLDER_PATTERN = /\{([^{}]*)\}/g
 
 /** Подстановки в тексте, которых нет в списке; пусто — текст годен */
@@ -102,6 +108,43 @@ export const TEXT_GROUPS: TextGroup[] = [
       { key: 'unsupportedMessageType', label: 'Такое сообщение не принимается', hint: 'Посетитель прислал то, что бот не пересылает: стикер, опрос и т. п.' },
       { key: 'startLink.siteInvalid', label: 'Устаревшая ссылка с сайта', hint: 'Посетитель открыл просроченную ссылку перехода в Telegram с сайта.' },
       { key: 'startLink.webChatInvalid', label: 'Устаревшая ссылка из чата на сайте', hint: 'Посетитель открыл просроченную ссылку из чата на сайте.' },
+    ],
+  },
+  {
+    title: 'Ответы на кнопки',
+    items: [
+      { key: 'callbacks.thanksClosed', label: 'Обращение закрыто', hint: 'Посетитель нажал «Закрыть обращение» — и обращение закрылось.' },
+      {
+        key: 'callbacks.alreadyClosed',
+        label: 'Обращение уже закрыто',
+        hint: 'Посетитель нажал «Закрыть обращение» по обращению, которое уже закрыто.',
+      },
+      {
+        key: 'callbacks.closeError',
+        label: 'Не удалось закрыть обращение',
+        hint: 'Посетитель нажал «Закрыть обращение», а закрыть не получилось.',
+      },
+      {
+        key: 'callbacks.ticketNotFound',
+        label: 'Обращение не найдено',
+        hint: 'Кнопка относится к обращению, которого у бота нет.',
+      },
+      {
+        key: 'callbacks.notYourTicket',
+        label: 'Это не ваше обращение',
+        hint: 'Кнопку нажал не тот посетитель, чьё это обращение.',
+      },
+      { key: 'callbacks.phoneConfirmed', label: 'Телефон подтверждён', hint: 'Посетитель нажал «Телефон актуален».' },
+      {
+        key: 'callbacks.userNotFound',
+        label: 'Посетитель не найден',
+        hint: 'Кнопку нажал человек, о котором боту ничего не известно.',
+      },
+      {
+        key: 'callbacks.unknownCommand',
+        label: 'Неизвестная команда',
+        hint: 'Посетитель нажал кнопку, которую бот не понимает.',
+      },
     ],
   },
 ]

@@ -14,6 +14,7 @@ import { adminWizardRoutes, sendSiteFormRefusal } from './wizard.js';
 import { adminMediaRoute } from '../media.routes.js';
 import { adminWidgetSettingsRoutes } from './widget-settings.js';
 import { adminTimingRoutes } from './timing.js';
+import { adminTextsRoutes } from './texts.js';
 import { adminLeadsRoutes } from './leads.js';
 import { adminTicketsRoutes } from './tickets.js';
 
@@ -126,6 +127,7 @@ function projectScope(scope: FastifyInstance): void {
   adminMediaRoute(scope);
   adminWidgetSettingsRoutes(scope);
   adminTimingRoutes(scope);
+  adminTextsRoutes(scope);
   adminLeadsRoutes(scope);
   adminTicketsRoutes(scope);
 }

@@ -4,12 +4,16 @@ import { serviceSettingsRepository } from '../db/repositories/service-settings.r
 import { hasHiddenChars } from '../utils/hidden-chars.js';
 import { logger } from '../utils/logger.js';
 import {
+  collectTextProblems,
   defaultVisitorText,
   hasLayerText,
+  isRecord,
   isVisitorTextKey,
+  parseVisitorText,
   resolveVisitorTemplate,
-  validateVisitorTemplate,
   VISITOR_TEXT_KEYS,
+  type BrokenTexts,
+  type UnknownPlaceholders,
   type VisitorTextKey,
 } from './visitor-texts.service.js';
 
@@ -18,9 +22,6 @@ import {
  * значения двух общих подстановок ({service}, {help}). Слой текстов сервиса
  * лежит между текстами проекта и config/messages.json (visitor-texts.service).
  */
-
-/** Длина текста для посетителя; сообщение Telegram — до 4096 знаков */
-export const SERVICE_TEXT_MAX_LENGTH = 1000;
 
 /** Длина значения подстановки — название сервиса или адрес для жалоб */
 export const SUBSTITUTION_MAX_LENGTH = 100;
@@ -57,11 +58,8 @@ export interface ServiceSettingsInput {
 export type ServiceSettingsParse =
   | { status: 'ok'; input: ServiceSettingsInput }
   | { status: 'invalid'; field: string }
-  | { status: 'unknown_placeholders'; texts: Partial<Record<VisitorTextKey, string[]>> };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+  | { status: 'unknown_placeholders'; texts: UnknownPlaceholders }
+  | { status: 'broken'; texts: BrokenTexts };
 
 /** Значение подстановки: строка в одну строку без невидимых знаков; null — не годится */
 function parseSubstitution(value: unknown): string | null {
@@ -70,16 +68,6 @@ function parseSubstitution(value: unknown): string | null {
   }
   const text = value.trim();
   return text.length <= SUBSTITUTION_MAX_LENGTH && !hasHiddenChars(text) ? text : null;
-}
-
-/** Текст для посетителя: абзацы можно, невидимые знаки нельзя; null — не годится */
-function parseText(value: unknown): string | null {
-  if (typeof value !== 'string') {
-    return null;
-  }
-  const text = value.trim();
-  const fits = text.length <= SERVICE_TEXT_MAX_LENGTH;
-  return fits && !hasHiddenChars(text, { multiline: true }) ? text : null;
 }
 
 function parseSubstitutions(value: unknown): ServiceSubstitutions | string {
@@ -100,7 +88,7 @@ function parseTexts(value: unknown): ServiceSettingsInput['texts'] | string {
   }
   const texts: ServiceSettingsInput['texts'] = {};
   for (const [key, raw] of Object.entries(value)) {
-    const text = parseText(raw);
+    const text = parseVisitorText(raw);
     if (!isVisitorTextKey(key) || text === null) {
       return `texts.${key}`;
     }
@@ -109,24 +97,24 @@ function parseTexts(value: unknown): ServiceSettingsInput['texts'] | string {
   return texts;
 }
 
-/** Тексты с подстановками не из списка: ключ → имена неизвестных подстановок */
-function findUnknownPlaceholders(
-  texts: ServiceSettingsInput['texts']
-): Partial<Record<VisitorTextKey, string[]>> {
-  const unknown: Partial<Record<VisitorTextKey, string[]>> = {};
+/** Проблемы текстов: подстановки не из списка отдельно, остальное (скобки, длина) отдельно */
+function findProblems(texts: ServiceSettingsInput['texts']): {
+  unknown: UnknownPlaceholders;
+  broken: BrokenTexts;
+} {
+  const unknown: UnknownPlaceholders = {};
+  const broken: BrokenTexts = {};
   for (const key of VISITOR_TEXT_KEYS) {
-    const names = validateVisitorTemplate(texts[key] ?? '');
-    if (names.length > 0) {
-      unknown[key] = names;
-    }
+    collectTextProblems(key, texts[key] ?? '', unknown, broken);
   }
-  return unknown;
+  return { unknown, broken };
 }
 
 /**
  * Тело запроса на сохранение: { substitutions: { service, help }, texts: { <ключ>: <текст> } }.
  * Неизвестный ключ, не строка, длиннее предела, невидимые знаки — invalid с
- * именем поля; подстановка не из списка — unknown_placeholders.
+ * именем поля; подстановка не из списка — unknown_placeholders; незакрытая скобка,
+ * текст из одних подстановок, ответ на кнопку длиннее 200 знаков — broken.
  */
 export function parseServiceSettings(body: unknown): ServiceSettingsParse {
   if (!isRecord(body)) {
@@ -140,9 +128,12 @@ export function parseServiceSettings(body: unknown): ServiceSettingsParse {
   if (typeof texts === 'string') {
     return { status: 'invalid', field: texts };
   }
-  const unknown = findUnknownPlaceholders(texts);
+  const { unknown, broken } = findProblems(texts);
   if (Object.keys(unknown).length > 0) {
     return { status: 'unknown_placeholders', texts: unknown };
+  }
+  if (Object.keys(broken).length > 0) {
+    return { status: 'broken', texts: broken };
   }
   return { status: 'ok', input: { substitutions, texts } };
 }
