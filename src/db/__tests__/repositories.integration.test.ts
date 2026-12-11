@@ -491,6 +491,99 @@ describe('Repositories Integration Tests', () => {
     });
   });
 
+  describe('MessageMap Repository: delivery mark', () => {
+    let testUserId: string;
+
+    beforeEach(async () => {
+      await cleanDatabase();
+      const user = await testPrisma.user.create({
+        data: { projectId: DEFAULT_PROJECT_ID, tgUserId: BigInt(777666555), topicId: 710 },
+      });
+      testUserId = user.id;
+    });
+
+    function createReply(deliveryStatus?: 'PENDING' | 'DELIVERED' | 'FAILED') {
+      return messageRepository.createWebMessage({
+        userId: testUserId,
+        direction: 'SUPPORT_TO_USER',
+        channel: 'TELEGRAM',
+        text: 'Ответ',
+        deliveryStatus,
+      });
+    }
+
+    it('should store the mark given at creation and leave it empty otherwise', async () => {
+      expect((await createReply('PENDING')).deliveryStatus).toBe('PENDING');
+      expect((await createReply()).deliveryStatus).toBeNull();
+    });
+
+    it('should store a direct message that support was not shown, without a topic number', async () => {
+      const record = await messageRepository.create({
+        userId: testUserId,
+        dmMessageId: 77,
+        direction: 'USER_TO_SUPPORT',
+        channel: 'TELEGRAM',
+        text: 'Вопрос',
+        deliveryStatus: 'FAILED',
+        deliveryError: 'Forbidden: bot was kicked',
+      });
+
+      expect(record.topicMessageId).toBeNull();
+      expect(record.deliveryError).toBe('Forbidden: bot was kicked');
+    });
+
+    it('should record the outcome and the topic number', async () => {
+      const record = await createReply('PENDING');
+
+      const marked = await messageRepository.recordDelivery(record.id, {
+        deliveryStatus: 'DELIVERED',
+        deliveryError: 'WEB: Socket closed',
+        topicMessageId: 4242,
+      });
+
+      expect(marked.deliveryStatus).toBe('DELIVERED');
+      expect(marked.deliveryError).toBe('WEB: Socket closed');
+      expect(marked.topicMessageId).toBe(4242);
+    });
+
+    it('should let only one of two simultaneous resends take an undelivered message', async () => {
+      const record = await createReply('FAILED');
+
+      const claims = await Promise.all([
+        messageRepository.claimForResend(record.id),
+        messageRepository.claimForResend(record.id),
+      ]);
+
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      expect((await messageRepository.findById(record.id))?.deliveryStatus).toBe('PENDING');
+    });
+
+    it('should not take a delivered message for a resend', async () => {
+      const record = await createReply('DELIVERED');
+
+      expect(await messageRepository.claimForResend(record.id)).toBe(false);
+    });
+
+    it('should hide undelivered messages of both sides from the visitor history and keep the rest', async () => {
+      const failed = await createReply('FAILED');
+      const delivered = await createReply('DELIVERED');
+      const legacy = await createReply();
+      const visitorFailed = await messageRepository.createWebMessage({
+        userId: testUserId,
+        direction: 'USER_TO_SUPPORT',
+        channel: 'WEB',
+        text: 'Вопрос',
+        deliveryStatus: 'FAILED',
+      });
+
+      const ids = (await messageRepository.getHistory(testUserId)).map((record) => record.id);
+
+      expect(ids).not.toContain(failed.id);
+      expect(ids).not.toContain(visitorFailed.id);
+      expect(ids).toEqual(expect.arrayContaining([delivered.id, legacy.id]));
+    });
+  });
+
   describe('MessageMap Repository: media access', () => {
     const OWN_SESSION = 'media-session-own';
     const OTHER_SESSION = 'media-session-other';
