@@ -183,7 +183,7 @@ async function ensureTopic(
       await sendWebOnboardingMessages(user, opened.topicId);
     } catch (error) {
       const context = { userId: user.id, topicId: opened.topicId };
-      logger.error({ err: error, ...context }, 'Не удалось отправить приветствие в веб-чате');
+      logger.error({ err: error, ...context }, 'Web onboarding messages failed');
       captureError(error, { action: 'sendWebOnboardingMessages', ...context });
     }
   }

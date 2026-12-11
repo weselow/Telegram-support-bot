@@ -1047,8 +1047,8 @@ describe('web-chat.service', () => {
       );
     });
 
-    it.each(['чтение текста', 'запись приветствия'])(
-      'доставляет сообщение при отказе приветствия: %s',
+    it.each(['reading the text', 'saving the greeting'])(
+      'should deliver the message when the greeting fails: %s',
       async (stage) => {
         const failure = new Error('Не удалось подготовить приветствие');
         const { logger } = await import('../../utils/logger.js');
@@ -1056,7 +1056,7 @@ describe('web-chat.service', () => {
         userRepository.findByWebSessionId.mockResolvedValue({ ...mockUser, topicId: null });
         bot.api.sendMessage.mockResolvedValue({ message_id: 300 });
         messageRepository.createWebMessage.mockResolvedValue(mockMessage);
-        if (stage === 'чтение текста') {
+        if (stage === 'reading the text') {
           findProject.mockRejectedValueOnce(failure);
         } else {
           messageRepository.createWebMessage.mockRejectedValueOnce(failure);
@@ -1084,7 +1084,7 @@ describe('web-chat.service', () => {
         );
         expect(logger.error).toHaveBeenCalledWith(
           { err: failure, userId: 'user-1', topicId: 200 },
-          'Не удалось отправить приветствие в веб-чате'
+          'Web onboarding messages failed'
         );
         expect(captureError).toHaveBeenCalledWith(failure, {
           action: 'sendWebOnboardingMessages',

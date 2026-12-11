@@ -373,7 +373,7 @@ describe('visitor-message.service', () => {
     });
 
     it.each(['WEB', 'TELEGRAM'] as const)(
-      'записывает FAILED с причиной отказа переоткрытия для %s и пробрасывает отказ',
+      'should record the message as FAILED with the reopening refusal for %s and pass the refusal on',
       async (channel) => {
         const failure = new Error('Тема удалена');
         const closed = { ...visitor, status: 'CLOSED' } as User;
@@ -405,7 +405,7 @@ describe('visitor-message.service', () => {
       }
     );
 
-    it('сохраняет исходный отказ переоткрытия, если запись FAILED тоже не удалась', async () => {
+    it('should keep the original reopening refusal when the FAILED record cannot be stored either', async () => {
       const failure = new Error('Тема удалена');
       const dbError = new Error('База недоступна');
       reopenTicket.mockRejectedValue(failure);
