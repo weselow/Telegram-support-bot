@@ -1,17 +1,18 @@
 import type { Prisma, Project } from '../generated/prisma/client.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
 import { serviceSettingsRepository } from '../db/repositories/service-settings.repository.js';
-import { hasHiddenChars } from '../utils/hidden-chars.js';
 import { logger } from '../utils/logger.js';
-import { SERVICE_TEXT_MAX_LENGTH } from './service-settings.service.js';
 import {
-  findVisitorTextProblems,
+  collectTextProblems,
   hasLayerText,
+  isRecord,
   isVisitorTextKey,
+  parseVisitorText,
   resolveVisitorTemplate,
   VISITOR_TEXT_KEYS,
+  type BrokenTexts,
+  type UnknownPlaceholders,
   type VisitorTextKey,
-  type VisitorTextProblem,
 } from './visitor-texts.service.js';
 
 /**
@@ -99,7 +100,9 @@ const SHOWN_TEXTS: readonly (readonly [VisitorTextKey, string])[] = shownTexts()
 function shownTexts(): [VisitorTextKey, string][] {
   const listed = new Set<VisitorTextKey>(TEXT_GROUPS.flatMap((group) => [...group.keys]));
   const rest = VISITOR_TEXT_KEYS.filter((key) => !listed.has(key) && key !== WIDGET_GREETING_KEY);
-  const of = (group: string) => (key: VisitorTextKey): [VisitorTextKey, string] => [key, group];
+  const of =
+    (group: string) =>
+    (key: VisitorTextKey): [VisitorTextKey, string] => [key, group];
   const grouped = TEXT_GROUPS.flatMap((group) => group.keys.map(of(group.title)));
   return [...grouped, ...rest.map(of(OTHER_GROUP))];
 }
@@ -123,12 +126,6 @@ export interface ProjectTextsView {
 /** Тексты, которые прислали: только изменённые ключи; пустая строка — убрать свой текст */
 export type ProjectTextsInput = Partial<Record<VisitorTextKey, string>>;
 
-/** Подстановки не из списка: ключ текста → их имена */
-type UnknownPlaceholders = Partial<Record<VisitorTextKey, string[]>>;
-
-/** Незакрытая скобка, текст из одних подстановок, длинный ответ на кнопку: ключ → что не так */
-type BrokenTexts = Partial<Record<VisitorTextKey, VisitorTextProblem[]>>;
-
 export type ProjectTextsParse =
   | { status: 'ok'; texts: ProjectTextsInput }
   /** Тело не того вида: не объект, неизвестный ключ, не строка, длиннее предела, невидимые знаки */
@@ -137,10 +134,6 @@ export type ProjectTextsParse =
   | { status: 'broken'; texts: BrokenTexts }
   /** Прислали приветствие чата на сайте — оно правится на вкладке «Виджет» */
   | { status: 'edited_elsewhere' };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** Текст сервиса по ключу: то, что вернётся на место удалённого своего текста */
 function serviceTextOf(key: VisitorTextKey, serviceTexts: unknown): string {
@@ -166,32 +159,6 @@ export async function getProjectTextsView(project: Project): Promise<ProjectText
   return buildTextViews(project.texts, settings?.texts);
 }
 
-/** Текст для посетителя: абзацы можно, невидимые знаки нельзя; null — не годится */
-function parseText(value: unknown): string | null {
-  if (typeof value !== 'string') {
-    return null;
-  }
-  const text = value.trim();
-  const fits = text.length <= SERVICE_TEXT_MAX_LENGTH;
-  return fits && !hasHiddenChars(text, { multiline: true }) ? text : null;
-}
-
-/** Проблемы текста разложить по двум спискам: подстановки не из списка и всё прочее */
-function collectProblems(
-  key: VisitorTextKey,
-  text: string,
-  unknown: UnknownPlaceholders,
-  broken: BrokenTexts
-): void {
-  for (const problem of findVisitorTextProblems(key, text)) {
-    if (problem.kind === 'unknown_placeholders') {
-      unknown[key] = problem.names;
-    } else {
-      broken[key] = [...(broken[key] ?? []), problem];
-    }
-  }
-}
-
 /**
  * Тело PUT вкладки: { texts: { <ключ>: <текст> } }. Не объект, неизвестный ключ,
  * не строка, длиннее предела, невидимые знаки — invalid с именем поля; подстановка
@@ -209,12 +176,12 @@ export function parseProjectTexts(body: unknown): ProjectTextsParse {
     if (key === WIDGET_GREETING_KEY) {
       return { status: 'edited_elsewhere' };
     }
-    const text = parseText(raw);
+    const text = parseVisitorText(raw);
     if (!isVisitorTextKey(key) || text === null) {
       return { status: 'invalid', field: `texts.${key}` };
     }
     texts[key] = text;
-    collectProblems(key, text, unknown, broken);
+    collectTextProblems(key, text, unknown, broken);
   }
   if (Object.keys(unknown).length > 0) {
     return { status: 'unknown_placeholders', texts: unknown };

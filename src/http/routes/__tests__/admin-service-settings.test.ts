@@ -212,6 +212,27 @@ describe('admin-service-settings', () => {
       expect(serviceSettingsRepository.save).not.toHaveBeenCalled();
     });
 
+    it('should refuse a text that cannot be sent as written', async () => {
+      const response = await put(SERVICE_OWNER, {
+        substitutions: SUBSTITUTIONS,
+        texts: { welcome: 'Здравствуйте, {name', 'callbacks.thanksClosed': 'х'.repeat(201) },
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({
+        success: false,
+        error: {
+          code: 'BROKEN_SERVICE_TEXTS',
+          message: 'Texts cannot be sent to the visitor as written',
+          texts: {
+            welcome: [{ kind: 'unclosed_brace' }],
+            'callbacks.thanksClosed': [{ kind: 'too_long', limit: 200 }],
+          },
+        },
+      });
+      expect(serviceSettingsRepository.save).not.toHaveBeenCalled();
+    });
+
     it('should refuse an invalid field and name it', async () => {
       const response = await put(SERVICE_OWNER, {
         substitutions: SUBSTITUTIONS,

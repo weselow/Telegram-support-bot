@@ -1,6 +1,7 @@
 import { messages } from '../config/messages.js';
 import { projectRepository } from '../db/repositories/project.repository.js';
 import { serviceSettingsRepository } from '../db/repositories/service-settings.repository.js';
+import { hasHiddenChars } from '../utils/hidden-chars.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -81,7 +82,7 @@ const CALLBACK_ANSWER_KEY_PREFIX = 'callbacks.';
 /** Предел ответа на кнопку: столько знаков Telegram показывает в подсказке, остальное обрезает */
 export const CALLBACK_ANSWER_MAX_LENGTH = 200;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -195,6 +196,41 @@ export function findVisitorTextProblems(key: VisitorTextKey, text: string): Visi
     problems.push({ kind: 'too_long', limit });
   }
   return problems;
+}
+
+/** Подстановки не из списка: ключ текста → их имена */
+export type UnknownPlaceholders = Partial<Record<VisitorTextKey, string[]>>;
+
+/** Незакрытая скобка, текст из одних подстановок, длинный ответ на кнопку: ключ → что не так */
+export type BrokenTexts = Partial<Record<VisitorTextKey, VisitorTextProblem[]>>;
+
+/** Проблемы текста разложить по двум спискам: подстановки не из списка и всё прочее */
+export function collectTextProblems(
+  key: VisitorTextKey,
+  text: string,
+  unknown: UnknownPlaceholders,
+  broken: BrokenTexts
+): void {
+  for (const problem of findVisitorTextProblems(key, text)) {
+    if (problem.kind === 'unknown_placeholders') {
+      unknown[key] = problem.names;
+    } else {
+      broken[key] = [...(broken[key] ?? []), problem];
+    }
+  }
+}
+
+/** Длина текста для посетителя; сообщение Telegram — до 4096 знаков */
+export const SERVICE_TEXT_MAX_LENGTH = 1000;
+
+/** Текст для посетителя из тела запроса: абзацы можно, невидимые знаки нельзя; null — не годится */
+export function parseVisitorText(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const text = value.trim();
+  const fits = text.length <= SERVICE_TEXT_MAX_LENGTH;
+  return fits && !hasHiddenChars(text, { multiline: true }) ? text : null;
 }
 
 /** Метка на месте подстановки без значения; в текстах владельца такого знака нет */

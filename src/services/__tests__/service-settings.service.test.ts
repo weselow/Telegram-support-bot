@@ -40,11 +40,14 @@ import {
   getServiceSettingsView,
   parseServiceSettings,
   saveServiceSettings,
-  SERVICE_TEXT_MAX_LENGTH,
   SUBSTITUTION_MAX_LENGTH,
   type ServiceSettingsInput,
 } from '../service-settings.service.js';
-import { getVisitorText, VISITOR_TEXT_KEYS } from '../visitor-texts.service.js';
+import {
+  getVisitorText,
+  SERVICE_TEXT_MAX_LENGTH,
+  VISITOR_TEXT_KEYS,
+} from '../visitor-texts.service.js';
 import { serviceSettingsRepository } from '../../db/repositories/service-settings.repository.js';
 import { logger } from '../../utils/logger.js';
 import { messages } from '../../config/messages.js';
@@ -201,6 +204,31 @@ describe('service-settings.service', () => {
       ['a text with a hidden character', body({ welcome: 'При\u200bвет' }), 'texts.welcome'],
     ])('should refuse %s', (_name, value, field) => {
       expect(parseServiceSettings(value)).toEqual({ status: 'invalid', field });
+    });
+
+    it('should report texts that cannot be sent as written', () => {
+      const result = parseServiceSettings(
+        body({
+          welcome: 'Здравствуйте, {name',
+          ticketCreated: '{name}',
+          'callbacks.thanksClosed': 'х'.repeat(201),
+        })
+      );
+
+      expect(result).toEqual({
+        status: 'broken',
+        texts: {
+          welcome: [{ kind: 'unclosed_brace' }],
+          ticketCreated: [{ kind: 'placeholders_only' }],
+          'callbacks.thanksClosed': [{ kind: 'too_long', limit: 200 }],
+        },
+      });
+    });
+
+    it('should report unknown placeholders before other problems', () => {
+      const result = parseServiceSettings(body({ welcome: '{nope} {', ticketCreated: '{' }));
+
+      expect(result.status).toBe('unknown_placeholders');
     });
   });
 });

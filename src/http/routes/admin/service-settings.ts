@@ -52,6 +52,17 @@ async function saveSettings(request: FastifyRequest, reply: FastifyReply) {
       texts: parsed.texts,
     });
   }
+  if (parsed.status === 'broken') {
+    return sendError(
+      reply,
+      400,
+      'BROKEN_SERVICE_TEXTS',
+      'Texts cannot be sent to the visitor as written',
+      {
+        texts: parsed.texts,
+      }
+    );
+  }
   try {
     const accountId = getAdminSession(request).account.id;
     return await reply.send({

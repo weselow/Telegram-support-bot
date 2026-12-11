@@ -47,8 +47,11 @@ import {
   parseProjectTexts,
   saveProjectTexts,
 } from '../project-texts.service.js';
-import { CALLBACK_ANSWER_MAX_LENGTH, VISITOR_TEXT_KEYS } from '../visitor-texts.service.js';
-import { SERVICE_TEXT_MAX_LENGTH } from '../service-settings.service.js';
+import {
+  CALLBACK_ANSWER_MAX_LENGTH,
+  SERVICE_TEXT_MAX_LENGTH,
+  VISITOR_TEXT_KEYS,
+} from '../visitor-texts.service.js';
 import { projectRepository } from '../../db/repositories/project.repository.js';
 import { logger } from '../../utils/logger.js';
 import { messages } from '../../config/messages.js';
