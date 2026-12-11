@@ -313,7 +313,7 @@ describe('admin-projects', () => {
         data: {
           id: 20,
           name: 'Новый сайт',
-          domain: 'www.site.example',
+          domain: 'сервер-для-1с.рф',
           connection: null,
           openTickets: 0,
           deletable: true,

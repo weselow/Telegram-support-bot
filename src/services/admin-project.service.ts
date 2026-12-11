@@ -132,7 +132,8 @@ export async function createAccountProject(
     { accountId, projectId: project.id, domains: site.domains.length },
     'Project created'
   );
-  const firstDomain = [...site.domains].sort()[0];
+  // Основной адрес — первый введённый (position 0)
+  const firstDomain = site.domains[0];
   return {
     id: project.id,
     name: project.name,

@@ -149,12 +149,16 @@ describe('admin projects (integration)', () => {
     const { id } = created.json<{ data: { id: number } }>().data;
 
     const first = await wizardOf(owner.cookie, id);
-    await saveSite(owner.cookie, id, {
+    const saved = await saveSite(owner.cookie, id, {
       name: 'Сайт',
       domains: ['c.example', 'new.example', 'b.example'],
     });
     const second = await wizardOf(owner.cookie, id);
 
+    expect(created.json()).toMatchObject({ data: { domain: 'b.example' } });
+    expect(saved.json()).toMatchObject({
+      data: { domains: ['c.example', 'new.example', 'b.example'] },
+    });
     expect(first.json()).toMatchObject({
       data: { domains: ['b.example', 'c.example', 'a.example'] },
     });
@@ -167,9 +171,15 @@ describe('admin projects (integration)', () => {
     const owner = await newAccount('APPROVED');
     const created = await create(owner.cookie, 'Сайт', ['zeta.example', 'alpha.example']);
     const { id } = created.json<{ data: { id: number } }>().data;
-    const before = await app.inject({ url: '/api/admin/projects', headers: { cookie: owner.cookie } });
+    const before = await app.inject({
+      url: '/api/admin/projects',
+      headers: { cookie: owner.cookie },
+    });
     await saveSite(owner.cookie, id, { name: 'Сайт', domains: ['alpha.example', 'zeta.example'] });
-    const after = await app.inject({ url: '/api/admin/projects', headers: { cookie: owner.cookie } });
+    const after = await app.inject({
+      url: '/api/admin/projects',
+      headers: { cookie: owner.cookie },
+    });
 
     expect(before.json()).toMatchObject({ data: { projects: [{ id, domain: 'zeta.example' }] } });
     expect(after.json()).toMatchObject({ data: { projects: [{ id, domain: 'alpha.example' }] } });

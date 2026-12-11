@@ -22,7 +22,9 @@ function toCreateInput(data: CreateProjectData): Prisma.ProjectUncheckedCreateIn
     name: data.name,
     publicKey: generatePublicKey(),
     timezone: data.timezone ?? null,
-    ...(data.domains ? { domains: { create: data.domains.map((domain, position) => ({ domain, position })) } } : {}),
+    ...(data.domains
+      ? { domains: { create: data.domains.map((domain, position) => ({ domain, position })) } }
+      : {}),
     ...(data.wizardSteps === undefined ? {} : { wizardSteps: data.wizardSteps }),
   };
 }

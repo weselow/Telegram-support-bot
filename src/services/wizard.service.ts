@@ -154,6 +154,6 @@ export async function saveWizardSite(project: Project, site: SiteForm): Promise<
     { accountId: project.accountId, projectId: project.id, domains: site.domains.length },
     'Wizard site step saved'
   );
-  // Тот же порядок, что при чтении из базы (findByProjectId)
-  return toWizardView(updated, [...site.domains].sort());
+  // Порядок ввода — тот же, что при чтении из базы (findByProjectId, position)
+  return toWizardView(updated, site.domains);
 }

@@ -48,7 +48,13 @@ function project(overrides: Partial<Project>): Project {
 }
 
 function domainRow(domain: string) {
-  return { id: domain, projectId: 10, domain, position: 0, createdAt: new Date('2026-12-02T00:00:00Z') };
+  return {
+    id: domain,
+    projectId: 10,
+    domain,
+    position: 0,
+    createdAt: new Date('2026-12-02T00:00:00Z'),
+  };
 }
 
 describe('wizard.service', () => {
@@ -208,6 +214,19 @@ describe('wizard.service', () => {
         { accountId: 4, projectId: 10, domains: 2 },
         'Wizard site step saved'
       );
+    });
+
+    it('should give the domains in the entered order, not alphabetical', async () => {
+      vi.mocked(projectRepository.updateSite).mockImplementation((id) =>
+        Promise.resolve(project({ id }))
+      );
+
+      const view = await saveWizardSite(project({}), {
+        name: 'Сайт',
+        domains: ['zeta.example', 'alpha.example'],
+      });
+
+      expect(view.domains).toEqual(['zeta.example', 'alpha.example']);
     });
 
     it('should mark the site step of a project created without it', async () => {
