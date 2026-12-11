@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { GrammyError, type Api } from 'grammy';
+import type { Api } from 'grammy';
 import type { Project } from '../generated/prisma/client.js';
 import { captureError } from '../config/sentry.js';
 import { getRedisClient } from '../config/redis-client.js';
@@ -9,6 +9,7 @@ import { telegramConnectionRepository } from '../db/repositories/telegram-connec
 import { getProjectBot, setProjectGroup } from '../bot/bot-registry.js';
 import { logger } from '../utils/logger.js';
 import { markStepDone, readWizardMarks } from './wizard.service.js';
+import { checkProjectConnection } from './connection-watch.service.js';
 
 /**
  * Шаг «Группа» мастера: код на 15 минут, проверки группы, состояние для
@@ -76,15 +77,6 @@ function isUniqueViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 }
 
-/** Telegram сообщает, что группа перенесена (стала супергруппой) или чата нет */
-function isGroupGone(error: unknown): boolean {
-  if (!(error instanceof GrammyError)) return false;
-  return (
-    error.parameters.migrate_to_chat_id !== undefined ||
-    (error.error_code === 400 && /chat not found/i.test(error.description))
-  );
-}
-
 /** Запись о привязке уже в базе: сбой дальше не отменяет её, а попадает в журнал. */
 async function finishLink(project: Project, chatId: number): Promise<void> {
   try {
@@ -105,23 +97,10 @@ export async function checkGroupLink(check: GroupCheck): Promise<GroupRefusal | 
   const { project, chatId, chatType, fromId, botId, api } = check;
   const fail = (code: GroupRefusal) => saveFailure(project.id, code, chatId, fromId);
   if (chatType === 'group') return fail('BASIC_GROUP');
-  let chat;
-  let member;
-  try {
-    chat = await api.getChat(chatId);
-    if (chat.type === 'group') return await fail('BASIC_GROUP');
-    if (chat.type !== 'supergroup' || !chat.is_forum) return await fail('TOPICS_DISABLED');
-    member = await api.getChatMember(chatId, botId);
-  } catch (error) {
-    if (isGroupGone(error)) return fail('GROUP_MIGRATED');
-    throw error;
-  }
-  if (member.status !== 'administrator' && member.status !== 'creator') {
-    return fail('BOT_NOT_ADMIN');
-  }
-  if (member.status === 'administrator' && member.can_manage_topics !== true) {
-    return fail('TOPICS_RIGHT_MISSING');
-  }
+  const inspection = await checkProjectConnection(project.id, { api, chatId, botId });
+  if (inspection.status === 'GROUP_LOST') return fail(inspection.refusal);
+  if (inspection.status === 'TOKEN_REVOKED') throw new Error('Токен бота отозван');
+  const { chat } = inspection;
   const owner = await accountRepository.findById(project.accountId);
   if (owner?.tgUserId === null || owner?.tgUserId === undefined || owner.tgUserId !== BigInt(fromId)) {
     return fail('OTHER_PERSON');

@@ -6,15 +6,28 @@ const { record, captureError } = vi.hoisted(() => ({
 vi.mock('../../db/repositories/project-event.repository.js', () => ({
   projectEventRepository: { record },
 }));
-vi.mock('../../utils/logger.js', () => ({ logger: { error: vi.fn() } }));
+vi.mock('../../utils/logger.js', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 vi.mock('../../config/sentry.js', () => ({ captureError }));
+vi.mock('../../db/repositories/telegram-connection.repository.js', () => ({
+  telegramConnectionRepository: { changeStatus: vi.fn().mockResolvedValue(true) },
+}));
+vi.mock('../../db/repositories/project.repository.js', () => ({ projectRepository: { findById: vi.fn().mockResolvedValue(null) } }));
+vi.mock('../../db/repositories/account.repository.js', () => ({ accountRepository: { findById: vi.fn() } }));
+vi.mock('../../bot/bot-registry.js', () => ({ getProjectBot: vi.fn() }));
+vi.mock('../../bot/service-bot.js', () => ({ getServiceBot: vi.fn() }));
 
 import { recordProjectEvent, recordTelegramFailure } from '../project-event.service.js';
+import { telegramConnectionRepository } from '../../db/repositories/telegram-connection.repository.js';
 
 describe('project-event.service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     record.mockResolvedValue(undefined);
+  });
+
+  it('should change connection status on 401 from Telegram', async () => {
+    await recordTelegramFailure(7, { error_code: 401 }, 'group');
+    expect(telegramConnectionRepository.changeStatus).toHaveBeenCalledWith(7, 'TOKEN_REVOKED');
   });
 
   it('should store only our text for a token revoked event, not the raw Telegram description', async () => {

@@ -182,6 +182,6 @@ describe('wizard-group.service', () => {
     } as never);
     vi.mocked(getProjectBot).mockReturnValue({ api, botInfo: { id: 77 } } as never);
     expect(await retryGroupCheck(PROJECT as never)).toBeNull();
-    expect(api.getChat).toHaveBeenCalledWith(CHAT_ID);
+    expect(api.getChat).toHaveBeenCalledWith(CHAT_ID, expect.anything());
   });
 });

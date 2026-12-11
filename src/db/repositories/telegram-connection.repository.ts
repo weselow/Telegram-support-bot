@@ -114,6 +114,18 @@ export const telegramConnectionRepository = {
     return prisma.telegramConnection.findUnique({ where: { projectId } });
   },
 
+  /** Только победившая смена состояния создаёт событие и уведомление. Новый токен меняют отдельно. */
+  async changeStatus(projectId: number, status: TelegramConnectionStatus): Promise<boolean> {
+    const result = await prisma.telegramConnection.updateMany({
+      where: {
+        projectId,
+        status: { notIn: status === 'TOKEN_REVOKED' ? [status] : [status, 'TOKEN_REVOKED'] },
+      },
+      data: { status, statusChangedAt: new Date() },
+    });
+    return result.count > 0;
+  },
+
   async findByBotId(botId: bigint): Promise<TelegramConnection | null> {
     return prisma.telegramConnection.findUnique({ where: { botId } });
   },

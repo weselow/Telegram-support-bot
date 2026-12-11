@@ -11,6 +11,7 @@ import { privateCallbackHandler } from './handlers/private-callback.js';
 import { contactHandler } from './handlers/phone.js';
 import { historyHandler } from './handlers/history.js';
 import { connectHandler } from './handlers/connect.js';
+import { myChatMemberHandler } from './handlers/my-chat-member.js';
 import type { BotContext, ProjectScope } from './context.js';
 
 /**
@@ -123,6 +124,7 @@ function registerErrorHandler(instance: Bot<BotContext>, project: Readonly<Proje
  */
 export function registerHandlers(instance: Bot<BotContext>, project: Readonly<ProjectScope>): void {
   instance.use(provideProject(project));
+  instance.on('my_chat_member', myChatMemberHandler);
   instance.command('connect').filter(isGroupChat, connectHandler);
   instance.use(ignoreForeignGroups);
   instance.command('start', startHandler);
