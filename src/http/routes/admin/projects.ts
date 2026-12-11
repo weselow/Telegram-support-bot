@@ -20,6 +20,7 @@ import { adminTextsRoutes } from './texts.js';
 import { adminLeadsRoutes } from './leads.js';
 import { adminTicketsRoutes } from './tickets.js';
 import { adminLogsRoutes } from './logs.js';
+import { adminSiteRoutes } from './site.js';
 
 const PROJECTS_PATH = '/api/admin/projects';
 
@@ -136,6 +137,7 @@ function projectScope(scope: FastifyInstance): void {
   adminSummaryRoutes(scope);
   adminTicketsRoutes(scope);
   adminLogsRoutes(scope);
+  adminSiteRoutes(scope);
 }
 
 /** Проекты аккаунта; регистрируется в закрытой части админки (за requireAdminSession) */

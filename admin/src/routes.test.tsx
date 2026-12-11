@@ -115,6 +115,7 @@ describe('routes', () => {
   it('should open the first settings tab and switch between tabs', async () => {
     fakeServer({
       'GET /api/admin/me': ok(meOf('owner')),
+      'GET /api/admin/projects/5/site': fail(503, 'UNAVAILABLE'),
       'GET /api/admin/projects/5/widget-settings': fail(503, 'UNAVAILABLE'),
       'GET /api/admin/projects/5/timing': fail(503, 'UNAVAILABLE'),
       'GET /api/admin/projects/5/texts': fail(503, 'UNAVAILABLE'),
@@ -123,7 +124,8 @@ describe('routes', () => {
 
     const { router } = renderApp('/projects/5/settings')
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Сайт' })).toBeInTheDocument()
+    // Вкладка «Сайт» — настоящий экран, у него своя проверка в SiteSettingsPage.test.tsx
+    expect(await screen.findByText(/Не удалось загрузить настройки сайта/)).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/projects/5/settings/site')
     const tabs = screen.getByRole('navigation', { name: 'Разделы настроек' })
     expect(within(tabs).getAllByRole('link').map((link) => link.textContent)).toEqual([

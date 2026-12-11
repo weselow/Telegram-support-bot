@@ -1,0 +1,30 @@
+/* Настройки → Сайт (макет docs/saas-platform/mockups/settings-site.html) */
+
+.domains { list-style: none; margin: 0; padding: 0; }
+.domains li {
+  display: flex; align-items: center; gap: 10px; padding: 10px 0;
+  border-bottom: 1px solid var(--color-stone-divider);
+}
+.domains li:first-child { padding-top: 0; }
+.domains li:last-child { border-bottom: 0; padding-bottom: 0; }
+.domains li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.domains .dot { margin-top: 0; }
+
+.add-line { display: flex; gap: 8px; }
+.add-line .input { flex: 1; min-width: 0; }
+
+.field-label { font-weight: 500; color: var(--color-midnight-ink); }
+.field-error p + p { margin-top: 4px; }
+
+.site-narrow { max-width: 560px; }
+
+.code-block {
+  margin: 0; padding: 14px 16px; overflow-x: auto; border-radius: var(--radius-xl);
+  background: var(--color-fog-surface); border: 1px solid var(--color-stone-divider);
+  font-family: var(--font-roboto-mono); font-size: 13px; line-height: 1.6; color: var(--color-midnight-ink);
+}
+
+@media (max-width: 560px) {
+  .add-line { flex-wrap: wrap; }
+  .add-line .input { flex-basis: 100%; }
+}

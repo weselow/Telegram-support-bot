@@ -79,6 +79,7 @@ export const ROW_NOTES: Record<string, { text: string; path?: string }> = {
   TIMING_SETTINGS_CHANGED: { text: 'открыть сроки', path: 'settings/timing' },
   TIMING_SETTINGS_RESET: { text: 'открыть сроки', path: 'settings/timing' },
   WIDGET_SETTINGS_CHANGED: { text: 'открыть настройки виджета', path: 'settings/widget' },
+  SITE_SETTINGS_CHANGED: { text: 'открыть настройки сайта', path: 'settings/site' },
 }
 
 /** «3 раза», «21 раз»; один раз — пусто */

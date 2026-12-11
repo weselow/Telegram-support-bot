@@ -147,7 +147,7 @@ async function checkGroup(request: FastifyRequest, reply: FastifyReply) {
 }
 
 /** Адрес скрипта виджета: домен сервиса, а без него — адрес, по которому открыт кабинет */
-function widgetScriptUrl(request: FastifyRequest): string {
+export function widgetScriptUrl(request: FastifyRequest): string {
   const origin = env.SUPPORT_DOMAIN
     ? `https://${env.SUPPORT_DOMAIN}`
     : `${request.protocol}://${request.host}`;
