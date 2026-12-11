@@ -11,6 +11,17 @@ import { logger } from '../../utils/logger.js';
 import { scheduleConnectionResend } from '../../jobs/queues.js';
 
 vi.mock('../../jobs/queues.js', () => ({ scheduleConnectionResend: vi.fn() }));
+vi.mock('ioredis', () => ({
+  Redis: class {
+    get = vi.fn().mockResolvedValue(null);
+    set = vi.fn().mockResolvedValue('OK');
+    on = vi.fn();
+    disconnect = vi.fn();
+  },
+}));
+vi.mock('../../config/redis.js', () => ({
+  getRedisConnection: () => ({ host: 'localhost', port: 6379 }),
+}));
 
 vi.mock('../../db/repositories/telegram-connection.repository.js', () => ({
   telegramConnectionRepository: { changeStatus: vi.fn(), findByProjectId: vi.fn() },
@@ -93,7 +104,12 @@ describe('connection-watch.service', () => {
   });
 
   it('should record TOKEN_REVOKED event and notify owner when getMe answers 401 at start', async () => {
-    const error = new GrammyError('Unauthorized', { ok: false, error_code: 401, description: 'Unauthorized' }, 'getMe', {});
+    const error = new GrammyError(
+      'Unauthorized',
+      { ok: false, error_code: 401, description: 'Unauthorized' },
+      'getMe',
+      {}
+    );
     await recordTelegramFailure(7, error, 'group');
     expect(telegramConnectionRepository.changeStatus).toHaveBeenCalledWith(7, 'TOKEN_REVOKED');
     expect(projectEventRepository.record).toHaveBeenCalledWith(
@@ -191,22 +207,26 @@ describe('connection-watch.service', () => {
   it('should enqueue the original break time once for two restore events', async () => {
     const brokenAt = new Date('2026-12-11T10:00:00Z');
     vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue({
-      status: 'GROUP_LOST', statusChangedAt: brokenAt,
+      status: 'GROUP_LOST',
+      statusChangedAt: brokenAt,
     } as never);
     vi.mocked(telegramConnectionRepository.changeStatus)
-      .mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
 
     await setConnectionStatus(7, 'ACTIVE', 'my_chat_member');
     await setConnectionStatus(7, 'ACTIVE', 'my_chat_member');
 
     expect(scheduleConnectionResend).toHaveBeenCalledExactlyOnceWith(7, brokenAt);
-    expect(telegramConnectionRepository.findByProjectId.mock.invocationCallOrder[0])
-      .toBeLessThan(telegramConnectionRepository.changeStatus.mock.invocationCallOrder[0]!);
+    expect(telegramConnectionRepository.findByProjectId.mock.invocationCallOrder[0]).toBeLessThan(
+      telegramConnectionRepository.changeStatus.mock.invocationCallOrder[0]!
+    );
   });
 
   it('should not guess a break time when the saved timestamp is missing', async () => {
     vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue({
-      status: 'GROUP_LOST', statusChangedAt: null,
+      status: 'GROUP_LOST',
+      statusChangedAt: null,
     } as never);
     await setConnectionStatus(7, 'ACTIVE', 'my_chat_member');
     expect(scheduleConnectionResend).not.toHaveBeenCalled();
@@ -268,20 +288,34 @@ describe('connection-watch.service', () => {
       );
     });
 
-    it.each([403, 400])('should return GROUP_LOST on getChat %s without a probe', async (error_code) => {
-      vi.mocked(api.getChat).mockRejectedValue({ error_code, description: 'Bad Request: chat not found' });
-      expect(await checkProjectConnection(7)).toBe('GROUP_LOST');
-    });
+    it.each([403, 400])(
+      'should return GROUP_LOST on getChat %s without a probe',
+      async (error_code) => {
+        vi.mocked(api.getChat).mockRejectedValue({
+          error_code,
+          description: 'Bad Request: chat not found',
+        });
+        expect(await checkProjectConnection(7)).toBe('GROUP_LOST');
+      }
+    );
 
     it('should rethrow 403 for the wizard probe as before', async () => {
-      vi.mocked(api.getChat).mockRejectedValue({ error_code: 403, description: 'Forbidden: bot was kicked' });
-      await expect(checkProjectConnection(7, { api, chatId: -1007, botId: 77 })).rejects.toMatchObject({
+      vi.mocked(api.getChat).mockRejectedValue({
+        error_code: 403,
+        description: 'Forbidden: bot was kicked',
+      });
+      await expect(
+        checkProjectConnection(7, { api, chatId: -1007, botId: 77 })
+      ).rejects.toMatchObject({
         error_code: 403,
       });
     });
 
     it('should report chat not found as GROUP_MIGRATED for the wizard probe', async () => {
-      vi.mocked(api.getChat).mockRejectedValue({ error_code: 400, description: 'Bad Request: chat not found' });
+      vi.mocked(api.getChat).mockRejectedValue({
+        error_code: 400,
+        description: 'Bad Request: chat not found',
+      });
       expect(await checkProjectConnection(7, { api, chatId: -1007, botId: 77 })).toMatchObject({
         status: 'GROUP_LOST',
         refusal: 'GROUP_MIGRATED',

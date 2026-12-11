@@ -1,7 +1,9 @@
 import type { Api } from 'grammy';
 import type { ChatFullInfo } from 'grammy/types';
+import { Redis } from 'ioredis';
 import type { TelegramConnectionStatus } from '../generated/prisma/client.js';
 import { env } from '../config/env.js';
+import { getRedisConnection } from '../config/redis.js';
 import { captureError } from '../config/sentry.js';
 import { withDeadline } from '../bot/telegram-calls.js';
 import { accountRepository } from '../db/repositories/account.repository.js';
@@ -24,6 +26,55 @@ const OWNER_MESSAGES = {
     'Бот потерял доступ к группе поддержки. Верните боту права администратора и управление темами или подключите другую группу.',
   TOKEN_REVOKED: 'Токен бота отозван. Подключите бота снова с новым токеном.',
 } as const;
+
+const RESEND_FROM_TTL_SECONDS = 24 * 60 * 60;
+
+async function withResendBoundary<T>(
+  projectId: number,
+  action: string,
+  operation: (redis: Redis, key: string) => Promise<T>
+): Promise<T | undefined> {
+  const started = Date.now();
+  const key = `connection:resend-from:${String(projectId)}`;
+  const context = { projectId, key, action, trace_id: `connection-resend:${String(projectId)}` };
+  let redis: Redis | undefined;
+  try {
+    redis = new Redis({
+      ...getRedisConnection(),
+      lazyConnect: true,
+      connectTimeout: 1000,
+      retryStrategy: () => null,
+    });
+    redis.on('error', () => {
+      logger.warn(context, 'Ошибка подключения к Redis для границы повтора');
+    });
+    return await operation(redis, key);
+  } catch (error) {
+    logger.warn(
+      { ...context, duration_ms: Date.now() - started },
+      'Не удалось обработать границу повтора'
+    );
+    captureError(error, context);
+    return undefined;
+  } finally {
+    redis?.disconnect();
+  }
+}
+
+async function saveResendBoundary(projectId: number, brokenAt: Date): Promise<Date> {
+  const saved = await withResendBoundary(
+    projectId,
+    'save_connection_resend_from',
+    async (redis, key) => {
+      const value = await redis.get(key);
+      const previous = value ? new Date(value) : null;
+      const earliest = previous && previous < brokenAt ? previous : brokenAt;
+      await redis.set(key, earliest.toISOString(), 'EX', RESEND_FROM_TTL_SECONDS);
+      return earliest;
+    }
+  );
+  return saved ?? brokenAt;
+}
 
 async function findBreakTimeForRestore(
   projectId: number,
@@ -105,7 +156,8 @@ export async function setConnectionStatus(
     if (!options.eventRecorded) await recordProjectEvent(projectId, STATUS_EVENTS[status]);
     // Не ждём: отправка владельцу не должна задерживать доставку (notifyOwner сама ловит ошибки)
     void notifyOwner(projectId, status);
-    if (brokenAt) await scheduleConnectionResend(projectId, brokenAt);
+    if (brokenAt)
+      await scheduleConnectionResend(projectId, await saveResendBoundary(projectId, brokenAt));
   } catch (error) {
     logger.error(
       { ...context, duration_ms: Date.now() - started },
@@ -122,10 +174,14 @@ function resendRetryDelay(deliveryError: string | null): number | null {
   return Math.max(CONNECTION_CHECK_INTERVAL_MS, seconds * 1000);
 }
 
-async function resendCandidates(projectId: number, brokenAt: Date, ids: { id: string }[]) {
+async function resendCandidates(
+  projectId: number,
+  brokenAt: Date,
+  ids: { id: string }[]
+): Promise<boolean> {
   const { resendMessage } = await import('./resend.service.js');
   for (const { id } of ids) {
-    if (!(await canResend(projectId, brokenAt))) return;
+    if (!(await canResend(projectId, brokenAt))) return false;
     const result = await resendMessage(projectId, id);
     const delay = result.status === 'failed' ? resendRetryDelay(result.record.deliveryError) : null;
     if (delay !== null) {
@@ -134,9 +190,10 @@ async function resendCandidates(projectId: number, brokenAt: Date, ids: { id: st
         'Повтор отложен: Telegram ограничил отправку'
       );
       await scheduleConnectionResend(projectId, brokenAt, delay);
-      return;
+      return false;
     }
   }
+  return true;
 }
 
 async function canResend(projectId: number, brokenAt: Date): Promise<boolean> {
@@ -163,10 +220,17 @@ export async function resendAfterRestore(
   logger.info(context, 'Начат повтор сообщений после восстановления связи');
   try {
     const candidates = await messageRepository.findResendCandidates(projectId, brokenAt, now);
-    await resendCandidates(projectId, brokenAt, candidates);
+    if (await resendCandidates(projectId, brokenAt, candidates)) {
+      await withResendBoundary(projectId, 'clear_connection_resend_from', (redis, key) =>
+        redis.del(key)
+      );
+    }
     logger.info({ ...context, duration_ms: Date.now() - started }, 'Повтор сообщений завершён');
   } catch (error) {
-    logger.error({ ...context, duration_ms: Date.now() - started }, 'Не удалось повторить сообщения');
+    logger.error(
+      { ...context, duration_ms: Date.now() - started },
+      'Не удалось повторить сообщения'
+    );
     captureError(error, { ...context, action: 'resend_after_restore' });
     throw error;
   }
