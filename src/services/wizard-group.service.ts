@@ -194,17 +194,17 @@ export async function getRelinkState(projectId: number): Promise<{
 } | null> {
   const connection = await telegramConnectionRepository.findByProjectId(projectId);
   if (!connection?.linkCode) return null;
+  let failure: FailedOutcome | null = null;
   try {
-    const failure = await readFailure(projectId);
-    return {
-      code: connection.linkCode,
-      expiresAt: connection.linkCodeExpiresAt?.toISOString() ?? null,
-      error: failure?.code ?? null,
-    };
+    failure = await readFailure(projectId);
   } catch (error) {
     logger.warn({ error, projectId }, 'Не удалось прочитать состояние смены группы');
-    return null;
   }
+  return {
+    code: connection.linkCode,
+    expiresAt: connection.linkCodeExpiresAt?.toISOString() ?? null,
+    error: failure?.code ?? null,
+  };
 }
 
 export async function cancelGroupRelink(projectId: number): Promise<void> {

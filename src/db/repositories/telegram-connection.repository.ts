@@ -103,7 +103,11 @@ async function groupLinkChange(
  * попадёт случайно в ответ API или в журнал вместе с записью.
  */
 export const telegramConnectionRepository = {
-  /** Группа и сброс прежних тем фиксируются вместе; новые темы не затираются. */
+  /**
+   * Группа и сброс прежних тем фиксируются вместе; новые темы не затираются.
+   * Если старая группа ещё работает, тема, открытая между чтением тем и фиксацией,
+   * остаётся за посетителем с номером темы из старой группы.
+   */
   async relinkGroup(projectId: number, data: RelinkGroupData): Promise<RelinkGroupResult> {
     return prisma.$transaction(async (tx) => {
       const previous = await tx.telegramConnection.findUnique({ where: { projectId } });

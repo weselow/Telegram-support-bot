@@ -102,11 +102,12 @@ describe('topic.service', () => {
   }
 
   it.each([
-    [999n, 'Иван', null, 'Иван (999)'],
-    [null, null, 'session-123456', 'Web: session-'],
-  ])('should open a topic for an existing visitor with channel name %s', async (tgUserId, tgFirstName, webSessionId, topicName) => {
+    [999n, 'Иван', null, 'Иван (999)', 'topic:tg:999'],
+    [null, null, 'session-123456', 'Web: session-', 'topic:user-1'],
+  ])('should open a topic for an existing visitor with channel name %s', async (tgUserId, tgFirstName, webSessionId, topicName, lockKey) => {
     const { userRepository } = await import('../../db/repositories/user.repository.js');
-    const { acquireLock } = await import('../lock.service.js');
+    const { acquireLock, releaseLock } = await import('../lock.service.js');
+    vi.mocked(acquireLock).mockResolvedValue('lock-token');
     const visitor = buildVisitor({ tgUserId, tgFirstName, webSessionId, sourceUrl: 'https://example.com', sourceCity: 'Саратов', sourceIp: '192.0.2.1' });
     vi.mocked(userRepository.findById).mockResolvedValue(visitor);
     vi.mocked(userRepository.updateTopicId).mockResolvedValue({ ...visitor, topicId: 200 });
@@ -114,7 +115,8 @@ describe('topic.service', () => {
 
     const result = await openTopicForVisitor(desk(), visitor);
 
-    expect(acquireLock).toHaveBeenCalledWith('topic:user-1');
+    expect(acquireLock).toHaveBeenCalledWith(lockKey);
+    expect(releaseLock).toHaveBeenCalledWith(lockKey, 'lock-token');
     expect(userRepository.findById).toHaveBeenCalledWith(visitor.id);
     expect(userRepository.updateTopicId).toHaveBeenCalledWith(visitor.id, 200);
     expect(api.createForumTopic).toHaveBeenCalledWith(PROJECT_GROUP_ID, topicName);

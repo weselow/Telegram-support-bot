@@ -184,7 +184,7 @@ export function openTopicForVisitor(
   visitor: User
 ): Promise<OpenSupportTicketResult> {
   return openSupportTicket(desk, {
-    visitorKey: visitor.id,
+    visitorKey: visitor.tgUserId !== null ? `tg:${String(visitor.tgUserId)}` : visitor.id,
     topicName:
       visitor.tgUserId !== null
         ? `${visitor.tgFirstName ?? ''} (${String(visitor.tgUserId)})`
