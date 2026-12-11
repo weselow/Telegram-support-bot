@@ -278,6 +278,26 @@ export const messageRepository = {
     return prisma.messageMap.count({ where: { deliveryStatus: 'FAILED', user: { projectId } } });
   },
 
+  /** Только отказы посетителей с момента поломки, не старше суток. Ответы сотрудников не повторяем. */
+  async findResendCandidates(
+    projectId: number,
+    brokenAt: Date,
+    now = new Date()
+  ): Promise<{ id: string }[]> {
+    const since = new Date(Math.max(brokenAt.getTime(), now.getTime() - 24 * 60 * 60 * 1000));
+    return prisma.messageMap.findMany({
+      where: {
+        user: { projectId },
+        direction: 'USER_TO_SUPPORT',
+        deliveryStatus: 'FAILED',
+        isInternal: false,
+        createdAt: { gte: since },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+  },
+
   /**
    * Итог доставки сообщений посетителя с сайта (веб-чат) в группу: первое
    * доставленное; нет — последнее недоставленное; нет и его — null.

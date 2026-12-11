@@ -1,6 +1,10 @@
 import { Queue } from 'bullmq';
 import { getRedisConnection } from '../config/redis.js';
 
+export const CONNECTION_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+
+export type ConnectionWatchJobData = { projectId: number; brokenAt: string } | Record<string, never>;
+
 export interface SlaJobData {
   userId: string;
   topicId: number;
@@ -44,6 +48,31 @@ const DEFAULT_JOB_OPTIONS = {
 let slaQueue: Queue<SlaJobData> | null = null;
 let autocloseQueue: Queue<AutocloseJobData> | null = null;
 let projectEventsQueue: Queue | null = null;
+let connectionWatchQueue: Queue<ConnectionWatchJobData> | null = null;
+
+export function getConnectionWatchQueue(): Queue<ConnectionWatchJobData> {
+  connectionWatchQueue ??= new Queue<ConnectionWatchJobData>('connection-watch', {
+    connection: getRedisConnection(),
+    defaultJobOptions: DEFAULT_JOB_OPTIONS,
+  });
+  return connectionWatchQueue;
+}
+
+export async function scheduleConnectionCheck(): Promise<void> {
+  await getConnectionWatchQueue().add('check', {}, {
+    repeat: { every: CONNECTION_CHECK_INTERVAL_MS },
+    jobId: 'connection-watch-check',
+  });
+}
+
+/** Время поломки остаётся в Redis после смены состояния и перезапуска приложения. */
+export async function scheduleConnectionResend(
+  projectId: number,
+  brokenAt: Date,
+  delay = 0
+): Promise<void> {
+  await getConnectionWatchQueue().add('resend', { projectId, brokenAt: brokenAt.toISOString() }, { delay });
+}
 
 export function getSlaQueue(): Queue<SlaJobData> {
   slaQueue ??= new Queue<SlaJobData>('sla', {
@@ -80,10 +109,13 @@ export async function scheduleProjectEventsCleanup(): Promise<void> {
 
 /** Закрывает только те очереди, которые действительно создавались. */
 export async function closeQueues(): Promise<void> {
-  const opened = [slaQueue, autocloseQueue, projectEventsQueue].filter((queue) => queue !== null);
+  const opened = [slaQueue, autocloseQueue, projectEventsQueue, connectionWatchQueue].filter(
+    (queue) => queue !== null
+  );
   slaQueue = null;
   autocloseQueue = null;
   projectEventsQueue = null;
+  connectionWatchQueue = null;
 
   await Promise.all(opened.map((queue) => queue.close()));
 }

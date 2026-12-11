@@ -107,6 +107,21 @@ describe('queues', () => {
   });
 
   describe('closeQueues', () => {
+    it('should schedule checks every five minutes and persist delayed resend boundaries', async () => {
+      const { scheduleConnectionCheck, scheduleConnectionResend, closeQueues } = await importQueues();
+      await scheduleConnectionCheck();
+      await scheduleConnectionResend(7, new Date('2026-12-11T10:00:00Z'), 300_000);
+      expect(queueConstructor).toHaveBeenCalledWith('connection-watch', expect.anything());
+      expect(queueAdd).toHaveBeenCalledWith('check', {}, {
+        repeat: { every: 300_000 }, jobId: 'connection-watch-check',
+      });
+      expect(queueAdd).toHaveBeenCalledWith('resend', {
+        projectId: 7, brokenAt: '2026-12-11T10:00:00.000Z',
+      }, { delay: 300_000 });
+      await closeQueues();
+      expect(queueClose).toHaveBeenCalledTimes(1);
+    });
+
     it('should not create queues that were never used', async () => {
       const { closeQueues } = await importQueues();
 

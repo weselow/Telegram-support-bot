@@ -45,6 +45,11 @@ vi.mock('../jobs/index.js', () => ({
   closeQueues: vi.fn(step('closeQueues')),
 }));
 
+vi.mock('../jobs/connection-watch.worker.js', () => ({
+  startConnectionWatchWorker: vi.fn(() => { calls.push('startConnectionWatchWorker'); }),
+  stopConnectionWatchWorker: vi.fn(step('stopConnectionWatchWorker')),
+}));
+
 vi.mock('../http/server.js', () => ({
   startHttpServer: vi.fn(step('startHttpServer')),
   stopHttpServer: vi.fn(step('stopHttpServer')),
@@ -86,6 +91,7 @@ describe('index', () => {
       await startApp();
 
       expect(calls.indexOf('startWorkers')).toBeGreaterThan(calls.indexOf('startBots'));
+      expect(calls.indexOf('startConnectionWatchWorker')).toBeGreaterThan(calls.indexOf('startBots'));
     });
   });
 
@@ -101,6 +107,8 @@ describe('index', () => {
 
       expect(calls.indexOf('stopWorkers')).toBeGreaterThanOrEqual(0);
       expect(calls.indexOf('stopWorkers')).toBeLessThan(calls.indexOf('stopBots'));
+      expect(calls.indexOf('stopConnectionWatchWorker')).toBeGreaterThanOrEqual(0);
+      expect(calls.indexOf('stopConnectionWatchWorker')).toBeLessThan(calls.indexOf('stopBots'));
       expect(calls.indexOf('closeQueues')).toBeGreaterThan(calls.indexOf('stopBots'));
     });
   });

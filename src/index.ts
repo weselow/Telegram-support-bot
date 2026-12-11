@@ -6,6 +6,10 @@ import { connectDatabase, disconnectDatabase } from './db/client.js';
 import { closeQueues, startWorkers, stopWorkers } from './jobs/index.js';
 import { startHttpServer, stopHttpServer } from './http/server.js';
 import { captureError } from './config/sentry.js';
+import {
+  startConnectionWatchWorker,
+  stopConnectionWatchWorker,
+} from './jobs/connection-watch.worker.js';
 
 async function main(): Promise<void> {
   logger.info('Telegram Support Bot starting...');
@@ -23,6 +27,7 @@ async function main(): Promise<void> {
   // Очереди — после реестра ботов: задача, чей срок истёк, пока приложение стояло,
   // берётся сразу и должна найти стол поддержки своего проекта
   startWorkers();
+  startConnectionWatchWorker();
   logger.info('Job workers started');
 
   await startHttpServer();
@@ -39,6 +44,7 @@ async function shutdown(): Promise<void> {
     await stopHttpServer();
     // Обработчики очередей — до ботов: задача, взятая в работу, доделывается, пока реестр полон
     await stopWorkers();
+    await stopConnectionWatchWorker();
     await stopBots();
     await stopServiceBot();
     // Очереди — после ботов: доработка принятых обновлений может ставить таймеры SLA

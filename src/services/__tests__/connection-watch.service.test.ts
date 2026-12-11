@@ -8,6 +8,9 @@ import { projectEventRepository } from '../../db/repositories/project-event.repo
 import { getProjectBot } from '../../bot/bot-registry.js';
 import { getServiceBot } from '../../bot/service-bot.js';
 import { logger } from '../../utils/logger.js';
+import { scheduleConnectionResend } from '../../jobs/queues.js';
+
+vi.mock('../../jobs/queues.js', () => ({ scheduleConnectionResend: vi.fn() }));
 
 vi.mock('../../db/repositories/telegram-connection.repository.js', () => ({
   telegramConnectionRepository: { changeStatus: vi.fn(), findByProjectId: vi.fn() },
@@ -183,6 +186,30 @@ describe('connection-watch.service', () => {
     await setConnectionStatus(7, 'ACTIVE', 'my_chat_member');
     expect(projectEventRepository.record).not.toHaveBeenCalled();
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('should enqueue the original break time once for two restore events', async () => {
+    const brokenAt = new Date('2026-12-11T10:00:00Z');
+    vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue({
+      status: 'GROUP_LOST', statusChangedAt: brokenAt,
+    } as never);
+    vi.mocked(telegramConnectionRepository.changeStatus)
+      .mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    await setConnectionStatus(7, 'ACTIVE', 'my_chat_member');
+    await setConnectionStatus(7, 'ACTIVE', 'my_chat_member');
+
+    expect(scheduleConnectionResend).toHaveBeenCalledExactlyOnceWith(7, brokenAt);
+    expect(telegramConnectionRepository.findByProjectId.mock.invocationCallOrder[0])
+      .toBeLessThan(telegramConnectionRepository.changeStatus.mock.invocationCallOrder[0]!);
+  });
+
+  it('should not guess a break time when the saved timestamp is missing', async () => {
+    vi.mocked(telegramConnectionRepository.findByProjectId).mockResolvedValue({
+      status: 'GROUP_LOST', statusChangedAt: null,
+    } as never);
+    await setConnectionStatus(7, 'ACTIVE', 'my_chat_member');
+    expect(scheduleConnectionResend).not.toHaveBeenCalled();
   });
 
   describe('checkProjectConnection', () => {
