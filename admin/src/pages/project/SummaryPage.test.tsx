@@ -23,6 +23,14 @@ function openSummary(answers: Record<string, FakeAnswer | FakeAnswer[]> = {}) {
   return fetchMock
 }
 
+/** Сводка без обращений; связь — в состоянии connection. */
+function openEmptySummary(connection: unknown) {
+  openSummary({
+    [`GET ${PATH}`]: ok({ ...summary, tickets: 0, newLeads: 0, avgFirstReplySeconds: null, answeredBeforeReminderShare: null, connection }),
+    'GET /api/admin/projects/5/tickets': ok({ tickets: [], total: 0 }),
+  })
+}
+
 describe('SummaryPage', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
@@ -64,6 +72,22 @@ describe('SummaryPage', () => {
     expect(screen.queryByText('null')).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Ключевые числа' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Обращения по дням' })).not.toBeInTheDocument()
+  })
+
+  it('should show the heading of the empty state while the connection works', async () => {
+    openEmptySummary(summary.connection)
+    expect(await screen.findByRole('heading', { name: 'Всё подключено, ждём первое обращение' })).toBeInTheDocument()
+    expect(screen.getByText(/Здесь появятся числа/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['absent', null],
+    ['GROUP_LOST', { status: 'GROUP_LOST', statusChangedAt: null }],
+    ['TOKEN_REVOKED', { status: 'TOKEN_REVOKED', statusChangedAt: null }],
+  ] as const)('should show the empty state without the heading while the connection is %s', async (_name, connection) => {
+    openEmptySummary(connection)
+    expect(await screen.findByText(/Здесь появятся числа/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Всё подключено, ждём первое обращение' })).not.toBeInTheDocument()
   })
 
   it('should show an error and reload the summary', async () => {

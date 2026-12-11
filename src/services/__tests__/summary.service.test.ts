@@ -78,6 +78,15 @@ describe('summary.service', () => {
     expect(dayQuery.values).toContain('Europe/Saratov');
   });
 
+  it.each([
+    ['7d', '2026-12-04T12:00:00Z'],
+    ['30d', '2026-11-11T12:00:00Z'],
+  ] as const)('should end the previous %s period a whole period before now', async (period, previousEnd) => {
+    await getSummary(project, period, now);
+    const query = vi.mocked(prisma.$queryRaw).mock.calls[0]?.[0] as { values: unknown[] };
+    expect(query.values).toContainEqual(new Date(previousEnd));
+  });
+
   it.each([null, '', 'неизвестно'])('should use the default for timezone %s', async (timezone) => {
     const result = await getSummary({ ...project, timezone }, '7d', now);
     expect(result.timezone).toBe(defaultSettings.timezone);
