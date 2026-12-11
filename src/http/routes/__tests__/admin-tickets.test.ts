@@ -168,6 +168,7 @@ function message(overrides: Partial<MessageMap> = {}): MessageMap {
     mediaDuration: null,
     deliveryStatus: 'DELIVERED',
     deliveryError: null,
+    deliveryStartedAt: null,
     isInternal: false,
     authorTgUserId: null,
     authorName: null,
@@ -349,7 +350,11 @@ describe('admin-tickets', () => {
       }>();
       expect(data.ticket).toMatchObject({ id: 'u-1', delivery: 'failed', hasTopic: true, messageCount: 2 });
       expect(data.messages.map((m) => m.isInternal)).toEqual([false, true, false]);
-      expect(data.messages[1]).toMatchObject({ authorName: 'Ольга', delivery: 'delivered' });
+      expect(data.messages[1]).toMatchObject({
+        authorName: 'Ольга',
+        delivery: 'delivered',
+        deliveryStartedAt: null,
+      });
       expect(data.messages[2]).toMatchObject({
         text: '',
         mediaType: 'PHOTO',

@@ -58,6 +58,8 @@ export interface TicketMessageView {
   mediaDuration: number | null;
   delivery: DeliveryView;
   deliveryError: string | null;
+  /** Когда сообщение стало «доставляется» (ISO); null — неизвестно, у старых записей */
+  deliveryStartedAt: string | null;
   isInternal: boolean;
   authorName: string | null;
   createdAt: string;
@@ -159,6 +161,7 @@ function toMessageView(record: MessageMap, projectId: number): TicketMessageView
     mediaDuration: record.mediaDuration,
     delivery: deliveryOf(record.deliveryStatus),
     deliveryError: record.deliveryError,
+    deliveryStartedAt: record.deliveryStartedAt?.toISOString() ?? null,
     isInternal: record.isInternal,
     authorName: record.authorName,
     createdAt: record.createdAt.toISOString(),

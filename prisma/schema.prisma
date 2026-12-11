@@ -320,6 +320,8 @@ model MessageMap {
   // Доставка. NULL — запись сделана до появления отметки доставки
   deliveryStatus DeliveryStatus? @map("delivery_status")
   deliveryError  String?         @map("delivery_error")
+  // Когда сообщение стало «доставляется» (отправка или повтор); только для показа срока
+  deliveryStartedAt DateTime? @map("delivery_started_at")
 
   // Заметка для своих (// или #internal): посетителю не показывается никогда
   isInternal     Boolean @default(false) @map("is_internal")

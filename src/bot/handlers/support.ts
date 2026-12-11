@@ -13,6 +13,7 @@ import type {
 } from '../../services/reply.service.js';
 import { autoChangeStatus } from '../../services/status.service.js';
 import { cancelAllSlaTimers } from '../../services/sla.service.js';
+import { extractStoredContent } from '../../utils/media.js';
 import { messages, formatMessage } from '../../config/messages.js';
 import { logger } from '../../utils/logger.js';
 import { captureError, addBreadcrumb } from '../../config/sentry.js';
@@ -176,6 +177,41 @@ async function buildSupportReply(userId: string, message: Message): Promise<Supp
   return record ? { ...reply, replyTo: record } : reply;
 }
 
+/** Заметка для своих: посетителю не уходит */
+export function isInternalNote(text: string): boolean {
+  return text.startsWith('//') || text.startsWith('#internal');
+}
+
+/** Имя сотрудника для переписки в кабинете */
+function staffName(from: NonNullable<Message['from']>): string {
+  const full = [from.first_name, from.last_name].filter(Boolean).join(' ');
+  if (full !== '') {
+    return full;
+  }
+  return from.username ?? String(from.id);
+}
+
+/** Записать заметку в историю с отметкой isInternal; отказ базы — в журнал и Sentry, обработчик не падает */
+async function saveInternalNote(
+  userId: string,
+  topicId: number,
+  message: Message,
+  from: NonNullable<Message['from']>
+): Promise<void> {
+  try {
+    await messageRepository.createInternalNote({
+      userId,
+      topicMessageId: message.message_id,
+      ...extractStoredContent(message),
+      authorTgUserId: BigInt(from.id),
+      authorName: staffName(from),
+    });
+  } catch (error) {
+    captureError(error, { topicId, userId, action: 'saveInternalNote' });
+    logger.error({ error, topicId, userId }, 'Failed to save internal note');
+  }
+}
+
 export async function supportMessageHandler(ctx: BotContext): Promise<void> {
   if (!ctx.from || !ctx.message) {
     return;
@@ -193,16 +229,17 @@ export async function supportMessageHandler(ctx: BotContext): Promise<void> {
     return;
   }
 
-  // Filter internal messages (not forwarded to user)
-  const text = ctx.message.text ?? ctx.message.caption ?? '';
-  if (text.startsWith('//') || text.startsWith('#internal')) {
-    return;
-  }
-
   // Find user by topic ID
   const user = await findUserByTopicId(ctx.project.projectId, topicId);
   if (!user) {
     logger.warn({ topicId }, 'No user found for topic');
+    return;
+  }
+
+  // Internal notes are kept for the admin panel but never forwarded to the user
+  const text = ctx.message.text ?? ctx.message.caption ?? '';
+  if (isInternalNote(text)) {
+    await saveInternalNote(user.id, topicId, ctx.message, ctx.from);
     return;
   }
 

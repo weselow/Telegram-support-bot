@@ -41,6 +41,7 @@ function buildRecordData(visitorId: string, reply: SupportReply): CreateWebMessa
     mediaType: reply.mediaType,
     mediaDuration: reply.mediaDuration,
     deliveryStatus: 'PENDING',
+    deliveryStartedAt: new Date(),
   };
 }
 

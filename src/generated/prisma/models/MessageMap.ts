@@ -53,6 +53,7 @@ export type MessageMapMinAggregateOutputType = {
   mediaDuration: number | null
   deliveryStatus: $Enums.DeliveryStatus | null
   deliveryError: string | null
+  deliveryStartedAt: Date | null
   isInternal: boolean | null
   authorTgUserId: bigint | null
   authorName: string | null
@@ -72,6 +73,7 @@ export type MessageMapMaxAggregateOutputType = {
   mediaDuration: number | null
   deliveryStatus: $Enums.DeliveryStatus | null
   deliveryError: string | null
+  deliveryStartedAt: Date | null
   isInternal: boolean | null
   authorTgUserId: bigint | null
   authorName: string | null
@@ -91,6 +93,7 @@ export type MessageMapCountAggregateOutputType = {
   mediaDuration: number
   deliveryStatus: number
   deliveryError: number
+  deliveryStartedAt: number
   isInternal: number
   authorTgUserId: number
   authorName: number
@@ -126,6 +129,7 @@ export type MessageMapMinAggregateInputType = {
   mediaDuration?: true
   deliveryStatus?: true
   deliveryError?: true
+  deliveryStartedAt?: true
   isInternal?: true
   authorTgUserId?: true
   authorName?: true
@@ -145,6 +149,7 @@ export type MessageMapMaxAggregateInputType = {
   mediaDuration?: true
   deliveryStatus?: true
   deliveryError?: true
+  deliveryStartedAt?: true
   isInternal?: true
   authorTgUserId?: true
   authorName?: true
@@ -164,6 +169,7 @@ export type MessageMapCountAggregateInputType = {
   mediaDuration?: true
   deliveryStatus?: true
   deliveryError?: true
+  deliveryStartedAt?: true
   isInternal?: true
   authorTgUserId?: true
   authorName?: true
@@ -270,6 +276,7 @@ export type MessageMapGroupByOutputType = {
   mediaDuration: number | null
   deliveryStatus: $Enums.DeliveryStatus | null
   deliveryError: string | null
+  deliveryStartedAt: Date | null
   isInternal: boolean
   authorTgUserId: bigint | null
   authorName: string | null
@@ -312,6 +319,7 @@ export type MessageMapWhereInput = {
   mediaDuration?: Prisma.IntNullableFilter<"MessageMap"> | number | null
   deliveryStatus?: Prisma.EnumDeliveryStatusNullableFilter<"MessageMap"> | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.StringNullableFilter<"MessageMap"> | string | null
+  deliveryStartedAt?: Prisma.DateTimeNullableFilter<"MessageMap"> | Date | string | null
   isInternal?: Prisma.BoolFilter<"MessageMap"> | boolean
   authorTgUserId?: Prisma.BigIntNullableFilter<"MessageMap"> | bigint | number | null
   authorName?: Prisma.StringNullableFilter<"MessageMap"> | string | null
@@ -332,6 +340,7 @@ export type MessageMapOrderByWithRelationInput = {
   mediaDuration?: Prisma.SortOrderInput | Prisma.SortOrder
   deliveryStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   deliveryError?: Prisma.SortOrderInput | Prisma.SortOrder
+  deliveryStartedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   isInternal?: Prisma.SortOrder
   authorTgUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   authorName?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -357,6 +366,7 @@ export type MessageMapWhereUniqueInput = Prisma.AtLeast<{
   mediaDuration?: Prisma.IntNullableFilter<"MessageMap"> | number | null
   deliveryStatus?: Prisma.EnumDeliveryStatusNullableFilter<"MessageMap"> | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.StringNullableFilter<"MessageMap"> | string | null
+  deliveryStartedAt?: Prisma.DateTimeNullableFilter<"MessageMap"> | Date | string | null
   isInternal?: Prisma.BoolFilter<"MessageMap"> | boolean
   authorTgUserId?: Prisma.BigIntNullableFilter<"MessageMap"> | bigint | number | null
   authorName?: Prisma.StringNullableFilter<"MessageMap"> | string | null
@@ -377,6 +387,7 @@ export type MessageMapOrderByWithAggregationInput = {
   mediaDuration?: Prisma.SortOrderInput | Prisma.SortOrder
   deliveryStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   deliveryError?: Prisma.SortOrderInput | Prisma.SortOrder
+  deliveryStartedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   isInternal?: Prisma.SortOrder
   authorTgUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   authorName?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -404,6 +415,7 @@ export type MessageMapScalarWhereWithAggregatesInput = {
   mediaDuration?: Prisma.IntNullableWithAggregatesFilter<"MessageMap"> | number | null
   deliveryStatus?: Prisma.EnumDeliveryStatusNullableWithAggregatesFilter<"MessageMap"> | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.StringNullableWithAggregatesFilter<"MessageMap"> | string | null
+  deliveryStartedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"MessageMap"> | Date | string | null
   isInternal?: Prisma.BoolWithAggregatesFilter<"MessageMap"> | boolean
   authorTgUserId?: Prisma.BigIntNullableWithAggregatesFilter<"MessageMap"> | bigint | number | null
   authorName?: Prisma.StringNullableWithAggregatesFilter<"MessageMap"> | string | null
@@ -422,6 +434,7 @@ export type MessageMapCreateInput = {
   mediaDuration?: number | null
   deliveryStatus?: $Enums.DeliveryStatus | null
   deliveryError?: string | null
+  deliveryStartedAt?: Date | string | null
   isInternal?: boolean
   authorTgUserId?: bigint | number | null
   authorName?: string | null
@@ -442,6 +455,7 @@ export type MessageMapUncheckedCreateInput = {
   mediaDuration?: number | null
   deliveryStatus?: $Enums.DeliveryStatus | null
   deliveryError?: string | null
+  deliveryStartedAt?: Date | string | null
   isInternal?: boolean
   authorTgUserId?: bigint | number | null
   authorName?: string | null
@@ -460,6 +474,7 @@ export type MessageMapUpdateInput = {
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deliveryStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   isInternal?: Prisma.BoolFieldUpdateOperationsInput | boolean
   authorTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   authorName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -480,6 +495,7 @@ export type MessageMapUncheckedUpdateInput = {
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deliveryStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   isInternal?: Prisma.BoolFieldUpdateOperationsInput | boolean
   authorTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   authorName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -499,6 +515,7 @@ export type MessageMapCreateManyInput = {
   mediaDuration?: number | null
   deliveryStatus?: $Enums.DeliveryStatus | null
   deliveryError?: string | null
+  deliveryStartedAt?: Date | string | null
   isInternal?: boolean
   authorTgUserId?: bigint | number | null
   authorName?: string | null
@@ -517,6 +534,7 @@ export type MessageMapUpdateManyMutationInput = {
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deliveryStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   isInternal?: Prisma.BoolFieldUpdateOperationsInput | boolean
   authorTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   authorName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -536,6 +554,7 @@ export type MessageMapUncheckedUpdateManyInput = {
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deliveryStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   isInternal?: Prisma.BoolFieldUpdateOperationsInput | boolean
   authorTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   authorName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -575,6 +594,7 @@ export type MessageMapCountOrderByAggregateInput = {
   mediaDuration?: Prisma.SortOrder
   deliveryStatus?: Prisma.SortOrder
   deliveryError?: Prisma.SortOrder
+  deliveryStartedAt?: Prisma.SortOrder
   isInternal?: Prisma.SortOrder
   authorTgUserId?: Prisma.SortOrder
   authorName?: Prisma.SortOrder
@@ -601,6 +621,7 @@ export type MessageMapMaxOrderByAggregateInput = {
   mediaDuration?: Prisma.SortOrder
   deliveryStatus?: Prisma.SortOrder
   deliveryError?: Prisma.SortOrder
+  deliveryStartedAt?: Prisma.SortOrder
   isInternal?: Prisma.SortOrder
   authorTgUserId?: Prisma.SortOrder
   authorName?: Prisma.SortOrder
@@ -620,6 +641,7 @@ export type MessageMapMinOrderByAggregateInput = {
   mediaDuration?: Prisma.SortOrder
   deliveryStatus?: Prisma.SortOrder
   deliveryError?: Prisma.SortOrder
+  deliveryStartedAt?: Prisma.SortOrder
   isInternal?: Prisma.SortOrder
   authorTgUserId?: Prisma.SortOrder
   authorName?: Prisma.SortOrder
@@ -703,6 +725,7 @@ export type MessageMapCreateWithoutUserInput = {
   mediaDuration?: number | null
   deliveryStatus?: $Enums.DeliveryStatus | null
   deliveryError?: string | null
+  deliveryStartedAt?: Date | string | null
   isInternal?: boolean
   authorTgUserId?: bigint | number | null
   authorName?: string | null
@@ -721,6 +744,7 @@ export type MessageMapUncheckedCreateWithoutUserInput = {
   mediaDuration?: number | null
   deliveryStatus?: $Enums.DeliveryStatus | null
   deliveryError?: string | null
+  deliveryStartedAt?: Date | string | null
   isInternal?: boolean
   authorTgUserId?: bigint | number | null
   authorName?: string | null
@@ -769,6 +793,7 @@ export type MessageMapScalarWhereInput = {
   mediaDuration?: Prisma.IntNullableFilter<"MessageMap"> | number | null
   deliveryStatus?: Prisma.EnumDeliveryStatusNullableFilter<"MessageMap"> | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.StringNullableFilter<"MessageMap"> | string | null
+  deliveryStartedAt?: Prisma.DateTimeNullableFilter<"MessageMap"> | Date | string | null
   isInternal?: Prisma.BoolFilter<"MessageMap"> | boolean
   authorTgUserId?: Prisma.BigIntNullableFilter<"MessageMap"> | bigint | number | null
   authorName?: Prisma.StringNullableFilter<"MessageMap"> | string | null
@@ -787,6 +812,7 @@ export type MessageMapCreateManyUserInput = {
   mediaDuration?: number | null
   deliveryStatus?: $Enums.DeliveryStatus | null
   deliveryError?: string | null
+  deliveryStartedAt?: Date | string | null
   isInternal?: boolean
   authorTgUserId?: bigint | number | null
   authorName?: string | null
@@ -805,6 +831,7 @@ export type MessageMapUpdateWithoutUserInput = {
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deliveryStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   isInternal?: Prisma.BoolFieldUpdateOperationsInput | boolean
   authorTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   authorName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -823,6 +850,7 @@ export type MessageMapUncheckedUpdateWithoutUserInput = {
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deliveryStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   isInternal?: Prisma.BoolFieldUpdateOperationsInput | boolean
   authorTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   authorName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -841,6 +869,7 @@ export type MessageMapUncheckedUpdateManyWithoutUserInput = {
   mediaDuration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   deliveryStatus?: Prisma.NullableEnumDeliveryStatusFieldUpdateOperationsInput | $Enums.DeliveryStatus | null
   deliveryError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deliveryStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   isInternal?: Prisma.BoolFieldUpdateOperationsInput | boolean
   authorTgUserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   authorName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -862,6 +891,7 @@ export type MessageMapSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   mediaDuration?: boolean
   deliveryStatus?: boolean
   deliveryError?: boolean
+  deliveryStartedAt?: boolean
   isInternal?: boolean
   authorTgUserId?: boolean
   authorName?: boolean
@@ -882,6 +912,7 @@ export type MessageMapSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   mediaDuration?: boolean
   deliveryStatus?: boolean
   deliveryError?: boolean
+  deliveryStartedAt?: boolean
   isInternal?: boolean
   authorTgUserId?: boolean
   authorName?: boolean
@@ -902,6 +933,7 @@ export type MessageMapSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   mediaDuration?: boolean
   deliveryStatus?: boolean
   deliveryError?: boolean
+  deliveryStartedAt?: boolean
   isInternal?: boolean
   authorTgUserId?: boolean
   authorName?: boolean
@@ -922,13 +954,14 @@ export type MessageMapSelectScalar = {
   mediaDuration?: boolean
   deliveryStatus?: boolean
   deliveryError?: boolean
+  deliveryStartedAt?: boolean
   isInternal?: boolean
   authorTgUserId?: boolean
   authorName?: boolean
   createdAt?: boolean
 }
 
-export type MessageMapOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "dmMessageId" | "topicMessageId" | "direction" | "channel" | "text" | "mediaFileId" | "mediaType" | "mediaDuration" | "deliveryStatus" | "deliveryError" | "isInternal" | "authorTgUserId" | "authorName" | "createdAt", ExtArgs["result"]["messageMap"]>
+export type MessageMapOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "dmMessageId" | "topicMessageId" | "direction" | "channel" | "text" | "mediaFileId" | "mediaType" | "mediaDuration" | "deliveryStatus" | "deliveryError" | "deliveryStartedAt" | "isInternal" | "authorTgUserId" | "authorName" | "createdAt", ExtArgs["result"]["messageMap"]>
 export type MessageMapInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
 }
@@ -957,6 +990,7 @@ export type $MessageMapPayload<ExtArgs extends runtime.Types.Extensions.Internal
     mediaDuration: number | null
     deliveryStatus: $Enums.DeliveryStatus | null
     deliveryError: string | null
+    deliveryStartedAt: Date | null
     isInternal: boolean
     authorTgUserId: bigint | null
     authorName: string | null
@@ -1397,6 +1431,7 @@ export interface MessageMapFieldRefs {
   readonly mediaDuration: Prisma.FieldRef<"MessageMap", 'Int'>
   readonly deliveryStatus: Prisma.FieldRef<"MessageMap", 'DeliveryStatus'>
   readonly deliveryError: Prisma.FieldRef<"MessageMap", 'String'>
+  readonly deliveryStartedAt: Prisma.FieldRef<"MessageMap", 'DateTime'>
   readonly isInternal: Prisma.FieldRef<"MessageMap", 'Boolean'>
   readonly authorTgUserId: Prisma.FieldRef<"MessageMap", 'BigInt'>
   readonly authorName: Prisma.FieldRef<"MessageMap", 'String'>
