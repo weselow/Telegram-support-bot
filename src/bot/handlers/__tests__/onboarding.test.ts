@@ -8,6 +8,8 @@ import {
 } from '../onboarding.js';
 import { messages } from '../../../config/messages.js';
 
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn(), recordTelegramFailure: vi.fn() }));
+
 vi.mock('../../../services/onboarding.service.js', () => ({
   getOnboardingState: vi.fn(),
   setOnboardingState: vi.fn(),

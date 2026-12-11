@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { record, serverError, captureError } = vi.hoisted(() => ({
-  record: vi.fn(), serverError: vi.fn(), captureError: vi.fn(),
+const { record, captureError } = vi.hoisted(() => ({
+  record: vi.fn(), captureError: vi.fn(),
 }));
 vi.mock('../../db/repositories/project-event.repository.js', () => ({
   projectEventRepository: { record },
 }));
-vi.mock('../../utils/logger.js', () => ({ logger: { error: serverError } }));
+vi.mock('../../utils/logger.js', () => ({ logger: { error: vi.fn() } }));
 vi.mock('../../config/sentry.js', () => ({ captureError }));
 
 import { recordProjectEvent, recordTelegramFailure } from '../project-event.service.js';
@@ -18,7 +18,7 @@ describe('project-event.service', () => {
   });
 
   it('should store only our text for a token revoked event, not the raw Telegram description', async () => {
-    await recordTelegramFailure(7, { error_code: 401, description: 'secret-token: чужие данные' });
+    await recordTelegramFailure(7, { error_code: 401, description: 'secret-token: чужие данные' }, 'group');
     expect(record).toHaveBeenCalledWith(7, expect.objectContaining({
       kind: 'BOT', code: 'TOKEN_REVOKED', severity: 'ERROR',
       message: 'Токен бота отозван. Подключите бота снова.',
@@ -26,16 +26,40 @@ describe('project-event.service', () => {
     expect(JSON.stringify(record.mock.calls)).not.toContain('secret-token');
   });
 
-  it('should not write a project event when the visitor blocked the bot', async () => {
-    await recordTelegramFailure(7, { error_code: 403, description: 'Forbidden: bot was blocked by the user' });
+  it.each([
+    'Forbidden: bot was blocked by the user',
+    'Forbidden: user is deactivated',
+    "Forbidden: bot can't initiate conversation with a user",
+  ])('should not write a project event for 403 on the visitor side: %s', async (description) => {
+    await recordTelegramFailure(7, { error_code: 403, description }, 'visitor');
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('should log the raw Telegram error to the server journal only', async () => {
-    const error = { error_code: 429, description: 'secret-token: retry later' };
-    await recordTelegramFailure(7, error);
-    expect(serverError).toHaveBeenCalledWith(expect.objectContaining({ error }), expect.any(String));
+  it('should write GROUP_ACCESS_LOST for 403 on the group side', async () => {
+    await recordTelegramFailure(7, { error_code: 403, description: 'Forbidden: bot was kicked' }, 'group');
+    expect(record).toHaveBeenCalledWith(7, expect.objectContaining({ kind: 'GROUP', code: 'GROUP_ACCESS_LOST', severity: 'ERROR' }));
+  });
+
+  it('should write TOKEN_REVOKED for 404', async () => {
+    await recordTelegramFailure(7, { error_code: 404, description: 'Not Found' }, 'group');
+    expect(record).toHaveBeenCalledWith(7, expect.objectContaining({ kind: 'BOT', code: 'TOKEN_REVOKED' }));
+  });
+
+  it('should write RATE_LIMITED as a warning for 429', async () => {
+    await recordTelegramFailure(7, { error_code: 429, description: 'secret-token: retry later' }, 'visitor');
+    expect(record).toHaveBeenCalledWith(7, expect.objectContaining({
+      kind: 'DELIVERY', code: 'RATE_LIMITED', severity: 'WARNING',
+    }));
     expect(JSON.stringify(record.mock.calls)).not.toContain('secret-token');
+  });
+
+  it.each([
+    ['a 500 error', { error_code: 500 }],
+    ['an error without a code', new Error('network down')],
+    ['a non-object', 'boom'],
+  ])('should write DELIVERY_FAILED for %s', async (_name, error) => {
+    await recordTelegramFailure(7, error, 'group');
+    expect(record).toHaveBeenCalledWith(7, expect.objectContaining({ kind: 'DELIVERY', code: 'DELIVERY_FAILED', severity: 'ERROR' }));
   });
 
   it('should not fail delivery when writing the event fails', async () => {

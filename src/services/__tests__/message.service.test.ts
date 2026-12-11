@@ -67,7 +67,7 @@ describe('message.service', () => {
       mockApi.sendMessage.mockRejectedValueOnce(failure);
       await expect(showToSupport(desk, tgVisitor, 50, { channel: 'TELEGRAM', text: 'Привет' }))
         .rejects.toBe(failure);
-      expect(recordTelegramFailure).toHaveBeenCalledWith(7, failure);
+      expect(recordTelegramFailure).toHaveBeenCalledWith(7, failure, 'group');
     });
 
     function fromTelegram(message: Partial<Message>): VisitorMessage {

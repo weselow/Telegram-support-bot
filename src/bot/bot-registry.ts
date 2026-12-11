@@ -139,7 +139,7 @@ async function handleInitFailure(error: unknown, context: ConnectionContext): Pr
   if (error instanceof GrammyError && REVOKED_TOKEN_CODES.has(error.error_code)) {
     logger.warn({ ...context, code: error.error_code }, 'Bot token revoked, bot not started');
     await markTokenRevoked(context);
-    await recordTelegramFailure(context.projectId, error);
+    await recordTelegramFailure(context.projectId, error, 'group');
     return;
   }
   logger.error(

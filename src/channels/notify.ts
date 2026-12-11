@@ -22,7 +22,7 @@ export async function notifyVisitorChannels(
     try {
       await notify(visitorChannels[name]);
     } catch (error) {
-      await recordTelegramFailure(visitor.projectId, error);
+      await recordTelegramFailure(visitor.projectId, error, 'visitor');
       captureError(error, { userId: visitor.id, channel: name, action });
       logger.error(
         { error, userId: visitor.id, channel: name, action },

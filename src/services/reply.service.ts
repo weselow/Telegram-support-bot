@@ -188,7 +188,7 @@ export async function deliverRecordedReply(
     const outcome = await deliverToChannel(channel, visitor, reply, record);
     outcomes.push(outcome);
     if (outcome.status === 'failed') {
-      await recordTelegramFailure(visitor.projectId, outcome.error);
+      await recordTelegramFailure(visitor.projectId, outcome.error, 'visitor');
     }
     if (outcome.status === 'delivered' && outcome.messageId !== undefined) {
       record = await messageRepository.updateDmMessageId(record.id, outcome.messageId);

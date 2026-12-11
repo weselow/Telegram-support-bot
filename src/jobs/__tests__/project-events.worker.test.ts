@@ -7,7 +7,7 @@ vi.mock('../../db/repositories/project-event.repository.js', () => ({
 
 import { cleanupProjectEvents } from '../project-events.worker.js';
 
-describe('project events cleanup', () => {
+describe('project-events.worker', () => {
   it('should remove only events last seen more than 30 days ago', async () => {
     deleteOlderThan.mockResolvedValue(2);
     const deleted = await cleanupProjectEvents(new Date('2026-12-11T12:00:00Z'));

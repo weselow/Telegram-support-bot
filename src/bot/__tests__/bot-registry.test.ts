@@ -270,7 +270,7 @@ describe('bot-registry', () => {
         expect(telegramConnectionRepository.update).toHaveBeenCalledWith(1, {
           status: 'TOKEN_REVOKED',
         });
-        expect(recordTelegramFailure).toHaveBeenCalledWith(1, expect.objectContaining({ error_code: code }));
+        expect(recordTelegramFailure).toHaveBeenCalledWith(1, expect.objectContaining({ error_code: code }), 'group');
         expect(getProjectBot(1)).toBeNull();
         expect(findWebhookTarget(FIRST_ID)).toBeNull();
         expect(getProjectBot(2)?.botInfo.id).toBe(2);

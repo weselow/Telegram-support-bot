@@ -12,6 +12,7 @@ import {
 } from '../../utils/cors.js';
 import { logger } from '../../utils/logger.js';
 import { recordProjectEvent } from '../../services/project-event.service.js';
+import { checkKeyRateLimit } from '../../services/rate-limit.service.js';
 
 /** Публичный ключ проекта: 'pk_' и 32 шестнадцатеричных знака (правило базы projects_public_key_format) */
 const PUBLIC_KEY_PATTERN = /^pk_[0-9a-f]{32}$/;
@@ -209,6 +210,23 @@ function refuseUnknownKey(request: FastifyRequest, reply: FastifyReply, methods:
 }
 
 /**
+ * Событие журнала «виджет открыт с чужого домена». Источник — внешний запрос, поэтому
+ * не чаще раза в минуту на проект (до записи в базу); вызывать только когда Origin есть.
+ */
+export async function recordForeignOrigin(projectId: number): Promise<void> {
+  const limit = await checkKeyRateLimit(`widget-foreign-origin:${String(projectId)}`, {
+    maxRequests: 1,
+    windowSeconds: 60,
+  });
+  if (!limit.allowed) return;
+  await recordProjectEvent(projectId, {
+    kind: 'WIDGET',
+    code: 'WIDGET_FOREIGN_ORIGIN',
+    severity: 'WARNING',
+  });
+}
+
+/**
  * Проект запроса виджета и заголовки CORS для него. null — запросу отказано,
  * ответ уже отправлен: 404 WIDGET_KEY_UNKNOWN (предварительный запрос — 204),
  * 403 CORS_ERROR или 500. Access-Control-Allow-Origin — всегда сам Origin
@@ -230,7 +248,7 @@ export async function openWidgetRequest(
 
   const origin = request.headers.origin;
   if (origin === undefined || !isOriginAllowedForProject(origin, project)) {
-    await recordProjectEvent(project.id, { kind: 'WIDGET', code: 'WIDGET_FOREIGN_ORIGIN', severity: 'WARNING' });
+    if (origin !== undefined) await recordForeignOrigin(project.id);
     await reply.status(403).send({
       success: false,
       error: { code: 'CORS_ERROR', message: 'Origin not allowed' },

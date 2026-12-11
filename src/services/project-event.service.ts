@@ -27,19 +27,25 @@ export async function recordProjectEvent(projectId: number, event: ProjectEventI
   }
 }
 
-function telegramErrorFields(error: unknown): { error_code?: number; description?: string } {
+function telegramErrorFields(error: unknown): { error_code?: number } {
   if (typeof error !== 'object' || error === null) return {};
-  const value = error as { error_code?: unknown; description?: unknown };
-  return {
-    ...(typeof value.error_code === 'number' ? { error_code: value.error_code } : {}),
-    ...(typeof value.description === 'string' ? { description: value.description } : {}),
-  };
+  const value = error as { error_code?: unknown };
+  return typeof value.error_code === 'number' ? { error_code: value.error_code } : {};
 }
 
-export async function recordTelegramFailure(projectId: number, error: unknown): Promise<void> {
-  const { error_code: status, description = '' } = telegramErrorFields(error);
-  logger.error({ error, projectId }, 'Telegram delivery failed');
-  if (status === 403 && /blocked by the user/i.test(description)) return;
+/**
+ * Событие журнала по отказу Telegram. side — чья сторона отказала: 'group' — группа
+ * поддержки и бот проекта, 'visitor' — личка посетителя. 403 со стороны посетителя
+ * (заблокировал бота, аккаунт удалён, не писал первым) — дело посетителя, а не проекта:
+ * события нет. Журнал ошибки пишет вызывающий.
+ */
+export async function recordTelegramFailure(
+  projectId: number,
+  error: unknown,
+  side: 'visitor' | 'group'
+): Promise<void> {
+  const { error_code: status } = telegramErrorFields(error);
+  if (status === 403 && side === 'visitor') return;
   if (status === 401 || status === 404) {
     await recordProjectEvent(projectId, { kind: 'BOT', code: 'TOKEN_REVOKED', severity: 'ERROR' });
   } else if (status === 403) {

@@ -360,7 +360,7 @@ describe('reply.service', () => {
       const result = await deliverSupportReply(linkedVisitor, textReply);
 
       expect(webDeliver).toHaveBeenCalledWith(linkedVisitor, textReply, record);
-      expect(recordTelegramFailure).toHaveBeenCalledWith(linkedVisitor.projectId, error);
+      expect(recordTelegramFailure).toHaveBeenCalledWith(linkedVisitor.projectId, error, 'visitor');
       expect(updateDmMessageId).not.toHaveBeenCalled();
       expect(recordDelivery).toHaveBeenCalledWith(
         'map-1',

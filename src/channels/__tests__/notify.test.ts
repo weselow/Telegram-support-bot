@@ -122,7 +122,7 @@ describe('notify', () => {
       ).resolves.toBeUndefined();
 
       expect(webNotify).toHaveBeenCalledTimes(1);
-      expect(recordTelegramFailure).toHaveBeenCalledWith(visitor.projectId, failure);
+      expect(recordTelegramFailure).toHaveBeenCalledWith(visitor.projectId, failure, 'visitor');
       expect(captureError).toHaveBeenCalledWith(failure, {
         userId: 'user-1',
         channel: 'TELEGRAM',

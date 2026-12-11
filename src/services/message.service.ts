@@ -145,7 +145,7 @@ export async function showToSupport(
   try {
     return await sendToSupport(desk, visitor, topicId, message);
   } catch (error) {
-    await recordTelegramFailure(desk.projectId, error);
+    await recordTelegramFailure(desk.projectId, error, 'group');
     throw error;
   }
 }

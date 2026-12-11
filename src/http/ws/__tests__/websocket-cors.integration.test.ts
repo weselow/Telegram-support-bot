@@ -4,8 +4,15 @@ import WebSocket from 'ws';
 import { getTestDatabaseUrl } from '../../../db/__tests__/test-database-url.js';
 import { DEFAULT_PROJECT_ID } from '../../../constants/project.js';
 import { recordProjectEvent } from '../../../services/project-event.service.js';
+import { checkKeyRateLimit } from '../../../services/rate-limit.service.js';
 
 vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
+
+// Настоящий Redis: предел частоты события о чужом домене не должен зависеть от прошлых прогонов
+vi.mock('../../../services/rate-limit.service.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../services/rate-limit.service.js')>();
+  return { ...actual, checkKeyRateLimit: vi.fn(actual.checkKeyRateLimit) };
+});
 
 // Create shared test prisma instance
 const { testPrisma: prisma } = await vi.hoisted(async () => {
@@ -151,6 +158,7 @@ describe('WebSocket CORS Integration', () => {
 
   describe('Origin Validation', () => {
     it('should reject connection with invalid origin', async () => {
+      vi.mocked(checkKeyRateLimit).mockResolvedValueOnce({ allowed: true, remaining: 0, resetInSeconds: 60 });
       const ws = new WebSocket(`${serverAddress}/ws/chat?session=${testSessionId}`, {
         headers: {
           origin: 'https://evil.com',
@@ -227,6 +235,7 @@ describe('WebSocket CORS Integration', () => {
 
       expect(result.code).toBe(4003);
       expect(result.reason).toBe('Origin not allowed');
+      expect(recordProjectEvent).not.toHaveBeenCalled();
     });
   });
 
