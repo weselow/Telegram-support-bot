@@ -10,6 +10,7 @@ import { privateEditHandler, supportEditHandler } from './handlers/edit.js';
 import { privateCallbackHandler } from './handlers/private-callback.js';
 import { contactHandler } from './handlers/phone.js';
 import { historyHandler } from './handlers/history.js';
+import { connectHandler } from './handlers/connect.js';
 import type { BotContext, ProjectScope } from './context.js';
 
 /**
@@ -116,12 +117,13 @@ function registerErrorHandler(instance: Bot<BotContext>, project: Readonly<Proje
 /**
  * Обработчики обновлений и перехват ошибок — одни и те же для бота любого
  * проекта; проект бота каждый обработчик берёт из ctx.project. Первым — проект
- * в контекст, затем отсев чужих групп, /start — раньше общего обработчика
+ * в контекст, затем /connect до отсева чужих групп, /start — раньше общего обработчика
  * сообщений. Внутри лички и внутри группы порядок прежний; между собой они не
  * пересекаются — фильтры по типу чата взаимоисключающие.
  */
 export function registerHandlers(instance: Bot<BotContext>, project: Readonly<ProjectScope>): void {
   instance.use(provideProject(project));
+  instance.command('connect').filter(isGroupChat, connectHandler);
   instance.use(ignoreForeignGroups);
   instance.command('start', startHandler);
   registerSupportGroupHandlers(instance);

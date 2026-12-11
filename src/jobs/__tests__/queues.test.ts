@@ -92,6 +92,20 @@ describe('queues', () => {
     });
   });
 
+  describe('project events cleanup', () => {
+    it('should schedule one daily cleanup with a stable job ID', async () => {
+      const { scheduleProjectEventsCleanup } = await importQueues();
+
+      await scheduleProjectEventsCleanup();
+
+      expect(queueConstructor).toHaveBeenCalledWith('project-events', expect.anything());
+      expect(queueAdd).toHaveBeenCalledWith('cleanup', {}, {
+        repeat: { every: 24 * 60 * 60 * 1000 },
+        jobId: 'project-events-cleanup',
+      });
+    });
+  });
+
   describe('closeQueues', () => {
     it('should not create queues that were never used', async () => {
       const { closeQueues } = await importQueues();

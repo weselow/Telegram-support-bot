@@ -10,6 +10,7 @@ import { userRepository } from '../repositories/user.repository.js';
 import { projectRepository } from '../repositories/project.repository.js';
 import { serviceSettingsRepository } from '../repositories/service-settings.repository.js';
 import { DEFAULT_PROJECT_ID } from '../../constants/project.js';
+import { projectEventRepository } from '../repositories/project-event.repository.js';
 
 const PUBLIC_KEY_FORMAT = /^pk_[0-9a-f]{32}$/;
 
@@ -819,6 +820,19 @@ describe('Repositories Integration Tests', () => {
       expect(settings).toHaveLength(1);
       expect(settings[0]?.texts).toBeNull();
       expect(settings[0]?.substitutions).toBeNull();
+    });
+  });
+
+  describe('project event retention', () => {
+    it('should delete project events older than 30 days', async () => {
+      const now = new Date('2026-12-11T12:00:00Z');
+      await testPrisma.projectEvent.createMany({ data: [
+        { projectId: DEFAULT_PROJECT_ID, severity: 'ERROR', kind: 'DELIVERY', code: 'OLD', message: 'Старая запись', lastOccurredAt: new Date('2026-11-10T12:00:00Z') },
+        { projectId: DEFAULT_PROJECT_ID, severity: 'INFO', kind: 'BOT', code: 'NEW', message: 'Новая запись', lastOccurredAt: new Date('2026-11-12T12:00:00Z') },
+      ] });
+
+      expect(await projectEventRepository.deleteOlderThan(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000))).toBe(1);
+      expect((await testPrisma.projectEvent.findMany()).map((row) => row.code)).toEqual(['NEW']);
     });
   });
 });

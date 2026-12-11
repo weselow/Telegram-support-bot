@@ -8,6 +8,9 @@ import {
   editSupportReply,
   supportReplyFromTopic,
 } from '../reply.service.js';
+import { recordTelegramFailure } from '../project-event.service.js';
+
+vi.mock('../project-event.service.js', () => ({ recordTelegramFailure: vi.fn() }));
 
 vi.mock('../../channels/telegram-visitor.js', () => ({
   telegramVisitor: { deliverReply: vi.fn(), editReply: vi.fn() },
@@ -62,6 +65,7 @@ describe('reply.service', () => {
 
   const linkedVisitor = {
     id: 'user-1',
+    projectId: 1,
     tgUserId: BigInt(999),
     webSessionId: 'session-1',
     topicId: 342,
@@ -69,6 +73,7 @@ describe('reply.service', () => {
 
   const telegramVisitor = {
     id: 'user-1',
+    projectId: 1,
     tgUserId: BigInt(999),
     webSessionId: null,
     topicId: 342,
@@ -355,6 +360,7 @@ describe('reply.service', () => {
       const result = await deliverSupportReply(linkedVisitor, textReply);
 
       expect(webDeliver).toHaveBeenCalledWith(linkedVisitor, textReply, record);
+      expect(recordTelegramFailure).toHaveBeenCalledWith(linkedVisitor.projectId, error, 'visitor');
       expect(updateDmMessageId).not.toHaveBeenCalled();
       expect(recordDelivery).toHaveBeenCalledWith(
         'map-1',

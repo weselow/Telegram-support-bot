@@ -28,7 +28,10 @@ vi.mock('../../../db/repositories/user.repository.js', () => ({
   userRepository: { findByWebSessionId: vi.fn() },
 }));
 
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
+
 vi.mock('../../../services/rate-limit.service.js', () => ({
+  checkKeyRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 0, resetInSeconds: 60 }),
   checkIpRateLimit: vi.fn(),
 }));
 

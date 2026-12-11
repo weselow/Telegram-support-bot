@@ -6,6 +6,8 @@ import { supportMessageHandler } from '../support.js';
 import { messages } from '../../../config/messages.js';
 
 // Mock dependencies
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn(), recordTelegramFailure: vi.fn() }));
+
 vi.mock('../../../services/ticket.service.js', () => ({
   findUserByTopicId: vi.fn(),
 }));

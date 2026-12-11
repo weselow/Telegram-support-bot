@@ -162,7 +162,7 @@ describe('routes', () => {
 
   it.each([
     ['bot', 'Бот, который будет передавать сообщения', 1],
-    ['group', 'Шаг 3. Группа', 2],
+    ['group', 'Группа, куда будут приходить обращения', 2],
     ['snippet', 'Шаг 4. Код на сайт', 3],
     ['first-message', 'Шаг 5. Первое сообщение', 4],
   ])('should mark earlier wizard steps done on %s', async (step, title, index) => {

@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 import type { User } from '../../generated/prisma/client.js';
 import { visitorChannels } from '../index.js';
 import { notifyVisitorChannels } from '../notify.js';
+import { recordTelegramFailure } from '../../services/project-event.service.js';
+
+vi.mock('../../services/project-event.service.js', () => ({ recordTelegramFailure: vi.fn() }));
 
 vi.mock('../../bot/bot-registry.js', () => ({
   getProjectBot: () => ({ api: { sendMessage: vi.fn() } }),
@@ -27,6 +30,7 @@ vi.mock('../../utils/logger.js', () => ({
 function buildVisitor(overrides: Partial<User>): User {
   return {
     id: 'user-1',
+    projectId: 1,
     tgUserId: null,
     tgUsername: null,
     tgFirstName: null,
@@ -118,6 +122,7 @@ describe('notify', () => {
       ).resolves.toBeUndefined();
 
       expect(webNotify).toHaveBeenCalledTimes(1);
+      expect(recordTelegramFailure).toHaveBeenCalledWith(visitor.projectId, failure, 'visitor');
       expect(captureError).toHaveBeenCalledWith(failure, {
         userId: 'user-1',
         channel: 'TELEGRAM',

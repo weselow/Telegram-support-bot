@@ -8,6 +8,7 @@ import type { CreateWebMessageData } from '../db/repositories/message.repository
 import { formatDeliveryError, joinDeliveryErrors } from '../utils/delivery-error.js';
 import { logger } from '../utils/logger.js';
 import { extractStoredContent } from '../utils/media.js';
+import { recordTelegramFailure } from './project-event.service.js';
 
 /**
  * Ответ сотрудника посетителю: доставка во все каналы посетителя и правка доставленного.
@@ -186,6 +187,9 @@ export async function deliverRecordedReply(
   for (const channel of getVisitorChannels(visitor)) {
     const outcome = await deliverToChannel(channel, visitor, reply, record);
     outcomes.push(outcome);
+    if (outcome.status === 'failed') {
+      await recordTelegramFailure(visitor.projectId, outcome.error, 'visitor');
+    }
     if (outcome.status === 'delivered' && outcome.messageId !== undefined) {
       record = await messageRepository.updateDmMessageId(record.id, outcome.messageId);
     }

@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { inspect } from 'node:util';
 import { Api, Bot, GrammyError, HttpError, type BotError, type Context } from 'grammy';
 import type { Update, UserFromGetMe } from 'grammy/types';
+import { recordTelegramFailure } from '../../services/project-event.service.js';
+
+vi.mock('../../services/project-event.service.js', () => ({ recordTelegramFailure: vi.fn() }));
 
 const { env } = vi.hoisted(() => ({
   env: {
@@ -40,6 +43,7 @@ import {
   findWebhookTarget,
   getProjectBot,
   getSupportDesk,
+  setProjectGroup,
   setWebhooks,
   startBots,
   stopBots,
@@ -267,6 +271,7 @@ describe('bot-registry', () => {
         expect(telegramConnectionRepository.update).toHaveBeenCalledWith(1, {
           status: 'TOKEN_REVOKED',
         });
+        expect(recordTelegramFailure).toHaveBeenCalledWith(1, expect.objectContaining({ error_code: code }), 'group');
         expect(getProjectBot(1)).toBeNull();
         expect(findWebhookTarget(FIRST_ID)).toBeNull();
         expect(getProjectBot(2)?.botInfo.id).toBe(2);
@@ -966,6 +971,19 @@ describe('bot-registry', () => {
   });
 
   describe('getSupportDesk', () => {
+    it('should expose a newly linked group to the running bot without restarting it', async () => {
+      await startBots();
+      const running = getProjectBot(2);
+      const scope = vi.mocked(registerHandlers).mock.calls.find(([, project]) => project.projectId === 2)?.[1];
+
+      setProjectGroup(2, -1002000000002);
+
+      expect(getProjectBot(2)).toBe(running);
+      expect(scope?.groupId).toBe(-1002000000002);
+      expect(getSupportDesk(2)?.groupId).toBe(-1002000000002);
+      expect(Api.prototype.getMe).toHaveBeenCalledTimes(2);
+    });
+
     it('should give the bot and the support group of the project', async () => {
       vi.mocked(telegramConnectionRepository.findStartable).mockResolvedValue([
         { ...connection(1, FIRST_ID), groupId: -1001000000001n },

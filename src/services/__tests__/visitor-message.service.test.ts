@@ -7,6 +7,8 @@ import {
   type VisitorMessage,
 } from '../visitor-message.service.js';
 
+vi.mock('../project-event.service.js', () => ({ recordProjectEvent: vi.fn(), recordTelegramFailure: vi.fn() }));
+
 vi.mock('../message.service.js', () => ({
   showToSupport: vi.fn(),
 }));

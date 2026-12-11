@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Account, Project } from '../../../generated/prisma/client.js';
+import { recordProjectEvent } from '../../../services/project-event.service.js';
+
+vi.mock('../../../services/project-event.service.js', () => ({ recordProjectEvent: vi.fn() }));
 
 const { env } = vi.hoisted(() => ({
   env: {
@@ -243,6 +246,9 @@ describe('admin-widget-settings', () => {
       });
 
       expect(response.statusCode).toBe(200);
+      expect(recordProjectEvent).toHaveBeenCalledWith(10, {
+        kind: 'SETTINGS', code: 'WIDGET_SETTINGS_CHANGED', severity: 'INFO',
+      });
       expect(response.json()).toEqual({ success: true, data: SAVED });
       expect(projectRepository.updateWidgetSettings).toHaveBeenCalledWith(10, SAVED);
     });
