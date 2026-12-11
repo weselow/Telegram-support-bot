@@ -35,6 +35,20 @@ export interface CreateWebMessageData {
   mediaDuration?: number | undefined;
   deliveryStatus?: DeliveryStatus | undefined;
   deliveryError?: string | null | undefined;
+  /** Когда сообщение стало «доставляется»; только для показа срока */
+  deliveryStartedAt?: Date | undefined;
+}
+
+/** Заметка сотрудника для своих (// или #internal): посетителю не уходит никогда */
+export interface CreateInternalNoteData {
+  userId: string;
+  topicMessageId: number;
+  text: string;
+  mediaFileId?: string | undefined;
+  mediaType?: MediaType | undefined;
+  mediaDuration?: number | undefined;
+  authorTgUserId: bigint;
+  authorName: string | null;
 }
 
 /**
@@ -116,7 +130,7 @@ export const messageRepository = {
   async claimForResend(id: string): Promise<boolean> {
     const { count } = await prisma.messageMap.updateMany({
       where: { id, deliveryStatus: 'FAILED' },
-      data: { deliveryStatus: 'PENDING', deliveryError: null },
+      data: { deliveryStatus: 'PENDING', deliveryError: null, deliveryStartedAt: new Date() },
     });
     return count === 1;
   },
@@ -151,8 +165,41 @@ export const messageRepository = {
         mediaDuration: data.mediaDuration ?? null,
         deliveryStatus: data.deliveryStatus ?? null,
         deliveryError: data.deliveryError ?? null,
+        deliveryStartedAt: data.deliveryStartedAt ?? null,
       },
     });
+  },
+
+  /** Сохранить заметку для своих: в переписке кабинета видна, посетителю и в его историю не идёт */
+  async createInternalNote(data: CreateInternalNoteData): Promise<MessageMap> {
+    return prisma.messageMap.create({
+      data: {
+        userId: data.userId,
+        topicMessageId: data.topicMessageId,
+        direction: 'SUPPORT_TO_USER',
+        channel: 'TELEGRAM',
+        text: data.text,
+        mediaFileId: data.mediaFileId ?? null,
+        mediaType: data.mediaType ?? null,
+        mediaDuration: data.mediaDuration ?? null,
+        isInternal: true,
+        authorTgUserId: data.authorTgUserId,
+        authorName: data.authorName,
+      },
+    });
+  },
+
+  /** Заметка для своих по сообщению в теме — для правки её текста */
+  async findInternalNoteByTopicMessageId(
+    userId: string,
+    topicMessageId: number
+  ): Promise<MessageMap | null> {
+    return prisma.messageMap.findFirst({ where: { userId, topicMessageId, isInternal: true } });
+  },
+
+  /** Заменить текст заметки после правки в теме */
+  async updateInternalNoteText(id: string, text: string): Promise<MessageMap> {
+    return prisma.messageMap.update({ where: { id }, data: { text } });
   },
 
   /**

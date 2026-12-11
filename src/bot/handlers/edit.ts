@@ -1,3 +1,4 @@
+import { isInternalNote } from './support.js';
 import { supportDeskOf, type BotContext } from '../context.js';
 import { findUserByTgId, findUserByTopicId } from '../../services/ticket.service.js';
 import { editMirroredUserMessage } from '../../services/message.service.js';
@@ -35,6 +36,19 @@ export async function privateEditHandler(ctx: BotContext): Promise<void> {
   }
 }
 
+/** Правка заметки для своих: меняется текст записи, посетителю ничего не уходит */
+async function updateNoteText(userId: string, topicMessageId: number, text: string): Promise<void> {
+  try {
+    const note = await messageRepository.findInternalNoteByTopicMessageId(userId, topicMessageId);
+    if (note) {
+      await messageRepository.updateInternalNoteText(note.id, text);
+    }
+  } catch (error) {
+    logger.error({ error, userId, topicMessageId }, 'Failed to update internal note');
+    captureError(error, { userId, topicMessageId, action: 'updateInternalNote' });
+  }
+}
+
 export async function supportEditHandler(ctx: BotContext): Promise<void> {
   if (!ctx.from || !ctx.editedMessage) {
     return;
@@ -42,12 +56,6 @@ export async function supportEditHandler(ctx: BotContext): Promise<void> {
 
   // Ignore bot's own messages
   if (ctx.from.is_bot) {
-    return;
-  }
-
-  // Filter internal messages (not forwarded to user)
-  const text = ctx.editedMessage.text ?? ctx.editedMessage.caption ?? '';
-  if (text.startsWith('//') || text.startsWith('#internal')) {
     return;
   }
 
@@ -64,6 +72,12 @@ export async function supportEditHandler(ctx: BotContext): Promise<void> {
   }
 
   const topicMessageId = ctx.editedMessage.message_id;
+  const text = ctx.editedMessage.text ?? ctx.editedMessage.caption ?? '';
+  if (isInternalNote(text)) {
+    await updateNoteText(user.id, topicMessageId, text);
+    return;
+  }
+
   try {
     const record = await messageRepository.findByTopicMessageId(user.id, topicMessageId);
     if (!record) {
