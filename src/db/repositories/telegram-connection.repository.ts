@@ -36,6 +36,17 @@ export interface UpdateTelegramConnectionData {
   status?: TelegramConnectionStatus | undefined;
 }
 
+export interface RelinkGroupData {
+  groupId: bigint;
+  groupTitle: string;
+  groupLinkedByTgUserId: bigint;
+}
+
+export interface RelinkGroupResult {
+  previousStatus: TelegramConnectionStatus;
+  topics: { id: string; topicId: number | null }[];
+}
+
 /** Поля со значением undefined в изменение не попадают — в базе они не трогаются */
 function definedOnly<T extends object>(
   fields: T
@@ -92,6 +103,33 @@ async function groupLinkChange(
  * попадёт случайно в ответ API или в журнал вместе с записью.
  */
 export const telegramConnectionRepository = {
+  /** Группа и сброс прежних тем фиксируются вместе; новые темы не затираются. */
+  async relinkGroup(projectId: number, data: RelinkGroupData): Promise<RelinkGroupResult> {
+    return prisma.$transaction(async (tx) => {
+      const previous = await tx.telegramConnection.findUnique({ where: { projectId } });
+      if (!previous) throw new Error(`Project ${String(projectId)} has no Telegram connection`);
+      const changed = previous.groupId !== data.groupId;
+      const topics =
+        changed && previous.groupId !== null
+          ? await tx.user.findMany({
+              where: { projectId, topicId: { not: null } },
+              select: { id: true, topicId: true },
+            })
+          : [];
+      await tx.telegramConnection.update({
+        where: { projectId },
+        data: changed ? { ...data, groupLinkedAt: new Date() } : { groupTitle: data.groupTitle },
+      });
+      if (topics.length > 0) {
+        await tx.user.updateMany({
+          where: { projectId, OR: topics.map(({ id, topicId }) => ({ id, topicId })) },
+          data: { topicId: null, cardMessageId: null },
+        });
+      }
+      return { previousStatus: previous.status, topics };
+    });
+  },
+
   async create(data: CreateTelegramConnectionData): Promise<TelegramConnection> {
     const groupId = data.groupId ?? null;
     return prisma.telegramConnection.create({

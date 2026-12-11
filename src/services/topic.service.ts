@@ -178,6 +178,27 @@ export interface OpenSupportTicketResult {
   created: boolean;
 }
 
+/** Восстановить тему существующего посетителя без приветствия в его канале. */
+export function openTopicForVisitor(
+  desk: SupportDesk,
+  visitor: User
+): Promise<OpenSupportTicketResult> {
+  return openSupportTicket(desk, {
+    visitorKey: visitor.id,
+    topicName:
+      visitor.tgUserId !== null
+        ? `${visitor.tgFirstName ?? ''} (${String(visitor.tgUserId)})`
+        : `Web: ${visitor.webSessionId?.slice(0, 8) ?? ''}`,
+    card: {
+      sourceUrl: visitor.sourceUrl ?? undefined,
+      sourceCity: visitor.sourceCity ?? undefined,
+      sourceIp: visitor.sourceIp ?? undefined,
+    },
+    findVisitor: () => userRepository.findById(visitor.id),
+    saveTopic: (topicId) => userRepository.updateTopicId(visitor.id, topicId),
+  });
+}
+
 /**
  * Часовой пояс для времени на карточке. Он нужен только для показа, а тема уже создана:
  * сбой чтения проекта не должен оставить её без карточки и таймеров, поэтому берётся зона

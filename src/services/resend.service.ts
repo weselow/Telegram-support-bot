@@ -12,6 +12,7 @@ import {
 import { logger } from '../utils/logger.js';
 import { restoreSendableContent, type StoredContent } from '../utils/media.js';
 import { showToSupport } from './message.service.js';
+import { openTopicForVisitor } from './topic.service.js';
 import { deliverRecordedReply, hasNothingToShow } from './reply.service.js';
 
 /**
@@ -89,9 +90,6 @@ async function resendVisitorMessage(
   if (!desk) {
     return markRefused(record, 'TOPIC', 'no_support_desk');
   }
-  if (visitor.topicId === null) {
-    return markRefused(record, 'TOPIC', 'no_topic');
-  }
 
   const attachment =
     content.mediaFileId && content.mediaType
@@ -103,7 +101,11 @@ async function resendVisitorMessage(
       : undefined;
 
   try {
-    const shown = await showToSupport(desk, visitor, visitor.topicId, {
+    const { visitor: currentVisitor, topicId } =
+      visitor.topicId === null
+        ? await openTopicForVisitor(desk, visitor)
+        : { visitor, topicId: visitor.topicId };
+    const shown = await showToSupport(desk, currentVisitor, topicId, {
       channel: record.channel,
       text: content.text,
       attachment,

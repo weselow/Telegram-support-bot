@@ -3,6 +3,7 @@ import type { Api } from 'grammy';
 import type { User } from '../../generated/prisma/client.js';
 import {
   openSupportTicket,
+  openTopicForVisitor,
   sendTicketCard,
   updateTicketCard,
   type OpenSupportTicketOptions,
@@ -31,6 +32,8 @@ vi.mock('../sla.service.js', () => ({
 vi.mock('../../db/repositories/user.repository.js', () => ({
   userRepository: {
     updateCardMessageId: vi.fn(),
+    findById: vi.fn(),
+    updateTopicId: vi.fn(),
   },
 }));
 
@@ -97,6 +100,29 @@ describe('topic.service', () => {
   function editedCardText(): string {
     return api.editMessageText.mock.calls[0]?.[2] as string;
   }
+
+  it.each([
+    [999n, 'Иван', null, 'Иван (999)'],
+    [null, null, 'session-123456', 'Web: session-'],
+  ])('should open a topic for an existing visitor with channel name %s', async (tgUserId, tgFirstName, webSessionId, topicName) => {
+    const { userRepository } = await import('../../db/repositories/user.repository.js');
+    const { acquireLock } = await import('../lock.service.js');
+    const visitor = buildVisitor({ tgUserId, tgFirstName, webSessionId, sourceUrl: 'https://example.com', sourceCity: 'Саратов', sourceIp: '192.0.2.1' });
+    vi.mocked(userRepository.findById).mockResolvedValue(visitor);
+    vi.mocked(userRepository.updateTopicId).mockResolvedValue({ ...visitor, topicId: 200 });
+    vi.mocked(userRepository.updateCardMessageId).mockResolvedValue({ ...visitor, topicId: 200, cardMessageId: 500 });
+
+    const result = await openTopicForVisitor(desk(), visitor);
+
+    expect(acquireLock).toHaveBeenCalledWith('topic:user-1');
+    expect(userRepository.findById).toHaveBeenCalledWith(visitor.id);
+    expect(userRepository.updateTopicId).toHaveBeenCalledWith(visitor.id, 200);
+    expect(api.createForumTopic).toHaveBeenCalledWith(PROJECT_GROUP_ID, topicName);
+    expect(sentCardText()).toContain('https://example.com');
+    expect(sentCardText()).toContain('<code>192.0.2.1</code> (Саратов)');
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    expect(result.topicId).toBe(200);
+  });
 
   describe('sendTicketCard', () => {
     it('should send the card as HTML', async () => {

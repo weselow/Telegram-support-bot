@@ -109,6 +109,11 @@ async function processSlaJob(job: Job<SlaJobData>): Promise<void> {
     return;
   }
 
+  if (user.topicId !== topicId) {
+    logger.info({ userId, topicId, currentTopicId: user.topicId }, 'Тема посетителя изменилась, напоминание пропущено');
+    return;
+  }
+
   // Число в тексте — то, с которым задача поставлена: владелец мог с тех пор поменять
   // настройки, а срок задачи от этого не сдвинулся
   const minutes = await reminderMinutes(job.data, user.projectId);

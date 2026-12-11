@@ -1,47 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { describeError } from '../../api/client'
-import { checkWizardGroup, getWizard, getWizardGroup, newWizardGroupCode, type GroupError, type WizardGroup } from '../../api/wizard'
+import { checkWizardGroup, getWizard, getWizardGroup, newWizardGroupCode, type WizardGroup } from '../../api/wizard'
 import { useWizard } from '../../layout/WizardLayout'
+import { GROUP_ERRORS } from './group-errors'
 import './wizard.css'
-
-const ERRORS: Record<GroupError, { title: string; why: string; action: string }> = {
-  BASIC_GROUP: {
-    title: 'Это обычная группа, а боту нужна группа с темами',
-    why: 'В обычной группе бот не сможет завести отдельную тему для каждого посетителя.',
-    action: 'Откройте настройки группы → «Темы» → включите. Telegram сам превратит группу в супергруппу. Потом отправьте код ещё раз.',
-  },
-  TOPICS_DISABLED: {
-    title: 'В группе выключены темы',
-    why: 'Бот заводит отдельную тему на каждого посетителя — без тем все разговоры смешаются в одну ленту.',
-    action: 'Откройте настройки группы → «Темы» → включите. Код отправлять заново не нужно — нажмите «Проверить снова».',
-  },
-  BOT_NOT_ADMIN: {
-    title: 'Бот в группе, но он не администратор',
-    why: 'Обычный участник не может создавать темы и видеть ответы сотрудников.',
-    action: 'Добавьте бота в администраторы группы. Потом нажмите «Проверить снова».',
-  },
-  TOPICS_RIGHT_MISSING: {
-    title: 'Боту не дали право «Управление темами»',
-    why: 'Без этого права бот не сможет завести тему для нового посетителя.',
-    action: 'В правах администратора бота включите «Управление темами». Потом нажмите «Проверить снова».',
-  },
-  OTHER_PERSON: {
-    title: 'Код отправил другой человек',
-    why: 'Привязать группу может только владелец аккаунта.',
-    action: 'Отправьте команду с кодом в группу сами, со своего аккаунта Telegram.',
-  },
-  GROUP_MIGRATED: {
-    title: 'Группа стала супергруппой — отправьте команду с кодом ещё раз',
-    why: 'Когда в группе включают темы, Telegram меняет её номер, и прежняя проверка уже не находит группу.',
-    action: 'Отправьте команду с кодом в группу ещё раз. Если код устарел, получите новый.',
-  },
-  GROUP_TAKEN: {
-    title: 'Эта группа уже привязана к другому проекту',
-    why: 'Одна группа принимает обращения только с одного проекта, иначе разговоры с разных сайтов перемешаются.',
-    action: 'Создайте для этого сайта новую группу или отвяжите эту в настройках того проекта.',
-  },
-}
 
 function GroupInstructions({ group, botName, newCode, expired }: { group: WizardGroup; botName: string; newCode: () => void; expired: boolean }) {
   return (
@@ -116,7 +79,7 @@ export function WizardGroupPage() {
     finally { setBusy(false) }
   }
   const base = `/projects/${String(projectId)}/setup`
-  const refusal = group?.error ? ERRORS[group.error] : null
+  const refusal = group?.error ? GROUP_ERRORS[group.error] : null
   const expired = group?.expiresAt === null || (group?.expiresAt !== undefined && new Date(group.expiresAt).getTime() <= now)
   return (
     <div className="stack">

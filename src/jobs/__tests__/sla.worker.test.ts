@@ -138,7 +138,7 @@ describe('sla.worker', () => {
 
     const repo = await import('../../db/repositories/user.repository.js');
     findById = repo.userRepository.findById as Mock;
-    findById.mockResolvedValue({ id: 'user-1', projectId: 1, status: 'NEW', tgFirstName: 'Пётр' });
+    findById.mockResolvedValue({ id: 'user-1', projectId: 1, status: 'NEW', topicId: 100, tgFirstName: 'Пётр' });
     findProject = (await import('../../db/repositories/project.repository.js')).projectRepository
       .findById as Mock;
     findProject.mockResolvedValue(buildProject());
@@ -157,6 +157,12 @@ describe('sla.worker', () => {
   });
 
   describe('processSlaJob', () => {
+    it.each([null, 999])('should skip the SLA reminder of a topic the visitor no longer has (%s)', async (topicId) => {
+      findById.mockResolvedValue({ id: 'user-1', projectId: 1, status: 'NEW', topicId });
+      await runJob({ userId: 'user-1', topicId: 100, level: 'first' });
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(getSupportDesk).not.toHaveBeenCalled();
+    });
     it.each(['first', 'second', 'escalation'] as const)('should record SLA_REMINDER after the %s reminder is sent', async (level) => {
       const { eventRepository } = await import('../../db/repositories/event.repository.js');
       vi.mocked(eventRepository.create).mockImplementation(() => {
@@ -208,7 +214,7 @@ describe('sla.worker', () => {
     });
 
     it('should remind in the group of the project of the visitor', async () => {
-      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', topicId: 100, tgFirstName: 'Пётр' });
 
       await runJob({ userId: 'user-1', topicId: 100, level: 'first' });
 
@@ -263,7 +269,7 @@ describe('sla.worker', () => {
         groupId: groups[projectId],
       }));
       findById.mockImplementation((id: string) =>
-        Promise.resolve({ id, projectId: id === 'user-1' ? 1 : 2, status: 'NEW', tgFirstName: 'Пётр' })
+        Promise.resolve({ id, projectId: id === 'user-1' ? 1 : 2, status: 'NEW', topicId: id === 'user-1' ? 100 : 200, tgFirstName: 'Пётр' })
       );
 
       await runJob({ userId: 'user-1', topicId: 100, level: 'first', minutes: 10 });
@@ -298,7 +304,7 @@ describe('sla.worker', () => {
     });
 
     async function reminderTexts(projectId: number): Promise<string[]> {
-      findById.mockResolvedValue({ id: 'user-1', projectId, status: 'NEW', tgFirstName: 'Пётр' });
+      findById.mockResolvedValue({ id: 'user-1', projectId, status: 'NEW', topicId: 100, tgFirstName: 'Пётр' });
       const texts: string[] = [];
       for (const level of ['first', 'second', 'escalation'] as const) {
         sendMessage.mockClear();
@@ -321,7 +327,7 @@ describe('sla.worker', () => {
     });
 
     it('should name the hours of the project in the escalation dm', async () => {
-      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', topicId: 100, tgFirstName: 'Пётр' });
 
       await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
 
@@ -344,7 +350,7 @@ describe('sla.worker', () => {
     });
 
     it('should take the minutes from the current settings for an old job without them', async () => {
-      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', topicId: 100, tgFirstName: 'Пётр' });
       const oldJob = { userId: 'user-1', topicId: 100, level: 'second' } as const;
 
       await runJob(oldJob);
@@ -353,7 +359,7 @@ describe('sla.worker', () => {
     });
 
     it('should name the minutes of the job even after the project settings changed', async () => {
-      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', topicId: 100, tgFirstName: 'Пётр' });
 
       await runJob({ userId: 'user-1', topicId: 100, level: 'first', minutes: 7 });
 
@@ -362,7 +368,7 @@ describe('sla.worker', () => {
     });
 
     it('should name the hours of the job in the escalation reminder and dm', async () => {
-      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', tgFirstName: 'Пётр' });
+      findById.mockResolvedValue({ id: 'user-1', projectId: 2, status: 'NEW', topicId: 100, tgFirstName: 'Пётр' });
 
       await runJob({ userId: 'user-1', topicId: 100, level: 'escalation', minutes: 90 });
 
@@ -405,6 +411,7 @@ describe('sla.worker', () => {
       findById.mockResolvedValue({
         id: 'user-1',
         status: 'NEW',
+        topicId: 100,
         tgFirstName: '<b>Ку</b> & <a href="http://зло">клик</a>',
       });
 
@@ -475,7 +482,7 @@ describe('sla.worker', () => {
     });
 
     it('should fall back to a placeholder when the visitor has no name', async () => {
-      findById.mockResolvedValue({ id: 'user-1', status: 'NEW', tgFirstName: null });
+      findById.mockResolvedValue({ id: 'user-1', status: 'NEW', topicId: 100, tgFirstName: null });
 
       await runJob({ userId: 'user-1', topicId: 100, level: 'escalation' });
 
