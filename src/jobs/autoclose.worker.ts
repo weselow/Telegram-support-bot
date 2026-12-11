@@ -100,6 +100,11 @@ async function processAutocloseJob(job: Job<AutocloseJobData>): Promise<void> {
     logger.error({ error, userId, topicId }, 'Failed to create autoclose event');
   }
 
+  // Статус здесь меняет сам воркер, а не autoChangeStatus, — виджет оповещаем отдельно
+  await notifyVisitorChannels(user, 'notifyStatusChanged', (channel) =>
+    channel.notifyStatusChanged?.(user, 'CLOSED')
+  );
+
   await notifyVisitorChannels(user, 'notifyAutoclosed', (channel) =>
     channel.notifyAutoclosed?.(user, days)
   );
